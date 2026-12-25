@@ -100,6 +100,7 @@ editor_bg_texture_id = None
 editor_bg_width_px = 0
 editor_bg_height_px = 0
 editor_current_map_filename = None # Track the filename loaded for editor
+_editor_extra_map_textures = {} # addmap 底圖: 檔名 -> (紋理 ID, 寬, 高);載入失敗為 None
 
 # Simulator Zoom State
 current_simulator_minimap_range = DEFAULT_MINIMAP_RANGE
@@ -346,6 +347,63 @@ def bake_static_map_elements(scene: Scene):
         glDeleteTextures(1, [original_bg_texture_id_bake]); original_bg_texture_id_bake = None; print("烘焙用背景紋理已釋放。")
 
     print(f"靜態小地圖元素已成功烘焙到 1:1 紋理 ID={composite_map_texture_id} (供模擬器使用)")
+
+def _load_editor_extra_map(filename):
+    """載入 addmap 底圖;返回 (紋理 ID, 寬, 高),失敗返回 None。"""
+    filepath = os.path.join("textures", filename)
+    if not os.path.exists(filepath):
+        print(f"警告: 找不到額外底圖 '{filepath}'。")
+        return None
+    try:
+        with Image.open(filepath) as source:
+            image = source.convert("RGBA")
+        width, height = image.size
+        pixels = image.tobytes("raw", "RGBA", 0, -1)
+        texture_id = glGenTextures(1)
+        glBindTexture(GL_TEXTURE_2D, texture_id)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+        glBindTexture(GL_TEXTURE_2D, 0)
+        print(f"額外底圖已載入: {filename}, 尺寸={width}x{height}")
+        return texture_id, width, height
+    except Exception as e:
+        print(f"載入額外底圖 '{filepath}' 時出錯: {e}")
+        return None
+
+def _draw_editor_extra_maps(extra_maps, view_center_x, view_center_z, scale, widget_width, widget_height):
+    """在編輯器底圖上疊畫 addmap 底圖(透明處露出下層);釋放場景已不用的紋理。"""
+    wanted = {entry[0] for entry in extra_maps}
+    for filename in [name for name in _editor_extra_map_textures if name not in wanted]:
+        texture = _editor_extra_map_textures.pop(filename)
+        if texture: glDeleteTextures(1, [texture[0]])
+    for filename, center_x, center_z, map_scale in extra_maps:
+        if filename not in _editor_extra_map_textures:
+            _editor_extra_map_textures[filename] = _load_editor_extra_map(filename)
+        texture = _editor_extra_map_textures[filename]
+        if not texture: continue
+        texture_id, width, height = texture
+        # 視圖的 X 軸是翻轉的(+X 在左)
+        left = widget_width / 2.0 - (center_x + width * map_scale / 2.0 - view_center_x) * scale
+        bottom = widget_height / 2.0 + (center_z - height * map_scale / 2.0 - view_center_z) * scale
+        right = left + width * map_scale * scale
+        top = bottom + height * map_scale * scale
+        if right < 0 or left > widget_width or top < 0 or bottom > widget_height: continue
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT)
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, texture_id)
+        glColor4f(1.0, 1.0, 1.0, 1.0)
+        glBegin(GL_QUADS)
+        glTexCoord2f(0, 0); glVertex2f(left, bottom)
+        glTexCoord2f(1, 0); glVertex2f(right, bottom)
+        glTexCoord2f(1, 1); glVertex2f(right, top)
+        glTexCoord2f(0, 1); glVertex2f(left, top)
+        glEnd()
+        glBindTexture(GL_TEXTURE_2D, 0)
+        glPopAttrib()
 
 # --- Keep _rotate_point_3d (Needed by minimap_renderer bake) ---
 # Make sure it's accessible (not private `__`)
@@ -1406,6 +1464,8 @@ def draw_editor_preview(scene: Scene, view_center_x, view_center_z, view_range, 
             r,g,b,a = EDITOR_BG_COLOR; glColor4f(r,g,b,a)
             glRectf(0, 0, widget_width, widget_height)
             glPopAttrib()
+
+        _draw_editor_extra_maps(scene.extra_maps, view_center_x, view_center_z, scale, widget_width, widget_height)
 
         # --- 2. Draw Grid Lines Dynamically ---
         # (Using logic from original _render_map_view)
@@ -2602,6 +2662,9 @@ def cleanup_minimap_renderer():
         except Exception as e: print(f"Warn: Error deleting editor BG texture: {e}")
         editor_bg_texture_id = None
     editor_current_map_filename = None
+    for texture in _editor_extra_map_textures.values():
+        if texture: glDeleteTextures(1, [texture[0]])
+    _editor_extra_map_textures.clear()
     print("小地圖渲染器資源已清理。")
 
 # --- Initialization (Keep placeholder) ---

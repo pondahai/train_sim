@@ -22,6 +22,7 @@ def set_texture_loader(loader):
 # Used by the editor to display parameter names
 COMMAND_HINTS = {
     "map": ["    cmd    ", "file", "cx", "cz", "scale"],
+    "addmap": ["    cmd    ", "file", "cx", "cz", "scale"], # 額外底圖,只在編輯器顯示
     "latlon": ["    cmd    ", "lat°", "lon°"],
     "start": ["    cmd    ", "x", "y", "z", "angle°"],
     "skybox": ["    cmd    ", "base_name"], 
@@ -85,6 +86,7 @@ class Scene:
         self.map_world_center_x = 0.0     # World X coordinate corresponding to the image center
         self.map_world_center_z = 0.0     # World Z coordinate corresponding to the image center
         self.map_world_scale = 1.0        # World units per pixel of the map image (positive value)
+        self.extra_maps = []              # addmap: (檔名, 中心 X, 中心 Z, 公尺/像素),疊在 map 上,只在編輯器顯示
 
         # --- NEW: Background (Skybox/Skydome) Info ---
         # Stores the info dictionary defined by the *first* skybox/skydome command
@@ -155,6 +157,7 @@ class Scene:
         self.map_world_center_x = 0.0
         self.map_world_center_z = 0.0
         self.map_world_scale = 1.0
+        self.extra_maps = []
         # --- Reset Background Info ---
         self.initial_background_info = None
         self.background_triggers = []
@@ -183,6 +186,7 @@ class Scene:
         self.flexroofs = []
         # ... (清空其他列表) ...
         self.map_filename = None
+        self.extra_maps = []
         # ...
         self.initial_background_info = None
         self.background_triggers = []
@@ -1261,6 +1265,14 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 scene_to_populate.map_world_center_x = center_x + map_off_x
                 scene_to_populate.map_world_center_z = center_z + map_off_z
                 scene_to_populate.map_world_scale = scale_val
+
+            elif command == "addmap":
+                try:
+                    extra_x, extra_z, extra_scale = map(float, parts[2:5])
+                    if extra_scale <= 0: raise ValueError
+                except ValueError: print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'addmap' 需要 檔名 中心X 中心Z 公尺/像素。"); continue
+                map_off_x, map_off_z = getattr(scene_to_populate, 'current_map_offset', (0.0, 0.0))
+                scene_to_populate.extra_maps.append((parts[1], extra_x + map_off_x, extra_z + map_off_z, extra_scale))
 
             elif command == "latlon":
                 # 經緯度錨點:把「目前相對原點位置」綁定到給定經緯度。
