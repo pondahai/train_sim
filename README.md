@@ -47,12 +47,15 @@
     - **即時 3D 預覽窗口**，支援自由飛行相機和對應的背景顯示。
     - 支援表格**多行複製/貼上/刪除**。
     - **動態參數提示**。
+- **匯出成網頁：**
+    - 把編輯中的路線打包成 **單一 HTML 檔**，對方不需安裝任何東西，用瀏覽器打開就能開車。詳見 [匯出成網頁](#匯出成網頁)。
 - **其他控制：**
     - 可切換地面網格的顯示。
     - 可切換軌道是否循環。
 - **效能優化：**
     - **視錐體剔除 (Frustum Culling)：** 僅渲染視野內的物件，大幅提升效能。
     - **高效渲染：** 使用 **VBO/VAO** 與 **GLSL Shaders** 優化軌道、建築與山丘的繪製。
+    - **合併繪製：** 軌道、建築、圓柱與樹依材質合併成少量批次，大幅減少繪製次數。
 - **右鍵選單：**
     - 支援滑鼠右鍵開啟選單，可快速 **載入場景** 或 **離開程式**。
 
@@ -84,7 +87,7 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 - Numba
 - SciPy (用於 `minimap_renderer.py`)
 - **PyQt5** (用於 `scene_editor.py`)
-- **Pillow (PIL)** (用於 `minimap_renderer.py` 載入編輯器背景圖)
+- **Pillow (PIL)** (用於 `minimap_renderer.py` 載入編輯器背景圖、`web_export.py` 壓縮貼圖)
 
 完整清單見 `requirements.txt`。
 
@@ -160,12 +163,10 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 - 提供 `is_point_visible` 與 `is_sphere_visible` 方法，用於剔除視野外的物件。
 
 ### web_export.py 與 web/
-- 編輯器 `File` → `匯出成網頁`，或命令列 `python web_export.py scene.txt [輸出.html]`。
-- 產生的 HTML 已包含幾何、貼圖與 Three.js，不需安裝或連網，用瀏覽器開啟即可開車，支援觸控。
-- 這是單向匯出，無法再匯入編輯器；原稿仍是場景 `.txt`。
-- `web_export.py` 只負責輸出場景資料，顯示與操作都在 `web/viewer.js`；修改網頁效果只需改後者再重新匯出。
-- 不含駕駛艙。需要支援 WebGL 2 與 `DecompressionStream` 的瀏覽器（Chrome 80、Safari 16.4、Firefox 113 以上）。
-- 公開分享前，請自行確認貼圖與底圖的授權。
+- 把場景匯出成單一 HTML，使用方式見 [匯出成網頁](#匯出成網頁)。
+- `web_export.py` 只負責輸出場景資料（幾何、貼圖、路線、小地圖），不需要 OpenGL 視窗。
+- `web/viewer.js` 負責網頁的顯示與操作，`web/template.html` 是頁面與樣式；要修改網頁效果只需改這兩個檔案，再重新匯出。
+- `web/vendor/` 內附 Three.js（MIT 授權），匯出時會一起嵌入。
 
 ### static_batching.py
 - 把建築、圓柱、樹的頂點轉成世界座標，依材質合併成批次，載入場景時建立一次。
@@ -270,6 +271,7 @@ pip install -r requirements.txt
 - **選單：**
     - **File > Save (Ctrl+S)：** 儲存 `scene.txt`。
     - **File > Reload (F5)：** 從磁碟重新載入 `scene.txt`（會提示是否放棄未儲存的修改）。
+    - **File > 匯出成網頁：** 把目前內容（含未存檔的修改）匯出成單一 HTML。
     - **File > Exit (Ctrl+Q)：** 退出編輯器（會提示是否儲存未儲存的修改）。
     - **Edit > Copy Rows (Ctrl+C)：** 複製選中行。
     - **Edit > Paste Rows (Ctrl+V)：** 貼上行。
@@ -281,6 +283,49 @@ pip install -r requirements.txt
 - 滑鼠預設鎖定於視窗中，按 Tab 或左鍵可切換鎖定狀態。
 - 駕駛艙視角（C 鍵）僅於支援的場景有效。
 - 重新載入 scene.txt（R 鍵）可即時反映場景檔案的變更。
+
+## 匯出成網頁
+
+把路線打包成一個 HTML 檔，可以直接傳給別人，用瀏覽器打開就能開車。貼圖與 3D 函式庫都已包在檔案裡，**不需安裝 Python，也不用連網**。以 `scene.txt` 為例，檔案約 4 MB。
+
+### 如何匯出
+
+- **場景編輯器：** `File` → `匯出成網頁`，選擇存檔位置。會以編輯器目前的內容匯出，包含還沒存檔的修改。
+- **命令列：**
+
+    ```bash
+    python web_export.py scene.txt
+    python web_export.py scene.txt 我的路線.html
+    ```
+
+匯出後若修改了場景，需要重新匯出。
+
+### 網頁版操作
+
+| 操作              | 功能                                   |
+|-------------------|----------------------------------------|
+| W / ↑             | 加速（或按住畫面上的「加速」）         |
+| S / ↓             | 煞車（或按住畫面上的「煞車」）         |
+| 點一下畫面        | 鎖定滑鼠，移動即可轉頭                 |
+| Esc               | 解除滑鼠鎖定                           |
+| 觸控拖曳          | 轉頭看四周                             |
+| 滾輪              | 微調車速，可倒車                       |
+| V                 | 看前方                                 |
+| M                 | 開關小地圖                             |
+| Page Up / Down    | 放大 / 縮小小地圖                      |
+| R                 | 回到起點                               |
+| L                 | 切換到終點後是否從頭繼續               |
+
+### 注意事項
+
+- **單向匯出：** HTML 無法再匯入編輯器，請保留場景 `.txt` 原稿。
+- **與桌面版的差異：** 沒有駕駛艙；道碴亮度固定，不隨視角改變。
+- **瀏覽器版本：** 需要 Chrome 80、Safari 16.4、Firefox 113 或更新的版本，並支援 WebGL 2。
+- **手機：** 介面支援觸控，但尚未在實機上完整測試。請用瀏覽器開啟，通訊軟體或檔案 App 的內建預覽可能無法執行。
+- **找不到的貼圖** 會以單色代替，匯出完成時會列出檔名。
+- **授權：** 公開分享前，請確認貼圖與底圖可以散布。使用 OpenStreetMap 資料的場景會在小地圖下方自動標示來源。
+
+---
 
 ## scene.txt 檔案格式說明（最新版）
 
