@@ -1,4 +1,5 @@
 # minimap_renderer.py
+import sys
 import pygame
 from OpenGL.GL import *
 from OpenGL.GLU import *
@@ -88,6 +89,12 @@ original_bg_texture_id_bake = None # Rename to avoid conflict
 original_bg_width_px_bake = 0
 original_bg_height_px_bake = 0
 
+# 已縮放到 1:1 的純背景（不含建築等元素），留在 GPU 供重載場景時直接複製，
+# 免去重新解碼大型底圖。地圖檔或縮放比例改變時失效。
+_bake_bg_cache_key = None  # (檔案路徑, 修改時間, 檔案大小, map_world_scale)
+_bake_bg_cache_texture_id = None
+_bake_bg_cache_original_size = (0, 0)
+
 # --- NEW: State for Editor Dynamic Background Texture ---
 editor_bg_texture_id = None
 editor_bg_width_px = 0
@@ -112,7 +119,7 @@ def set_coord_label_font(font):
     coord_label_font = font
 
 # --- Coordinate Conversion (Keep identical, used by both draw modes) ---
-@njit # Re-enable if performance requires and testing passes
+@njit(cache=True) # Re-enable if performance requires and testing passes
 def _world_to_map_coords_adapted(world_x, world_z, view_center_x, view_center_z, map_widget_center_x, map_widget_center_y, scale):
     """
     Internal helper: Converts world XZ to map widget coordinates.
@@ -128,7 +135,7 @@ def _world_to_map_coords_adapted(world_x, world_z, view_center_x, view_center_z,
 
 # --- Keep FBO Coord Conversion (Used only by bake) ---
 # Using your tested version
-@njit # Consider adding back if confirmed stable
+@njit(cache=True) # Consider adding back if confirmed stable
 def _world_to_fbo_coords(world_x, world_z, fbo_world_cx, fbo_world_cz, fbo_world_width, fbo_world_height, fbo_tex_width_px, fbo_tex_height_px):
     """Converts world XZ coords to FBO pixel coords (YOUR TESTED VERSION)."""
     if fbo_world_width <= 1e-6 or fbo_world_height <= 1e-6: return 0, 0
@@ -142,6 +149,47 @@ def _world_to_fbo_coords(world_x, world_z, fbo_world_cx, fbo_world_cz, fbo_world
     # Return with Y flipped again
     return float(fbo_px_x), float(fbo_tex_height_px - fbo_px_y) # Ensure float
 
+def _get_rgba_pixels_top_down(surface):
+    """返回 surface 的 RGBA 像素（由上而下）。記憶體已是 RGBA 排列時直接引用，不複製。"""
+    is_rgba = (surface.get_bitsize() == 32
+               and surface.get_masks() == (0xff, 0xff00, 0xff0000, 0xff000000)
+               and surface.get_pitch() == surface.get_width() * 4)
+    if is_rgba and sys.byteorder == 'little':
+        return np.frombuffer(surface.get_view('0'), dtype=np.uint8)
+    return pygame.image.tostring(surface.convert_alpha(), "RGBA", False)
+
+
+def _copy_fbo_to_new_texture(width, height):
+    """把目前綁定的 FBO 內容原樣複製到新紋理，返回紋理 ID。"""
+    tex_id = glGenTextures(1)
+    glBindTexture(GL_TEXTURE_2D, tex_id)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, None)
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height)
+    glBindTexture(GL_TEXTURE_2D, 0)
+    return tex_id
+
+
+def _copy_cached_bg_to_fbo(width, height):
+    """把快取的背景原樣複製到 composite_fbo。"""
+    read_fbo = glGenFramebuffers(1)
+    try:
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo)
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, _bake_bg_cache_texture_id, 0)
+        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST)
+    finally:
+        glBindFramebuffer(GL_FRAMEBUFFER, composite_fbo)
+        glDeleteFramebuffers(1, [read_fbo])
+
+
+def _cleanup_bake_bg_cache():
+    global _bake_bg_cache_key, _bake_bg_cache_texture_id
+    if _bake_bg_cache_texture_id is not None:
+        glDeleteTextures(1, [_bake_bg_cache_texture_id])
+    _bake_bg_cache_texture_id = None
+    _bake_bg_cache_key = None
+
+
 def bake_static_map_elements(scene: Scene):
     """ Renders static elements to composite_map_texture for SIMULATOR use.
         Creates a 1:1 pixel-to-world-unit texture. The scene.map_world_scale
@@ -150,6 +198,7 @@ def bake_static_map_elements(scene: Scene):
     global composite_fbo, composite_map_texture_id, composite_texture_width_px, composite_texture_height_px
     global composite_map_world_cx, composite_map_world_cz, composite_map_world_width, composite_map_world_height, composite_map_world_scale
     global original_bg_texture_id_bake, original_bg_width_px_bake, original_bg_height_px_bake
+    global _bake_bg_cache_key, _bake_bg_cache_texture_id, _bake_bg_cache_original_size
 
     print("開始烘焙靜態小地圖元素 (供模擬器使用, 強制 1:1 比例)...")
     # --- Cleanup previous bake ---
@@ -162,11 +211,19 @@ def bake_static_map_elements(scene: Scene):
     # --- 1. Load Original Background Texture (for bake) ---
     filepath = os.path.join("textures", scene.map_filename)
     if not os.path.exists(filepath): print(f"錯誤: 找不到背景圖 '{filepath}'，無法烘焙。"); return
+
+    file_stat = os.stat(filepath)
+    bg_cache_key = (os.path.abspath(filepath), file_stat.st_mtime_ns, file_stat.st_size, float(scene.map_world_scale))
+    use_cached_bg = _bake_bg_cache_texture_id is not None and _bake_bg_cache_key == bg_cache_key
+    if use_cached_bg:
+        original_bg_width_px_bake, original_bg_height_px_bake = _bake_bg_cache_original_size
     else:
+        _cleanup_bake_bg_cache() # 先釋放舊背景，避免與新底圖同時佔用顯存
         try:
             # Using Pillow for broader format support might be better here, but stick to Pygame for now
-            surface = pygame.image.load(filepath).convert_alpha()
-            texture_data = pygame.image.tostring(surface, "RGBA", True)
+            surface = pygame.image.load(filepath)
+            # 列順序為由上而下，繪製時以翻轉的 V 座標補正，省去在 CPU 翻轉整張圖
+            texture_data = _get_rgba_pixels_top_down(surface)
             original_bg_width_px_bake = surface.get_width()
             original_bg_height_px_bake = surface.get_height()
             if original_bg_width_px_bake <= 0 or original_bg_height_px_bake <= 0: print(f"錯誤: 背景圖 '{filepath}' 尺寸無效。"); return
@@ -178,6 +235,7 @@ def bake_static_map_elements(scene: Scene):
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1) # Safety for non-multiple-of-4 widths
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, original_bg_width_px_bake, original_bg_height_px_bake, 0, GL_RGBA, GL_UNSIGNED_BYTE, texture_data)
+            del texture_data, surface # 大型底圖解碼後可達數百 MB，上傳後立即釋放
             glBindTexture(GL_TEXTURE_2D, 0)
             print(f"烘焙用背景紋理已載入: ID={original_bg_texture_id_bake}, 原始尺寸={original_bg_width_px_bake}x{original_bg_height_px_bake}")
         except Exception as e:
@@ -256,17 +314,23 @@ def bake_static_map_elements(scene: Scene):
         r, g, b, a = MINIMAP_BG_FALLBACK_COLOR; glClearColor(r, g, b, a); glClear(GL_COLOR_BUFFER_BIT)
 
         # --- A. Render Original Background (Scaled to fit FBO) ---
-        if original_bg_texture_id_bake is not None:
+        if use_cached_bg:
+            _copy_cached_bg_to_fbo(composite_texture_width_px, composite_texture_height_px)
+            print("底圖未變更，沿用已縮放的背景。")
+        elif original_bg_texture_id_bake is not None:
             glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, original_bg_texture_id_bake); glColor4f(1.0, 1.0, 1.0, 1.0)
-            # Draw quad covering the entire FBO using standard UVs. OpenGL handles the scaling.
+            # Draw quad covering the entire FBO with V flipped (texture rows are top-down). OpenGL handles the scaling.
             glBegin(GL_QUADS)
-            glTexCoord2f(0, 0); glVertex2f(0, 0) # Bottom-Left FBO pixel
-            glTexCoord2f(1, 0); glVertex2f(composite_texture_width_px, 0) # Bottom-Right
-            glTexCoord2f(1, 1); glVertex2f(composite_texture_width_px, composite_texture_height_px) # Top-Right
-            glTexCoord2f(0, 1); glVertex2f(0, composite_texture_height_px) # Top-Left
+            glTexCoord2f(0, 1); glVertex2f(0, 0) # Bottom-Left FBO pixel
+            glTexCoord2f(1, 1); glVertex2f(composite_texture_width_px, 0) # Bottom-Right
+            glTexCoord2f(1, 0); glVertex2f(composite_texture_width_px, composite_texture_height_px) # Top-Right
+            glTexCoord2f(0, 0); glVertex2f(0, composite_texture_height_px) # Top-Left
             glEnd()
             glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);
             print("原始背景圖已(經校準縮放)繪製到 FBO。")
+            _bake_bg_cache_texture_id = _copy_fbo_to_new_texture(composite_texture_width_px, composite_texture_height_px)
+            _bake_bg_cache_original_size = (original_bg_width_px_bake, original_bg_height_px_bake)
+            _bake_bg_cache_key = bg_cache_key
 
         # --- B. Render Static Elements (Now onto the 1:1 FBO) ---
         # _render_static_elements_to_fbo uses the global composite_* variables,
@@ -285,7 +349,7 @@ def bake_static_map_elements(scene: Scene):
 
 # --- Keep _rotate_point_3d (Needed by minimap_renderer bake) ---
 # Make sure it's accessible (not private `__`)
-@njit
+@njit(cache=True)
 def _rotate_point_3d(point, rx_deg, ry_deg, rz_deg):
     """Applies rotations (in degrees) to a 3D point."""
     # --- KEEPING LOGIC IDENTICAL ---
@@ -353,10 +417,29 @@ def _calculate_y_x_z_intrinsic_rotation_matrix(rx_deg, ry_deg, rz_deg):
     return composite_matrix
 
 # --- 凸包計算函數 (使用 SciPy) ---
+def _monotone_chain_hull(points_xz):
+    """Andrew 單調鏈凸包，逆時針（與 SciPy 相同）。只有幾個點時遠快於每次啟動一次 Qhull。"""
+    points = sorted({(float(p[0]), float(p[1])) for p in points_xz})
+
+    def half_hull(ordered):
+        chain = []
+        for px, pz in ordered:
+            while len(chain) >= 2:
+                (ax, az), (bx, bz) = chain[-2], chain[-1]
+                # 容差用來剔除浮點誤差造成的重複點與共線點
+                if (bx - ax) * (pz - az) - (bz - az) * (px - ax) > 1e-9:
+                    break
+                chain.pop()
+            chain.append((px, pz))
+        return chain
+
+    return half_hull(points)[:-1] + half_hull(reversed(points))[:-1]
+
+
 def calculate_2d_convex_hull(points_xz: list) -> list:
     """
-    計算2D點集的凸包，使用 scipy.spatial.ConvexHull。
-    返回構成凸包的頂點列表 (按順時針或逆時針順序，由ConvexHull決定)。
+    計算2D點集的凸包，一般情形用單調鏈，退化情形用 scipy.spatial.ConvexHull。
+    返回構成凸包的頂點列表 (逆時針順序)。
     Args:
         points_xz: 一個包含 (x, z) 元組或 NumPy 數組的列表。
     Returns:
@@ -368,6 +451,11 @@ def calculate_2d_convex_hull(points_xz: list) -> list:
         # print(f"DEBUG: ConvexHull - Input points < 3 ({num_points}), returning as is: {points_xz}")
         return list(points_xz) # 點少於3個，它們自身就是凸包 (或線段/點)
 
+    hull_vertices = _monotone_chain_hull(points_xz)
+    if len(hull_vertices) >= 3:
+        return hull_vertices
+
+    # 退化情形（所有點共線）才交給 SciPy，沿用其錯誤處理與外包框 fallback
     try:
         points_array = np.asarray(points_xz) # ConvexHull 需要 NumPy 數組
         
@@ -2505,6 +2593,7 @@ def cleanup_minimap_renderer():
     global editor_bg_texture_id, editor_current_map_filename
     print("清理小地圖渲染器資源 (Baked + Editor)...")
     _cleanup_bake_resources() # Clean up baked stuff
+    _cleanup_bake_bg_cache()
 
     # Clean up editor's dynamic background texture
     if editor_bg_texture_id:
