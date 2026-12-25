@@ -11,9 +11,11 @@ import base64
 import gzip
 import html
 import io
+import itertools
 import json
 import math
 import os
+import re
 import struct
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +34,7 @@ TEXTURE_DIR = "textures"  # 與其他模組相同，相對於工作目錄
 
 MAX_TEXTURE_SIZE = 2048
 MAX_MINIMAP_SIZE = 4096
+MINIMAP_SKIP_TEXTURES = ("地面", "草地", "綠地", "河水", "泥灘", "枕木", "道碴")  # 地面類物件不畫在小地圖上
 MINIMAP_MARGIN = 600.0  # 小地圖底圖在軌道範圍外多保留的距離（世界單位）
 WEBP_QUALITY = 85
 
@@ -47,6 +50,7 @@ OBJECT_SPECS = [
 ]
 COPLANAR_TOLERANCE = 0.002  # 兩個面的距離小於此值即視為共面（世界單位）
 MAX_COPLANAR_LEVEL = 20
+STATION_RADIUS = 40.0  # 軌道離站名看板中心多近才算經過該站（世界單位）
 SKYBOX_SUFFIXES = ("px", "nx", "py", "ny", "pz", "nz")
 
 
@@ -143,21 +147,17 @@ def _share_coplanar_area(a, b):
     triangles_b, normals_b = b
     parallel = np.abs(normals_a @ normals_b.T) > 0.99999
     offsets = np.einsum("ik,ijk->ij", normals_a, triangles_b[None, :, 0] - triangles_a[:, None, 0])
-    for i, j in np.argwhere(parallel & (np.abs(offsets) < COPLANAR_TOLERANCE)):
-        separated = False
-        for triangle in (triangles_a[i], triangles_b[j]):  # 分離軸定理
-            for edge in np.roll(triangle, -1, axis=0) - triangle:
-                axis = np.cross(normals_a[i], edge)
-                axis /= np.linalg.norm(axis)
-                range_a, range_b = triangles_a[i] @ axis, triangles_b[j] @ axis
-                if min(range_a.max(), range_b.max()) - max(range_a.min(), range_b.min()) < 0.02:
-                    separated = True
-                    break
-            if separated:
-                break
-        if not separated:
-            return True
-    return False
+    first, second = np.nonzero(parallel & (np.abs(offsets) < COPLANAR_TOLERANCE))
+    if not len(first):
+        return False
+    # 分離軸定理:所有候選的三角形對一起計算,任一對在六條邊的法線方向上都有重疊即為共面重疊
+    a, b = triangles_a[first], triangles_b[second]
+    edges = np.concatenate([np.roll(a, -1, axis=1) - a, np.roll(b, -1, axis=1) - b], axis=1)
+    axes = np.cross(normals_a[first][:, None], edges)
+    axes /= np.linalg.norm(axes, axis=2, keepdims=True)
+    range_a, range_b = axes @ a.transpose(0, 2, 1), axes @ b.transpose(0, 2, 1)
+    overlap = np.minimum(range_a.max(axis=2), range_b.max(axis=2)) - np.maximum(range_a.min(axis=2), range_b.min(axis=2))
+    return bool((overlap >= 0.02).all(axis=1).any())
 
 
 def _coplanar_levels(order, group_of, arrays):
@@ -201,23 +201,27 @@ def _export_objects(scene, textures, geometry):
         if not arrays:
             continue
         plan = plan_batches(materials, [v[:, :3].min(axis=0) for v in arrays], [v[:, :3].max(axis=0) for v in arrays])
-        order, groups, first = [], [], 0
+        order = []
         group_of = np.empty(len(arrays), dtype=int)
-        for group, (texture_index, indices) in enumerate(plan):
-            count = sum(len(arrays[i]) for i in indices)
+        for group, (_texture_index, indices) in enumerate(plan):
             order.extend(indices)
             group_of[indices] = group
+        levels = _coplanar_levels(order, group_of, arrays)
+        # 共面的先後已記在層級裡，不必再靠繪製順序，同紋理的物件全部合併以減少繪製次數
+        order.sort(key=lambda i: materials[i])
+        groups, first = [], 0
+        for texture_index, indices in itertools.groupby(order, key=lambda i: materials[i]):
+            count = sum(len(arrays[i]) for i in indices)
             groups.append([first, count, texture_index])
             first += count
         merged = np.concatenate([arrays[i] for i in order])
-        levels = _coplanar_levels(order, group_of, arrays)
         normals = np.empty((len(merged), 4), dtype=np.int8)  # 第四欄是共面層級
         normals[:, 3] = np.repeat(levels[order], [len(arrays[i]) for i in order])
         normals[:, :3] = np.round(np.clip(merged[:, 3:6], -1, 1) * 127)
         exported.append({
             "kind": attr,
             "color": list(fallback_color),
-            "groups": groups,  # [起始頂點, 頂點數, 紋理編號]，須依序繪製
+            "groups": groups,  # [起始頂點, 頂點數, 紋理編號]
             "position": geometry.add(merged[:, :3].astype(np.float32)),
             "normal": geometry.add(normals),
             "uv": geometry.add(merged[:, 6:8].astype(np.float32)),
@@ -284,7 +288,10 @@ def _footprints(scene):
     outlines = []
     for attr in ("buildings", "gableroofs", "flexroofs"):
         world_vertices = next(spec[1] for spec in OBJECT_SPECS if spec[0] == attr)
+        file_index = next(spec[2] for spec in OBJECT_SPECS if spec[0] == attr)
         for _line_id, data in getattr(scene, attr):
+            if any(word in (data[file_index] or "") for word in MINIMAP_SKIP_TEXTURES):
+                continue
             try:
                 points = np.unique(np.round(world_vertices(data)[:, [0, 2]], 2), axis=0)
                 hull = minimap_renderer.calculate_2d_convex_hull([tuple(p) for p in points.tolist()])
@@ -353,6 +360,36 @@ def _base64_gzip(data):
     return base64.b64encode(gzip.compress(data, 9, mtime=0)).decode("ascii")
 
 
+def _export_stations(scene):
+    """列出路線依序經過的車站 [{"name", "distance"}],供跳站使用。
+
+    車站位置取自站名看板(貼圖檔名為「站名看板單」)的平均中心,往返各經過一次就各列一筆。
+    """
+    signs = {}
+    file_index = next(index for attr, _fn, index, _color in OBJECT_SPECS if attr == "buildings")
+    for _id, data in scene.buildings:
+        found = re.fullmatch(r"(.+站)看板單", os.path.splitext(os.path.basename(data[file_index] or ""))[0])
+        if found:
+            signs.setdefault(found[1], []).append((data[1], data[3]))
+    samples, distance = [], 0.0
+    for segment in scene.track.segments:
+        for offset in np.arange(0.0, segment.length, 2.0):
+            position, _forward = segment.get_position_orientation(offset)
+            samples.append((distance + offset, position[0], position[2]))
+        distance += segment.length
+    if not samples:
+        return []
+    samples = np.array(samples)
+    stops = []
+    for name, centers in signs.items():
+        gap = np.hypot(*(samples[:, 1:] - np.mean(centers, axis=0)).T)
+        near = np.flatnonzero(gap < STATION_RADIUS)
+        for visit in np.split(near, np.flatnonzero(np.diff(samples[near, 0]) > 200.0) + 1):
+            if len(visit):
+                stops.append({"name": name, "distance": round(float(samples[visit[gap[visit].argmin()], 0]), 1)})
+    return sorted(stops, key=lambda stop: stop["distance"])
+
+
 def build_html(scene, title):
     """返回 (HTML 文字, 找不到的紋理檔名清單)。"""
     geometry, images = BinaryPack(), BinaryPack()
@@ -368,6 +405,7 @@ def build_html(scene, title):
         "start": {"position": [float(v) for v in scene.start_position], "angle": float(scene.start_angle_deg)},
         "objects": _export_objects(scene, textures, geometry),
         "track": _export_track(scene.track, geometry),
+        "stations": _export_stations(scene),
         "textures": textures.entries,
         "backgrounds": [[float(d), _export_background(info, textures)] for d, info in backgrounds],
         "maps": _export_maps(scene, images),

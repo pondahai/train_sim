@@ -66,6 +66,7 @@ if __name__=='__main__':
     def box(x,y,z,rx,ry,wd,ln,h,tex=None):
         if tex is None:
             a,b=rng.random(2).round(1);return f'building {x:.2f} {y:.2f} {z:.2f} {rx:.2f} {ry:.2f} 0 {wd:g} {ln:.1f} {h:g} 沿線/混凝土長面.jpg {a:g} {b:g} 0 2 {wd/6:.2f} {ln/8:.2f}'
+    SKIP=[(2195.65,7601.02),(2190.75,7604.70),(2204.38,7623.27)]  # 會立在大業路路面上
     for w in T:
         ot=F['in' if w=='out' else 'out'];n=0
         G.append('#'+{'out':'往淡水','in':'往象山'}[w])
@@ -79,8 +80,9 @@ if __name__=='__main__':
                 for sd in(-1,1):
                     if np.hypot(ot[:,0]-cx-sd*2.12*math.sin(hm),ot[:,2]-cz+sd*2.12*math.cos(hm)).min()<3 and abs(ot[np.hypot(ot[:,0]-cx,ot[:,2]-cz).argmin()][1]-cy)<2: continue
                     G.append(box(cx+sd*2.12*math.sin(hm),cy-1.1,cz-sd*2.12*math.cos(hm),rx,ry,.2,d+.5,1.75))
-                if k%2==0 and np.hypot(ot[:,0]-cx,ot[:,2]-cz).min()>4.6 or (k%2==0 and cy<ot[np.hypot(ot[:,0]-cx,ot[:,2]-cz).argmin()][1]-1): G.append(f'cylinder {cx:.2f} -.8 {cz:.2f} 0 0 0 1.1 {cy-.2:.2f}')
-            else: G.append(box(cx,cy-.8 if cy<.2 else -.8,cz,0 if cy<.2 else rx,ry,4.2,d+.6,.8 if cy<.2 else round(cy+.8,2)))
+                if k%2==0 and np.hypot(ot[:,0]-cx,ot[:,2]-cz).min()>4.6 or (k%2==0 and cy<ot[np.hypot(ot[:,0]-cx,ot[:,2]-cz).argmin()][1]-1): min(math.hypot(cx-a,cz-b) for a,b in SKIP)>1 and G.append(f'cylinder {cx:.2f} -.8 {cz:.2f} 0 0 0 1.1 {cy-.2:.2f}')
+            elif cy<.2: G.append(f'building {cx:.2f} {cy-.8:.2f} {cz:.2f} 0 {ry:.2f} 0 4.2 {d+.6:.1f} .8 沿線/道碴.png {rng.random():.1f} {rng.random():.1f} 0 2 7 {d*1.25:.1f}')
+            else: G.append(box(cx,-.8,cz,rx,ry,4.2,d+.6,round(cy+.8,2)))
     open('路基_北投至淡水.txt','w',encoding='utf-8',newline='\n').write('\n'.join(G)+'\n')
     # 地面與水面:依底圖顏色分類
     M=np.array(Image.open('textures/map_北投至淡水.png').convert('RGB').convert('RGB')).astype(int)
@@ -106,6 +108,14 @@ if __name__=='__main__':
             if c=='水' and dd<45: c='綠'
             cell[ix,iz]=c
     H=['#沿線(世界座標子場景):地面與水面,依 OSM 底圖顏色分類','#資料來源: © OpenStreetMap contributors (ODbL)'];TX={'市':'市區地面','綠':'綠地','水':'河水'}
+    # 沒有什麼建築的「市區」格改成草地
+    blg=[l.split() for l in open('房屋_北投至淡水.txt',encoding='utf-8') if l.startswith('building')];are={}
+    for t in blg: q=(int(float(t[1])//C),int(float(t[3])//C));are[q]=are.get(q,0)+float(t[7])*float(t[8])
+    stp=[F['out'][np.abs(np.cumsum(F['out'][:,5])-q-80).argmin()][[0,2]] for _,q in ST]
+    for q,c in cell.items():
+        m=(q[0]*C+25,q[1]*C+25)
+        if c=='市' and are.get(q,0)<.05*C*C and min(np.hypot(*(p-m)) for p in stp)>110: cell[q]='草'
+    TX['草']=TX['綠']='草地'
     done=set();cnt={}
     for (ix,iz),c in sorted(cell.items(),key=lambda q:(q[0][1],q[0][0])):
         if (ix,iz) in done: continue

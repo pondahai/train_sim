@@ -21,6 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #80b3ff; col
 #speed { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 #speed small { font-size: 14px; font-weight: 400; }
 #distance { font-variant-numeric: tabular-nums; }
+#station { font-weight: 600; }
 #mapbox { right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); padding: 6px; }
 #map { display: block; margin: 0 auto; width: clamp(130px, 26vmin, 240px); aspect-ratio: 1; border-radius: 8px; touch-action: none; }
 #credit { font-size: 10px; text-align: center; opacity: .85; }
@@ -36,7 +37,7 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
 #btn-fx[aria-pressed="false"] { opacity: .5; }
 #tools button { min-width: 44px; height: 44px; padding: 0 12px; }
 #lock-hint { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 4px 14px; font-size: 13px; opacity: .8; pointer-events: none; }
-@media (max-width: 480px) { #tools { flex-direction: column; } }
+@media (max-width: 640px) { #tools { flex-direction: column; } }
 #help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
   overflow: auto; padding: 18px 22px; background: rgba(18, 24, 32, .94); }
 #help h1 { margin: 0 0 8px; font-size: 20px; overflow-wrap: anywhere; }
@@ -49,13 +50,15 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
 </head>
 <body>
 <canvas id="view" aria-label="3D 場景"></canvas>
-<div id="dash" class="panel"><div id="speed">0 <small>km/h</small></div><div id="distance"></div></div>
+<div id="dash" class="panel"><div id="speed">0 <small>km/h</small></div><div id="distance"></div><div id="station"></div></div>
 <div id="mapbox" class="panel"><canvas id="map" aria-label="小地圖"></canvas><div id="credit"></div></div>
 <div id="tools">
   <button id="btn-help" type="button" aria-label="操作說明">?</button>
   <button id="btn-map" type="button">地圖</button>
   <button id="btn-fx" type="button" aria-pressed="true">光影</button>
   <button id="btn-front" type="button">看前方</button>
+  <button id="btn-prev" type="button">上一站</button>
+  <button id="btn-next" type="button">下一站</button>
 </div>
 <div id="lock-hint" class="panel" hidden>按 Esc 顯示滑鼠</div>
 <div id="pedals">
@@ -71,6 +74,7 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
     <dt>觸控</dt><dd>拖曳畫面轉頭</dd>
     <dt>滾輪</dt><dd>微調車速,可倒車</dd>
     <dt>V</dt><dd>看前方</dd>
+    <dt>N / P</dt><dd>跳到下一站/上一站</dd>
     <dt>M</dt><dd>開關小地圖</dd>
     <dt>PgUp / PgDn</dt><dd>縮放小地圖</dd>
     <dt>F</dt><dd>開關光影(陰影與霧),不順時可關閉</dd>

@@ -7,7 +7,7 @@ def ribs(w,h,c,p,axis):
     n=w if axis==0 else h;t=np.arange(n)%p/p;s=np.where(t<.3,1.12,np.where(t<.42,.68,.95+.1*np.sin(t*6)))
     a=np.ones((h,w,3))*np.array(c);a*=(s[None,:,None] if axis==0 else s[:,None,None]);return noise(Image.fromarray(np.clip(a,0,255).astype('uint8')),4)
 ribs(256,256,(222,132,46),32,1).save(L+'橘瓦.png');ribs(1024,256,(222,132,46),8,0).save(L+'橘瓦屋頂.png')
-ribs(256,256,(128,58,44),32,1).save(L+'紅瓦.png');ribs(1024,256,(128,58,44),8,0).save(L+'紅瓦屋頂.png')
+ribs(256,256,(166,62,44),32,1).save(L+'紅瓦.png');ribs(1024,256,(166,62,44),8,0).save(L+'紅瓦屋頂.png')
 ribs(1024,256,(92,118,138),16,0).save(L+'藍灰屋頂.png')
 im=ribs(512,256,(205,210,212),16,1);d=ImageDraw.Draw(im);d.rectangle((200,0,312,255),fill=(168,196,208));[d.line((200,y,312,y),fill=(120,140,150),width=2) for y in range(0,256,32)];im.save(L+'廠房屋頂.png')
 # 廠房牆:淺灰浪板+藍色帶+大門
@@ -25,14 +25,37 @@ def brick(w,h):
     a=np.zeros((h,w,3));
     for y in range(0,h,8):
         for x in range(-16,w,16):
-            o=8 if y//8%2 else 0;c=np.array((158,78,58))*r.uniform(.86,1.1);a[y:y+7,max(0,x+o):max(0,x+o+15)]=c;a[y+7:y+8,:]=(120,92,80)
-    a[a.sum(2)==0]=(120,92,80);return Image.fromarray(np.clip(a,0,255).astype('uint8'))
+            o=8 if y//8%2 else 0;c=np.array((196,122,88))*r.uniform(.86,1.1);a[y:y+7,max(0,x+o):max(0,x+o+15)]=c;a[y+7:y+8,:]=(168,120,96)
+    a[a.sum(2)==0]=(168,120,96);return Image.fromarray(np.clip(a,0,255).astype('uint8'))
 brick(256,256).save(L+'紅磚.png')
 im=brick(512,256);d=ImageDraw.Draw(im)
 for x in(0,256):
     d.ellipse((x+30,70,x+226,200),fill=(196,180,160));d.rectangle((x+30,135,x+226,255),fill=(196,180,160));d.ellipse((x+40,82,x+216,196),fill=(38,36,38));d.rectangle((x+40,138,x+216,255),fill=(38,36,38))
     d.rectangle((x+52,170,x+204,196),fill=(110,96,72))
 d.rectangle((0,20,511,28),fill=(196,180,160));im.save(L+'紅磚拱門.png')
+for x in range(0,512,128): d.ellipse((x+54,34,x+74,54),fill=(236,232,222))
+im.save(L+'紅磚拱門.png')
+# 磁磚、月台磁磚牆(八角花窗)、車站端牆、天窗、黃瓦簷
+def tiles(w,h,c,p):
+    a=np.ones((h,w,3))*np.array(c)
+    for y in range(0,h,p):
+        for x in range(0,w,p): a[y:y+p,x:x+p]*=r.uniform(.95,1.05)
+    a[::p]*=.8;a[:,::p]*=.8;return Image.fromarray(np.clip(a,0,255).astype('uint8'))
+tiles(256,256,(158,152,142),16).save(L+'磁磚.png')
+im=tiles(512,256,(196,182,162),12);d=ImageDraw.Draw(im);d.rectangle((0,16,511,40),fill=(178,42,40))
+for x in(128,384):
+    o=lambda k:[(x-k,130-k*.42),(x-k*.42,130-k),(x+k*.42,130-k),(x+k,130-k*.42),(x+k,130+k*.42),(x+k*.42,130+k),(x-k*.42,130+k),(x-k,130+k*.42)]
+    d.polygon(o(50),fill=(150,138,122));d.polygon(o(43),fill=(196,214,218))
+    for k in(28,12): d.line(o(k)+[o(k)[0]],fill=(52,48,44),width=4)
+    for u,v in((-1,0),(0,-1),(1,0),(0,1)): d.line((x+u*12,130+v*12,x+u*43,130+v*43),fill=(52,48,44),width=4)
+im.save(L+'車站磁磚牆.png')
+im=tiles(384,320,(158,152,142),14);d=ImageDraw.Draw(im)           # 6.6 x 5.55 公尺;月台面在下緣上方 1.4 公尺
+d.rectangle((104,104,176,239),fill=(44,46,50));d.rectangle((98,98,182,104),fill=(120,114,106))
+for x in(40,300): d.rectangle((x,120,x+34,154),fill=(52,60,68));d.rectangle((x,120,x+34,154),outline=(120,114,106),width=4)
+im.save(L+'車站端牆.png')
+im=Image.new('RGB',(256,64),(236,238,236));d=ImageDraw.Draw(im)
+for x in range(6,256,25): [d.rectangle((x,y,x+17,y+15),fill=(150,176,186)) for y in(10,32)]
+im.save(L+'天窗.png');ribs(256,256,(226,168,52),32,1).save(L+'黃瓦簷.png')
 # 月台門
 im=Image.new('RGB',(512,128),(176,182,186));d=ImageDraw.Draw(im)
 for x in(0,256): d.rectangle((x+8,14,x+118,104),fill=(120,148,158));d.rectangle((x+128,6,x+248,122),fill=(206,210,212));d.rectangle((x+136,16,x+184,100),fill=(112,142,154));d.rectangle((x+192,16,x+240,100),fill=(112,142,154));d.rectangle((x+128,108,x+248,116),fill=(236,190,40))

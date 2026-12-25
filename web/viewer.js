@@ -20,6 +20,7 @@ const SHADOW = {
   strength: 0.75,
 };
 const RAIL_WIDTH = 0.08;
+const STATION_RANGE = 90; // 離月台中央多近時顯示站名
 const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
 const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),約為 24 位元深度的三階
 
@@ -71,7 +72,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const route = createRoute(meta, floats);
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
-  const input = bindInput(tram, view, effects);
+  const input = bindInput(tram, view, effects, meta.stations);
   const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(map => loadImage(map.image))));
   $('credit').textContent = meta.credit;
 
@@ -90,6 +91,8 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     renderer.render(scene, camera);
     minimap.draw(place);
     $('speed').firstChild.data = `${Math.round(tram.speed * 3.6)} `;
+    const station = meta.stations.find(stop => Math.abs(stop.distance - tram.distance) < STATION_RANGE);
+    $('station').textContent = station ? station.name : '';
     $('distance').textContent = `${(tram.distance / 1000).toFixed(2)} / ${(route.length / 1000).toFixed(2)} km`;
   }
 
@@ -453,7 +456,7 @@ function createMinimap(meta, route, images) {
 }
 
 // --- 操作 ---
-function bindInput(tram, view, effects) {
+function bindInput(tram, view, effects, stations) {
   const input = { go: false, brake: false };
   const held = { go: new Set(), brake: new Set() };
   const press = (action, source, down) => {
@@ -465,6 +468,13 @@ function bindInput(tram, view, effects) {
     for (const action of ['go', 'brake']) for (const source of [...held[action]]) press(action, source, false);
   };
   const lookAhead = () => { view.yaw = view.pitch = 0; };
+  // 跳到下一站(step = 1)或上一站(step = -1)的月台中央並停車,過了頭尾就繞回另一端
+  const jumpStation = step => {
+    if (!stations.length) return;
+    const ahead = stations.filter(stop => (stop.distance - tram.distance) * step > 5);
+    const stop = step > 0 ? ahead[0] || stations[0] : ahead.at(-1) || stations.at(-1);
+    tram.distance = stop.distance; tram.speed = 0; lookAhead();
+  };
   const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
   const keys = { KeyW: 'go', ArrowUp: 'go', KeyS: 'brake', ArrowDown: 'brake' };
 
@@ -475,6 +485,8 @@ function bindInput(tram, view, effects) {
     if (event.code === 'KeyV') lookAhead();
     else if (event.code === 'KeyM') toggleMap();
     else if (event.code === 'KeyR') { tram.distance = tram.speed = 0; lookAhead(); }
+    else if (event.code === 'KeyN') jumpStation(1);
+    else if (event.code === 'KeyP') jumpStation(-1);
     else if (event.code === 'KeyF') effects.toggle();
     else if (event.code === 'KeyL') tram.looping = !tram.looping;
     else if (event.code === 'Escape') $('help').hidden = true;
@@ -492,6 +504,9 @@ function bindInput(tram, view, effects) {
     button.addEventListener('keyup', () => press(action, 'button', false));
   }
   $('btn-front').addEventListener('click', lookAhead);
+  $('btn-prev').hidden = $('btn-next').hidden = !stations.length;
+  $('btn-prev').addEventListener('click', () => jumpStation(-1));
+  $('btn-next').addEventListener('click', () => jumpStation(1));
   $('btn-map').addEventListener('click', toggleMap);
   $('btn-fx').addEventListener('click', () => effects.toggle());
   $('btn-help').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });

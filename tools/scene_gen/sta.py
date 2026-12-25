@@ -43,6 +43,20 @@ def board(s,side,z,d,y=1):
     s.bx(side,z-1,z+1,d,y+1,.1,2,s.n+'站告示牌.jpg',lambda L:'0 0 0 0 4 3',m=99)
     for e in(-.9,.9): s.bx(side,z+e-.05,z+e+.05,d,y,.1,1,PL,pl,m=99)
 def name_strip(s,side,a,b,d,y): s.bx(side,a,b,d,y,.12,.5,s.n+'站看板單.png',lambda L:'0 0 0 0 %d 3'%max(2,round(33*L/140)))
+TILE=Lx+'車站磁磚牆.png';GAB=Lx+'車站端牆.png';GTOP=Lx+'磁磚.png';RIM=Lx+'橘瓦.png'
+def gable(s,side,z,e):
+    """月台尾端的山牆:灰磚牆(門、小窗)、三角牆頂、橘色翹簷與下到軌旁的樓梯。e=-1 為起點端,+1 為終點端"""
+    a,b=sorted((z+e*.05,z-e*.35))
+    s.bx(side,a,b,6.3,-.4,6.6,5.55,GAB,lambda L:'0 0 0 2 4 3',m=99)
+    m=(a+b)/2;p,q=s.pt(m-1,s.lat(side,6.1)),s.pt(m+1,s.lat(side,6.1));ry=math.degrees(math.atan2(q[0]-p[0],q[1]-p[1]))
+    s.o.append('flexroof %.2f 5.15 %.2f 0 %.2f 0 7.2 .4 .1 .4 2.35 0 0 %s'%((p[0]+q[0])/2,(p[1]+q[1])/2,ry,GTOP))
+    a,b=sorted((z+e*.75,z-e*.1))                    # 山牆外的翹簷,比屋面略高
+    for d0,y0,d1,y1 in((1.2,5.1,6.15,7.95),(6.,7.95,10.3,5.1)):
+        t=math.degrees(math.atan2(y1-y0,d1-d0));s.bx(side,a,b,(d0+d1)/2,(y0+y1)/2-.1,math.hypot(d1-d0,y1-y0),.4,RIM,lambda L:'0 0 0 2 4 3',tilt=t,m=99)
+    s.bx(side,a,b,6.05,7.8,.8,.75,RIM,lambda L:'0 0 0 2 4 3',m=99)
+    for i in range(4): c=z+e*(.25+i*.35);s.bx(side,c-.2,c+.2,4.4,-.4,1.5,1.4-i*.35,m=99)
+    a,b=sorted((z+e*.05,z+e*1.6))
+    for d in(3.6,5.2): s.bx(side,a,b,d,.75,.08,.9,PL,pl,m=99)
 def canopy(s,side,a,b,W,gap,ridge=6.,out=9.9,wallh=3.2):
     """月台斜屋頂:朝軌道與朝外兩片,屋脊在月台後緣上方"""
     y0,y1=5.15,7.6;th=math.degrees(math.atan2(y1-y0,ridge-1.5))
@@ -52,7 +66,7 @@ def canopy(s,side,a,b,W,gap,ridge=6.,out=9.9,wallh=3.2):
         t2=math.degrees(math.atan2(y1-5.2,out-ridge));s.bx(side,p,q,(ridge+out)/2,(5.2+y1)/2,math.hypot(out-ridge,y1-5.2),.22,O,tile,tilt=-t2)
         s.bx(side,p,q,ridge,y1-.05,.7,.4,O,tile)
         s.bx(side,p,q,1.6,y0-.25,.15,.35,K)
-    s.bx(side,a,b,1.9+W+.15,-.4,.3,wallh+1.4,WALL,wall(1))
+    s.bx(side,a,b,1.9+W+.15,-.4,.3,wallh+1.4,TILE,lambda L:'0 0 0 2 %d 3'%(4*max(1,round(L/9))))
     n=round((b-a)/9)
     for z in np.linspace(a+1,b-1,n+1):
         if gap and gap[0]-1<z<gap[1]+1: continue
@@ -100,6 +114,8 @@ def build5():
         for side in 'RL': platform(s,side,a,b)
         s.c('月台屋頂、側牆、柱')
         for side in 'RL': canopy(s,side,a,b,4,lk)
+        s.c('月台尾端山牆')
+        for side in 'RL': gable(s,side,a,-1);gable(s,side,b,1)
         s.c('站名看板、告示牌、座椅')
         for side in 'RL': name_strip(s,side,a+3,b-3,2.6,4.2);furn(s,side,[z for z in np.arange(a+12,b-8,24) if not lk[0]-14<z<lk[1]+8],4.6);[board(s,side,z,5.2) for z in(a+8,b-8)]
         s.c('連通道');link(s,*lk,up)
@@ -142,11 +158,13 @@ def tamsui():
     for sg in(-1,1):
         L_=math.hypot(W-2.6,y1-y0);p=c+sg*(W+2.6)/2
         s.k+=1;q0,q1=s.pt(42,p),s.pt(232,p);s.o.append('building %.2f %.2f %.2f 0 0 %.2f %.2f 190 .3 %s 0 0 0 2 4 %d'%(q0[0],(y0+y1)/2,(q0[1]+q1[1])/2,sg*th,L_,Lx+'紅瓦.png',237))
-        for e in(c+sg*(W-.3),): R(42,232,e-.2,e+.2,y0-.35,.4)
+        for e in(c+sg*(W-.05),): R(42,232,e-.22,e+.22,y0-.3,.42,Lx+'黃瓦簷.png',tile)
+        for e in(42,232): q=s.pt(e,p);s.o.append('building %.2f %.2f %.2f 0 0 %.2f %.2f .45 .55 %s 0 0 0 2 4 3'%(q[0],(y0+y1)/2-.1,q[1],sg*th,L_+.1,Lx+'黃瓦簷.png'))
+        R(47,227,c+sg*3.75-.15,c+sg*3.75+.15,9.85,.35,Lx+'黃瓦簷.png',tile)
         R(48,226,c+sg*2.7-.1,c+sg*2.7+.1,8.3,1.7,WALL,wall(1))
-    s.flex(None,137,c,10,7.4,184,.9,176,1.8,'紅瓦屋頂.png');R(49,225,c-.35,c+.35,11.7,.45,Lx+'紅瓦.png',tile)
+    s.flex(None,137,c,10,7.4,184,.9,176,1.8,'紅瓦屋頂.png');R(49,225,c-.35,c+.35,11.7,.45,Lx+'橘瓦.png',tile);R(62,212,c-1.1,c+1.1,11.3,1.5,Lx+'天窗.png',lambda L:'0 0 0 2 %d 3'%(4*round(L/6)))
     for z,q in((47,-1),(227,1)):  # 燕尾
-        s.bx(None,z-2.5,z+2.5,c,11.9,.6,.45,Lx+'紅瓦.png',tile,rx=q*13)
+        s.bx(None,z-2.5,z+2.5,c,11.9,.6,.45,Lx+'橘瓦.png',tile,rx=q*13)
     s.c('柱、橫梁')
     for z in np.arange(48,232,12):
         for d in(-4.2,21): R(z-.3,z+.3,d-.3,d+.3,G,12.3)
