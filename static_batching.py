@@ -1,0 +1,94 @@
+# static_batching.py
+"""把不會移動的場景物件合併成少量 draw call。
+
+每個物件的頂點先轉成世界座標（貼圖變換也一併算進 UV），再把材質相同的物件排在一起，
+整類物件共用一個 VBO，每個批次只需一次 glDrawArrays。
+"""
+import ctypes
+
+import numpy as np
+from OpenGL.GL import *
+
+# 包圍盒相距小於此值即視為重疊（世界單位）
+OVERLAP_MARGIN = 0.01
+
+
+def plan_batches(materials, bounds_min, bounds_max):
+    """
+    決定每個物件屬於哪個批次，返回 [(material, [物件索引...]), ...]，依此順序繪製。
+
+    深度測試為 GL_LESS，兩個面完全重疊時先畫的會勝出，因此不能任意重排。
+    物件只有在不與「較晚批次」中的任何物件重疊時，才會併入較早的同材質批次；
+    互相重疊的物件因此保持原本的先後順序。
+    """
+    batches = []
+    batches_by_material = {}
+    batch_of = np.empty(len(materials), dtype=np.int64)
+    low = np.asarray(bounds_min) - OVERLAP_MARGIN
+    high = np.asarray(bounds_max) + OVERLAP_MARGIN
+
+    for i, material in enumerate(materials):
+        overlaps = np.all((low[:i] <= high[i]) & (high[:i] >= low[i]), axis=1)
+        earliest_allowed = batch_of[:i][overlaps].max() if overlaps.any() else 0
+        same_material = batches_by_material.setdefault(material, [])
+        batch_index = next((b for b in same_material if b >= earliest_allowed), None)
+        if batch_index is None:
+            batch_index = len(batches)
+            batches.append((material, []))
+            same_material.append(batch_index)
+        batches[batch_index][1].append(i)
+        batch_of[i] = batch_index
+    return batches
+
+
+class StaticBatches:
+    """一類物件合併後的 VAO/VBO 與繪製清單。"""
+
+    def __init__(self, materials, vertex_arrays, attribute_sizes):
+        """
+        materials: 每個物件的 (紋理 ID 或 None, 是否有 alpha)。
+        vertex_arrays: 每個物件的世界座標頂點，形狀 (n, sum(attribute_sizes))，前三欄為位置。
+        attribute_sizes: 依 location 順序的各屬性分量數，例如 (3, 3, 2)。
+        """
+        plan = plan_batches(materials,
+                            [v[:, :3].min(axis=0) for v in vertex_arrays],
+                            [v[:, :3].max(axis=0) for v in vertex_arrays])
+        self.draws = []  # [(texture_id, has_alpha, first, count), ...]
+        ordered = []
+        first = 0
+        for (texture_id, has_alpha), indices in plan:
+            count = sum(len(vertex_arrays[i]) for i in indices)
+            ordered.extend(vertex_arrays[i] for i in indices)
+            self.draws.append((texture_id, has_alpha, first, count))
+            first += count
+        data = np.concatenate(ordered).astype(np.float32)
+
+        self.vbo = glGenBuffers(1)
+        self.vao = glGenVertexArrays(1)
+        glBindVertexArray(self.vao)
+        glBindBuffer(GL_ARRAY_BUFFER, self.vbo)
+        glBufferData(GL_ARRAY_BUFFER, data.nbytes, data, GL_STATIC_DRAW)
+        stride = sum(attribute_sizes) * 4
+        offset = 0
+        for location, size in enumerate(attribute_sizes):
+            glVertexAttribPointer(location, size, GL_FLOAT, GL_FALSE, stride, ctypes.c_void_p(offset))
+            glEnableVertexAttribArray(location)
+            offset += size * 4
+        glBindVertexArray(0)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+
+    def draw(self, use_texture_loc, has_alpha_loc):
+        """繪製所有批次。著色器、共用 uniform 與後備顏色須由呼叫者先設好。"""
+        glActiveTexture(GL_TEXTURE0)
+        glBindVertexArray(self.vao)
+        for texture_id, has_alpha, first, count in self.draws:
+            glUniform1i(use_texture_loc, 1 if texture_id else 0)
+            glUniform1i(has_alpha_loc, 1 if has_alpha else 0)
+            if texture_id:
+                glBindTexture(GL_TEXTURE_2D, texture_id)
+            glDrawArrays(GL_TRIANGLES, first, count)
+        glBindVertexArray(0)
+
+    def delete(self):
+        glDeleteVertexArrays(1, [self.vao])
+        glDeleteBuffers(1, [self.vbo])

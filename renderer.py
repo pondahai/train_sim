@@ -14,6 +14,7 @@ from numba import jit, njit # Keep numba imports
 
 import shaders_inline 
 from frustum_culling import Frustum 
+from static_batching import StaticBatches
 
 # --- Drawing Parameters (General) ---
 # (保持不變)
@@ -615,6 +616,7 @@ def get_yzx_intrinsic_composite_rotation_4x4(rx_deg, ry_deg, rz_deg):
     return composite_rotation # Returns ROW-MAJOR
 
 # --- 新增: 生成立方體網格數據 (模型空間, Atlas UV) ---
+@lru_cache(maxsize=4096) # 建立單棟緩衝區與合併批次會用到同一份網格
 def generate_cube_mesh_data(width, depth, height, object_uv_layout_key="cube"):
     """
     Generates vertex data for a cube in model space with Atlas UVs.
@@ -660,6 +662,7 @@ def generate_cube_mesh_data(width, depth, height, object_uv_layout_key="cube"):
     add_quad([-w2,0,-d2], [w2,0,-d2], [w2,0,d2], [-w2,0,d2], [0,-1,0], "bottom")
     
     vertex_data = np.array(vertices, dtype=np.float32)
+    vertex_data.flags.writeable = False # 結果有快取，由呼叫者共用
     vertex_count = len(vertices) // 8 # 8 floats per vertex
     return vertex_data, vertex_count
 
@@ -1952,6 +1955,7 @@ def cleanup_all_tree_buffers(scene_trees_list):
         scene_trees_list[i] = cleanup_tree_buffers_for_entry(scene_trees_list[i])
 
 # --- 圓柱 VBO（Y 軸向上、底部在原點，幾何在載入時建立一次） ---
+@lru_cache(maxsize=4096)
 def generate_cylinder_mesh_data(radius, height, slices=20):
     vertices = []
     for i in range(slices):
@@ -1984,7 +1988,9 @@ def generate_cylinder_mesh_data(radius, height, slices=20):
         vertices.extend([x2, height, z2, 0.0, 1.0, 0.0, cu2, cv2])
         vertices.extend([x1, height, z1, 0.0, 1.0, 0.0, cu1, cv1])
 
-    return np.array(vertices, dtype=np.float32), len(vertices) // 8
+    vertex_data = np.array(vertices, dtype=np.float32)
+    vertex_data.flags.writeable = False # 結果有快取，由呼叫者共用
+    return vertex_data, len(vertices) // 8
 
 def create_cylinder_buffers(cyl_entry):
     line_id, cyl_data = cyl_entry
@@ -2252,6 +2258,88 @@ def draw_hill(center_x, base_y, center_z,
     # 繪製結束後不需要禁用 GL_TEXTURE_2D，交給調用者管理
     
 # --- draw_scene_objects ---
+# --- 靜態物件合併繪製 ---
+def _mesh_to_world(mesh, x, y, z, rotation, uv):
+    """把 [位置, 法線, UV] 網格轉成世界座標，並換上已套用貼圖變換的 UV。"""
+    rot3 = rotation[:3, :3].astype(np.float64)
+    position = mesh[:, :3] @ rot3.T + (x, y, z)
+    normal = mesh[:, 3:6] @ rot3.T
+    return np.hstack([position, normal, uv])
+
+
+def _building_batch_item(data):
+    """返回 (材質, 世界座標頂點)；UV 變換與 BUILDING_VERTEX_SHADER 相同。無法繪製的物件返回 None。"""
+    if len(data) < 23 or data[20] is None or data[22] == 0:
+        return None
+    mesh = generate_cube_mesh_data(data[7], data[8], data[9])[0].reshape(-1, 8)
+    scale = [s if abs(s) >= 0.0001 else (-0.0001 if s < 0.0 else 0.0001) for s in data[14:16]]
+    uv = mesh[:, 6:8].astype(np.float64) * scale
+    angle = math.radians(data[12])
+    if abs(angle) > 0.001:
+        c, s = math.cos(angle), math.sin(angle)
+        u, v = uv[:, 0] - 0.5, uv[:, 1] - 0.5
+        uv = np.column_stack([c * u + s * v + 0.5, -s * u + c * v + 0.5])
+    uv = uv + (data[10], data[11])
+    rotation = get_yxz_intrinsic_composite_rotation_4x4(data[4], data[5], data[6])
+    material = (data[17] or None, bool(data[18]))
+    return material, _mesh_to_world(mesh, data[1], data[2], data[3], rotation, uv)
+
+
+def _cylinder_batch_item(data):
+    """同 _building_batch_item；UV 變換與逐物件繪製加上 CYLINDER_VERTEX_SHADER 相同。"""
+    if len(data) < 22 or data[19] is None or data[21] == 0:
+        return None
+    mesh = generate_cylinder_mesh_data(data[7], data[8])[0].reshape(-1, 8)
+    scale = data[13:15]
+    if data[12] == 0: # uv_mode 0：scale 是每次重複的長度，取倒數
+        scale = [1.0 / (s if abs(s) > 1e-6 else 1e-6) for s in scale]
+    scale = [s if abs(s) >= 0.0001 else 0.0001 for s in scale]
+    uv = mesh[:, 6:8].astype(np.float64) * scale + (data[9], data[10])
+    rotation = get_yzx_intrinsic_composite_rotation_4x4(data[4], data[5], data[6])
+    material = (data[16] or None, bool(data[17]))
+    return material, _mesh_to_world(mesh, data[1], data[2], data[3], rotation, uv)
+
+
+def _tree_batch_item(data):
+    """同 _building_batch_item；樹只有平移，頂點為 [位置, UV]，一律做 alpha 測試。"""
+    if len(data) < 11 or data[8] is None or data[10] == 0:
+        return None
+    vertices = generate_tree_mesh_data(data[4])[0].reshape(-1, 5).astype(np.float64)
+    vertices[:, :3] += data[1:4]
+    return (data[5] or None, True), vertices
+
+
+# (scene 屬性, 轉換函數, 各頂點屬性的分量數)
+_STATIC_BATCH_SPECS = [
+    ('buildings', _building_batch_item, (3, 3, 2)),
+    ('cylinders', _cylinder_batch_item, (3, 3, 2)),
+    ('trees',     _tree_batch_item,     (3, 2)),
+]
+
+
+def create_static_batches(scene):
+    """
+    為場景的靜態物件建立合併批次，存入 scene.static_batches。
+    須在各物件自己的緩衝區建立之後呼叫；沒有批次的類別會退回逐物件繪製。
+    """
+    cleanup_static_batches(scene)
+    for attr, to_batch_item, attribute_sizes in _STATIC_BATCH_SPECS:
+        try:
+            items = [to_batch_item(data) for _line_id, data in getattr(scene, attr)]
+            items = [item for item in items if item is not None]
+            if items:
+                materials, vertex_arrays = zip(*items)
+                scene.static_batches[attr] = StaticBatches(materials, vertex_arrays, attribute_sizes)
+        except Exception as e:
+            print(f"警告: 合併 {attr} 失敗，改用逐物件繪製: {e}")
+
+
+def cleanup_static_batches(scene):
+    for batches in scene.static_batches.values():
+        batches.delete()
+    scene.static_batches = {}
+
+
 def draw_scene_objects(scene):
     global _hill_shader_program_id
     global _building_shader_program_id
@@ -2340,7 +2428,21 @@ def draw_scene_objects(scene):
 #                     0      # 22: vertex_count (placeholder)                                        
 #                     )
 
-            for item in scene.buildings:
+            building_batches = scene.static_batches.get('buildings')
+            if building_batches:
+                # 頂點已是世界座標、UV 已套用貼圖變換，故相關 uniform 設為不變換
+                prog = _building_shader_program_id
+                glUniformMatrix4fv(_get_uniform_loc(prog, "model"), 1, GL_TRUE, np.identity(4, dtype=np.float32))
+                glUniform2f(_get_uniform_loc(prog, "u_tex_offset"), 0.0, 0.0)
+                glUniform1f(_get_uniform_loc(prog, "u_tex_angle_rad"), 0.0)
+                glUniform2f(_get_uniform_loc(prog, "u_tex_scale"), 1.0, 1.0)
+                glUniform1i(_get_uniform_loc(prog, "texture_diffuse1"), 0)
+                glUniform3f(_get_uniform_loc(prog, "u_fallback_color"), 0.7, 0.7, 0.7)
+                glUniform1f(_get_uniform_loc(prog, "u_alpha_test_threshold"), ALPHA_TEST_THRESHOLD)
+                building_batches.draw(_get_uniform_loc(prog, "u_use_texture"),
+                                      _get_uniform_loc(prog, "u_texture_has_alpha"))
+
+            for item in (() if building_batches else scene.buildings):
                 line_num, obj_data_tuple = item
 #                 print(f"obj_data_tuple: {obj_data_tuple}")
                 EXPECTED_TUPLE_LENGTH = 23
@@ -2550,7 +2652,16 @@ def draw_scene_objects(scene):
             if texture_diffuse1_loc_cyl_shader != -1: glUniform1i(texture_diffuse1_loc_cyl_shader, 0)
             if u_alpha_test_threshold_loc_cyl_shader != -1: glUniform1f(u_alpha_test_threshold_loc_cyl_shader, ALPHA_TEST_THRESHOLD)
 
-            for item in scene.cylinders:
+            cylinder_batches = scene.static_batches.get('cylinders')
+            if cylinder_batches:
+                # 頂點已是世界座標、UV 已套用貼圖變換
+                glUniformMatrix4fv(model_loc_cyl_shader, 1, GL_TRUE, np.identity(4, dtype=np.float32))
+                glUniform2f(u_tex_offset_loc_cyl_shader, 0.0, 0.0)
+                glUniform2f(u_tex_scale_loc_cyl_shader, 1.0, 1.0)
+                glUniform3f(u_fallback_color_loc_cyl_shader, 0.5, 0.5, 0.5)
+                cylinder_batches.draw(u_use_texture_loc_cyl_shader, u_texture_has_alpha_loc_cyl_shader)
+
+            for item in (() if cylinder_batches else scene.cylinders):
                 line_num, obj_data = item
                 if len(obj_data) < 22: continue
                 (obj_type, x, y, z, rx, abs_ry, rz, radius, h,
@@ -2621,7 +2732,13 @@ def draw_scene_objects(scene):
             if u_alpha_test_threshold_loc_tree_shader != -1: glUniform1f(u_alpha_test_threshold_loc_tree_shader, ALPHA_TEST_THRESHOLD)
             if u_texture_has_alpha_loc_tree_shader != -1: glUniform1i(u_texture_has_alpha_loc_tree_shader, 1)
 
-            for item in scene.trees:
+            tree_batches = scene.static_batches.get('trees')
+            if tree_batches:
+                glUniformMatrix4fv(model_loc_tree_shader, 1, GL_TRUE, np.identity(4, dtype=np.float32))
+                glUniform3f(u_fallback_color_loc_tree_shader, *TREE_FALLBACK_COLOR)
+                tree_batches.draw(u_use_texture_loc_tree_shader, u_texture_has_alpha_loc_tree_shader)
+
+            for item in (() if tree_batches else scene.trees):
                 line_num, tree_data = item
                 if len(tree_data) < 11: continue
                 obj_type, x, y, z, height, tex_id, tex_file, parent_origin_ry, vao_id, vbo_id, vertex_count = tree_data[:11]

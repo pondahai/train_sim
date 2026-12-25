@@ -2611,6 +2611,7 @@ class SceneEditorWindow(QMainWindow):
             if self.preview_widget._scene_data:
                 # ... (清理軌道、山丘、建築物等 VBO/VAO 的程式碼) ...
                 old_scene_to_cleanup = self.preview_widget._scene_data
+                renderer.cleanup_static_batches(old_scene_to_cleanup)
                 if hasattr(old_scene_to_cleanup, 'cylinders') and old_scene_to_cleanup.cylinders:
                     if hasattr(renderer, 'cleanup_all_cylinder_buffers'):
                         renderer.cleanup_all_cylinder_buffers(old_scene_to_cleanup.cylinders)
@@ -2676,6 +2677,7 @@ class SceneEditorWindow(QMainWindow):
                         if success_editor: new_hills_list_editor.append((original_line_id_editor, modified_hill_data_editor))
                         else: new_hills_list_editor.append(hill_entry_editor)
                     parsed_scene.hills = new_hills_list_editor
+                renderer.create_static_batches(parsed_scene)
 
         finally:
             self.preview_widget.doneCurrent() # << --- 在所有GL相關操作完成後才釋放上下文
@@ -2839,6 +2841,7 @@ class SceneEditorWindow(QMainWindow):
 
                     last_scene_in_editor = self.preview_widget._scene_data 
                     if last_scene_in_editor:
+                        renderer.cleanup_static_batches(last_scene_in_editor)
                         if last_scene_in_editor.track:
                             last_scene_in_editor.track.clear()
                             print("Cleaned up track buffers from editor's last scene.")

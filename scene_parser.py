@@ -109,6 +109,9 @@ class Scene:
         
         self.flexroofs = [] # 新增 flexroofs 列表
 
+        # 合併繪製用的批次 {物件類別: StaticBatches}，由 renderer.create_static_batches 建立
+        self.static_batches = {}
+
         self.embedded_editor_settings_str = None
 
         # --- 經緯度錨點:latlon 指令把「指令出現當下的相對原點位置」綁定到經緯度 ---

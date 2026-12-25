@@ -175,10 +175,12 @@ def create_scene_buffers(scene):
                 new_list.append(entry)
         setattr(scene, attr, new_list)
         print(f"{label} 渲染緩衝區建立完成（{len(new_list)} 個）。")
+    renderer.create_static_batches(scene)
 
 def cleanup_scene_buffers(scene):
     """釋放場景中所有物件類型的 VAO/VBO。"""
     if not scene: return
+    renderer.cleanup_static_batches(scene)
     for attr, _shader_attr, _create_name, cleanup_name, _label in _BUFFER_SPECS:
         entries = getattr(scene, attr, None)
         if entries and hasattr(renderer, cleanup_name):

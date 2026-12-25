@@ -105,6 +105,7 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 | scene_editor.py      | PyQt5 GUI 場景編輯器，可視化修改 scene.txt            |
 | texture_loader.py    | 紋理圖片載入與 OpenGL 快取管理                        |
 | frustum_culling.py   | 視錐體剔除邏輯，判斷物件是否在視野內                  |
+| static_batching.py   | 把靜態物件合併成少量 draw call                        |
 | shaders_inline.py    | 內嵌 GLSL Shader 程式碼 (山丘、建築等)                |
 
 ---
@@ -155,6 +156,10 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 ### frustum_culling.py
 - 實作 `Frustum` 類別，從 OpenGL 矩陣提取視錐體平面。
 - 提供 `is_point_visible` 與 `is_sphere_visible` 方法，用於剔除視野外的物件。
+
+### static_batching.py
+- 把建築、圓柱、樹的頂點轉成世界座標，依材質合併成批次，載入場景時建立一次。
+- 互相重疊的物件保持原本的繪製順序，避免重疊的牆面換成另一棟的貼圖。
 
 ### shaders_inline.py
 - 儲存 GLSL Vertex 和 Fragment Shader 的原始碼字串。
