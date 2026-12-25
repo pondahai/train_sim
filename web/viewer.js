@@ -8,6 +8,17 @@ const AMBIENT = 0.4;
 // 各類物件的環境光倍率:桌面版每種著色器的環境光不同,場景只有一個環境光,因此在材質上調整
 const AMBIENT_SCALE = { trees: 4, hills: 0.4, gableroofs: 2.2, flexroofs: 2.2, track: 2.2 };
 const FAR = 800;
+// 光影效果(陰影與霧);關閉時的光線與桌面版相同
+const FOG = { near: 200, far: FAR };
+const SUNLIGHT = { ambient: 0.52, direct: 0.68 }; // 環境光比桌面版高,背光面與陰影裡才看得清楚;總和相同
+const SHADOW = {
+  mapSize: 2048,
+  radius: 170,        // 陰影涵蓋電車周圍的半徑
+  fade: [105, 142],   // 在這段距離內逐漸淡出,必須小於 radius - step
+  step: 25,           // 電車離上次更新的位置超過這個距離才重畫陰影貼圖(場景是靜態的,不必每幀畫)
+  distance: 600,      // 光源離中心的距離,要高過場景中的物件
+  strength: 0.75,
+};
 const RAIL_WIDTH = 0.08;
 const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
 const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),約為 24 位元深度的三階
@@ -37,10 +48,12 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.5, 0.7, 1.0);
   const camera = new THREE.PerspectiveCamera(45, 2, 0.1, FAR);
-  scene.add(new THREE.AmbientLight(0xffffff, AMBIENT * Math.PI));
+  const ambient = new THREE.AmbientLight(0xffffff);
+  scene.add(ambient);
   const sun = new THREE.PointLight(0xffffff, 0.8 * Math.PI, 0, 0);
   sun.position.set(...LIGHT_POSITION);
   scene.add(sun);
+  const effects = createEffects(THREE, renderer, scene, sun, ambient);
 
   const textures = await Promise.all(meta.textures.map(async entry => {
     const texture = new THREE.Texture(await loadImage(entry.image));
@@ -50,7 +63,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     return texture;
   }));
 
-  const sky = createSky(THREE, meta, textures);
+  const sky = createSky(THREE, meta, textures, effects.setHorizon);
   scene.add(sky.group);
   addTrack(THREE, scene, meta.track, floats);
   for (const object of meta.objects) scene.add(createObject(THREE, object, meta.textures, textures, floats, bytes));
@@ -58,7 +71,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const route = createRoute(meta, floats);
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
-  const input = bindInput(tram, view);
+  const input = bindInput(tram, view, effects);
   const minimap = createMinimap(meta, route, meta.map && await loadImage(meta.map.image));
   $('credit').textContent = meta.credit;
 
@@ -73,6 +86,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     camera.lookAt(camera.position.x + Math.cos(view.pitch) * Math.sin(yaw), camera.position.y + Math.sin(view.pitch),
                   camera.position.z + Math.cos(view.pitch) * Math.cos(yaw));
     sky.update(tram.distance, camera.position);
+    effects.update(camera.position);
     renderer.render(scene, camera);
     minimap.draw(place);
     $('speed').firstChild.data = `${Math.round(tram.speed * 3.6)} `;
@@ -90,7 +104,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   renderer.setAnimationLoop(frame);
   $('help').hidden = false;
   $('btn-start').focus();
-  window.trainSim = { meta, tram, view, renderer, scene, camera, draw }; // 供除錯與自動測試使用
+  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, draw }; // 供除錯與自動測試使用
 }
 
 function drive(tram, input, length, dt) {
@@ -135,27 +149,98 @@ function createRoute(meta, floats) {
   };
 }
 
+// --- 光影效果 ---
+function createEffects(THREE, renderer, scene, lamp, ambient) {
+  // 桌面版的光源是固定位置的燈,離它遠的路段光線幾乎水平;投射陰影需要方向固定的陽光
+  const direction = new THREE.Vector3(...LIGHT_POSITION).normalize();
+  const sunlight = new THREE.DirectionalLight(0xffffff, SUNLIGHT.direct * Math.PI);
+  const shadow = sunlight.shadow, box = shadow.camera;
+  sunlight.castShadow = true;
+  shadow.mapSize.set(SHADOW.mapSize, SHADOW.mapSize);
+  shadow.intensity = SHADOW.strength;
+  shadow.normalBias = 3 * SHADOW.radius / SHADOW.mapSize;
+  shadow.bias = -0.0002;
+  shadow.radius = 2.5; // 柔化邊緣,遮住貼圖解析度造成的鋸齒
+  [box.left, box.right, box.bottom, box.top] = [-SHADOW.radius, SHADOW.radius, -SHADOW.radius, SHADOW.radius];
+  box.near = 1; box.far = 2 * SHADOW.distance;
+  scene.add(sunlight, sunlight.target);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+
+  const fog = new THREE.Fog(scene.background.clone(), FOG.near, FOG.far);
+  const center = new THREE.Vector3(Infinity, 0, 0);
+  const texel = 2 * SHADOW.radius / SHADOW.mapSize;
+  const right = new THREE.Vector3(0, 1, 0).cross(direction).normalize();
+  const up = new THREE.Vector3().crossVectors(direction, right);
+  const effects = {
+    enabled: false,
+    set(enabled) {
+      effects.enabled = enabled;
+      lamp.visible = !enabled;
+      sunlight.visible = enabled;
+      ambient.intensity = (enabled ? SUNLIGHT.ambient : AMBIENT) * Math.PI;
+      scene.fog = enabled ? fog : null;
+      center.x = Infinity;
+      $('btn-fx').setAttribute('aria-pressed', enabled);
+    },
+    toggle() { effects.set(!effects.enabled); },
+    // 霧的顏色取自天空的地平線,遠處物件才會自然融入背景
+    setHorizon(color) { fog.color.copy(color ?? scene.background); },
+    update(position) {
+      if (!effects.enabled || center.distanceTo(position) < SHADOW.step) return;
+      center.copy(position);
+      // 對齊陰影貼圖的格子,重畫時陰影邊緣才不會跳動
+      const target = sunlight.target.position.copy(center);
+      for (const axis of [right, up]) {
+        const along = center.dot(axis);
+        target.addScaledVector(axis, Math.round(along / texel) * texel - along);
+      }
+      sunlight.position.copy(target).addScaledVector(direction, SHADOW.distance);
+      renderer.shadowMap.needsUpdate = true;
+    },
+  };
+  effects.set(true);
+  return effects;
+}
+
 // --- 場景物件 ---
-function createMaterial(THREE, options, ambientScale = 1) {
+function createMaterial(THREE, options, ambientScale = 1, sunlitScale = 1) {
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, depthFunc: THREE.LessDepth, ...options });
-  const patchChunk = (shader, name, from, to, stage = 'fragmentShader') => {
-    const chunk = THREE.ShaderChunk[name];
-    if (!chunk.includes(from)) throw new Error(`Three.js 版本不相容:${name}`);
-    shader[stage] = shader[stage].replace(`#include <${name}>`, chunk.replace(from, to));
+  const patchChunk = (shader, name, changes, stage = 'fragmentShader') => {
+    let chunk = THREE.ShaderChunk[name];
+    for (const [from, to] of changes) {
+      if (!chunk.includes(from)) throw new Error(`Three.js 版本不相容:${name}`);
+      chunk = chunk.replace(from, to);
+    }
+    shader[stage] = shader[stage].replace(`#include <${name}>`, chunk);
   };
   material.onBeforeCompile = shader => {
     // 先減去攝影機位置再旋轉,離原點數公里遠時才不會因精度不足而閃爍(所有物件的頂點都已是世界座標)
     shader.vertexShader = `attribute float level;\n${shader.vertexShader}`;
-    patchChunk(shader, 'project_vertex', 'mvPosition = modelViewMatrix * mvPosition;',
-      'mvPosition = vec4( mat3( viewMatrix ) * ( mvPosition.xyz - cameraPosition ), 1.0 );', 'vertexShader');
+    patchChunk(shader, 'project_vertex', [['mvPosition = modelViewMatrix * mvPosition;',
+      'mvPosition = vec4( mat3( viewMatrix ) * ( mvPosition.xyz - cameraPosition ), 1.0 );']], 'vertexShader');
+    // 霧以直線距離計算,轉頭時濃淡才不會改變
+    patchChunk(shader, 'fog_vertex', [['- mvPosition.z', 'length( mvPosition.xyz )']], 'vertexShader');
     shader.vertexShader = shader.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;',
       `gl_Position = projectionMatrix * mvPosition;\n\tgl_Position.z += level * ${LEVEL_DEPTH} * gl_Position.w;`);
     // 場景常把方塊當成車站或隧道,從內側觀看;與桌面版相同,背面不翻轉法線
-    patchChunk(shader, 'normal_fragment_begin', 'gl_FrontFacing ? 1.0 : - 1.0', '1.0');
+    patchChunk(shader, 'normal_fragment_begin', [['gl_FrontFacing ? 1.0 : - 1.0', '1.0']]);
     const ambient = 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );';
-    patchChunk(shader, 'lights_fragment_begin', ambient, `${ambient}\nirradiance *= ${ambientScale.toFixed(4)};`);
+    patchChunk(shader, 'lights_fragment_begin', [
+      // 倍率是為了重現桌面版;開啟光影效果(使用平行光)時,改用 sunlitScale
+      [ambient, `${ambient}
+        #if NUM_DIR_LIGHTS > 0
+          irradiance *= ${sunlitScale.toFixed(4)};
+        #else
+          irradiance *= ${ambientScale.toFixed(4)};
+        #endif`],
+      // 陰影在遠處淡出;從內側看的牆面(車站、隧道)不受陰影影響,室內才不會全黑
+      ['directionalLightShadow.shadowIntensity,', `directionalLightShadow.shadowIntensity * step( 0.0, dot( normal, vViewPosition ) )
+        * ( 1.0 - smoothstep( ${SHADOW.fade.map(value => value.toFixed(1)).join(', ')}, length( vViewPosition ) ) ),`],
+    ]);
   };
-  material.customProgramCacheKey = () => `ambient${ambientScale}`;
+  material.customProgramCacheKey = () => `ambient${ambientScale},${sunlitScale}`;
   return material;
 }
 
@@ -174,19 +259,21 @@ function createObject(THREE, object, entries, textures, floats, bytes) {
       materials.push(createMaterial(THREE, texture < 0
         ? { color: new THREE.Color(...object.color).multiplyScalar(color) }
         : { map: textures[texture], color: new THREE.Color(color, color, color), alphaTest: entries[texture].alpha ? 0.5 : 0 },
-        AMBIENT_SCALE[object.kind]));
+        AMBIENT_SCALE[object.kind], object.kind === 'hills' ? 0.5 : 1 / color)); // 山丘環境光減半,起伏才明顯
     }
     geometry.addGroup(first, count, materialOf.get(texture));
   }
   const mesh = new THREE.Mesh(geometry, materials);
   mesh.name = object.kind;
+  mesh.castShadow = true;
+  mesh.receiveShadow = object.kind !== 'trees'; // 樹是交叉的平面,接收陰影會出現條紋
   mesh.frustumCulled = false; // 每類物件遍布全線
   mesh.matrixAutoUpdate = false;
   return mesh;
 }
 
 function addTrack(THREE, scene, track, floats) {
-  const add = (object, name) => { object.name = name; object.frustumCulled = false; object.matrixAutoUpdate = false; scene.add(object); };
+  const add = (object, name, receiveShadow = false) => { object.name = name; object.receiveShadow = receiveShadow; object.frustumCulled = false; object.matrixAutoUpdate = false; scene.add(object); };
   const withUpNormals = positions => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -197,7 +284,7 @@ function addTrack(THREE, scene, track, floats) {
   };
   const ballast = floats(track.ballast), rails = floats(track.rails);
   if (!ballast.length) return;
-  add(new THREE.Mesh(withUpNormals(ballast), createMaterial(THREE, { color: new THREE.Color(...track.ballastColor) }, AMBIENT_SCALE.track)), 'ballast');
+  add(new THREE.Mesh(withUpNormals(ballast), createMaterial(THREE, { color: new THREE.Color(...track.ballastColor) }, AMBIENT_SCALE.track)), 'ballast', true);
 
   // 近處是有寬度的軌條,遠處不足一個像素時由線條補上
   const strips = new Float32Array(rails.length * 3);
@@ -209,16 +296,29 @@ function addTrack(THREE, scene, track, floats) {
     }
   }
   const railColor = new THREE.Color(...track.railColor);
-  add(new THREE.Mesh(withUpNormals(strips), createMaterial(THREE, { color: railColor }, AMBIENT_SCALE.track)), 'rails');
+  add(new THREE.Mesh(withUpNormals(strips), createMaterial(THREE, { color: railColor }, AMBIENT_SCALE.track)), 'rails', true);
   const lines = new THREE.BufferGeometry();
   lines.setAttribute('position', new THREE.BufferAttribute(rails, 3));
   add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: railColor })), 'rail-lines');
 }
 
 // --- 天空 ---
-function createSky(THREE, meta, textures) {
+function createSky(THREE, meta, textures, onHorizon) {
+  // 天空貼圖在地平線附近(略高於中線)的平均顏色
+  const horizonColor = background => {
+    const sides = background.type === 'skydome' ? background.textures : [0, 1, 4, 5].map(face => background.textures[face]);
+    const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+    const total = [0, 0, 0];
+    for (const index of sides) {
+      const image = textures[index].image;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, 0, image.height * 0.44, image.width, image.height * 0.06, 0, 0, 1, 1);
+      context.getImageData(0, 0, 1, 1).data.forEach((value, channel) => { if (channel < 3) total[channel] += value / 255 / sides.length; });
+    }
+    return new THREE.Color(...total);
+  };
   const group = new THREE.Group(), cache = new Map();
-  const flat = map => new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+  const flat = map => new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
   const build = background => {
     const parts = background.textures.map(index => {
       const texture = textures[index].clone();
@@ -274,6 +374,7 @@ function createSky(THREE, meta, textures) {
       if (current === active) return;
       active = current;
       group.clear();
+      onHorizon(current && horizonColor(current));
       if (!current) return;
       const key = JSON.stringify(current);
       if (!cache.has(key)) cache.set(key, build(current));
@@ -345,7 +446,7 @@ function createMinimap(meta, route, image) {
 }
 
 // --- 操作 ---
-function bindInput(tram, view) {
+function bindInput(tram, view, effects) {
   const input = { go: false, brake: false };
   const held = { go: new Set(), brake: new Set() };
   const press = (action, source, down) => {
@@ -367,6 +468,7 @@ function bindInput(tram, view) {
     if (event.code === 'KeyV') lookAhead();
     else if (event.code === 'KeyM') toggleMap();
     else if (event.code === 'KeyR') { tram.distance = tram.speed = 0; lookAhead(); }
+    else if (event.code === 'KeyF') effects.toggle();
     else if (event.code === 'KeyL') tram.looping = !tram.looping;
     else if (event.code === 'Escape') $('help').hidden = true;
   });
@@ -384,6 +486,7 @@ function bindInput(tram, view) {
   }
   $('btn-front').addEventListener('click', lookAhead);
   $('btn-map').addEventListener('click', toggleMap);
+  $('btn-fx').addEventListener('click', () => effects.toggle());
   $('btn-help').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
   $('btn-start').addEventListener('click', event => {
     $('help').hidden = true;
