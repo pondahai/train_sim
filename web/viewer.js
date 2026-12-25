@@ -403,7 +403,11 @@ function createMinimap(meta, route, image) {
     for (let i = 0; i < outline.length; i += 2) buildings[i ? 'lineTo' : 'moveTo'](-outline[i], -outline[i + 1]);
     buildings.closePath();
   }
-  for (let i = 0; i < route.count; i++) main[i ? 'lineTo' : 'moveTo'](-route.samples[i * 6 + 1], -route.samples[i * 6 + 3]);
+  // 場景可有多條路線(多個 start),行駛時首尾相接,但地圖上不連線:位置跳動超過里程差就另起一筆
+  for (let i = 0; i < route.count; i++) {
+    const [d, x, , z] = route.samples.subarray(i * 6), [d0, x0, , z0] = route.samples.subarray(Math.max(i - 1, 0) * 6);
+    main[i && Math.hypot(x - x0, z - z0) < d - d0 + 1 ? 'lineTo' : 'moveTo'](-x, -z);
+  }
   for (const points of meta.track.branches) points.forEach(([x, z], i) => branches[i ? 'lineTo' : 'moveTo'](-x, -z));
   let range = 400;
   const zoom = factor => { range = clamp(range * factor, 50, 5000); };

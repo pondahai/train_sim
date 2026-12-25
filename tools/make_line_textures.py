@@ -10,6 +10,7 @@ vscale 填「樓層數 × 3」時,每層樓剛好一排窗。
 import os
 import random
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -160,7 +161,27 @@ def seamless_noise(size, color, spread, blur, seed):
     return big.filter(ImageFilter.GaussianBlur(blur)).crop((size, size, size * 2, size * 2))
 
 
+def long_concrete(name="混凝土長面.jpg", size=1024, seed=21):
+    """長牆、隧道、橋面用的混凝土,一張鋪 24 公尺見方。用頻域雜訊產生,四邊天然相接、看不出重複的圖案。"""
+    rng = np.random.default_rng(seed)
+    fx, fy = np.meshgrid(np.fft.fftfreq(size) * size, np.fft.fftfreq(size) * size)
+
+    def layer(radius, power, cut):
+        spectrum = np.fft.fft2(rng.standard_normal((size, size))) * np.maximum(radius, 1.0) ** -power
+        spectrum[radius < cut] = 0
+        field = np.fft.ifft2(spectrum).real
+        return field / field.std()
+
+    stains = layer(np.hypot(fx, fy), 1.5, 3)            # 深淺不均;去掉最低頻,遠看才不會有週期
+    streaks = layer(np.hypot(fx, fy * 7), 1.4, 6)       # 由上往下的淡水痕
+    grain = layer(np.hypot(fx, fy), 0.3, 60)            # 細顆粒
+    shade_map = 1 + 0.045 * stains + 0.03 * streaks + 0.03 * grain
+    pixels = np.array([178, 173, 164]) * shade_map[..., None]
+    Image.fromarray(pixels.clip(0, 255).astype(np.uint8)).save(os.path.join(LINE_DIR, name), quality=88)
+
+
 def ground_textures():
+    long_concrete()
     # 桌面版的水平面只剩環境光、網頁版則有陽光直射,亮度取兩邊都看得清楚的中間值
     seamless_noise(256, (178, 173, 163), 60, 2.2, 1).save(os.path.join(LINE_DIR, "市區地面.png"))
     seamless_noise(256, (124, 160, 86), 90, 1.6, 2).save(os.path.join(LINE_DIR, "綠地.png"))

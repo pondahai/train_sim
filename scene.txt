@@ -50,20 +50,20 @@ flexroof -646 77 1871 0 -22 0 100 40 100 0 15 0 0 dijanan.png
 building -636.0 11 1842.2 0 -22 0 33 20 4 圓山飯店一層樓.png
 flexroof -636 14 1842.6 0 -22 0 35 22 33 20 2 0 0 dijanan01.png
 #堤防
-building -225 0 1382 0 -50 0 90 1 9 concreate_wall.jpg 0 0 0 0 11 3
-building -177 0 1440 0 -50 0 30 1 9 concreate_wall.jpg 0 0 0 0 4 3
-building -166 0 1453 0 -50 0 5 1 9 concreate_wall.jpg 0 0 0 0 1 3
-building -163.5 0 1457 0 -65 0 5 1 9 concreate_wall.jpg 0 0 0 0 1 3
-building -163.5 0 1461 0 -110 0 5 1 9 concreate_wall.jpg 0 0 0 0 1 3
-building -185.5 0 1508.5 0 -115 0 100 1 9 concreate_wall.jpg 0 0 0 0 12 3
-building -160 0 1571 0 -20 0 100 1 6 concreate_wall.jpg 0 0 0 0 12 3
+building -225 0 1382 0 -50 0 90 1 9 沿線/混凝土長面.jpg 0.5 0.8 0 2 15.00 1.12
+building -177 0 1440 0 -50 0 30 1 9 沿線/混凝土長面.jpg 0.7 0.8 0 2 5.00 1.12
+building -166 0 1453 0 -50 0 5 1 9 沿線/混凝土長面.jpg 0 0.4 0 2 0.83 1.12
+building -163.5 0 1457 0 -65 0 5 1 9 沿線/混凝土長面.jpg 0.8 0.5 0 2 0.83 1.12
+building -163.5 0 1461 0 -110 0 5 1 9 沿線/混凝土長面.jpg 0 0.4 0 2 0.83 1.12
+building -185.5 0 1508.5 0 -115 0 100 1 9 沿線/混凝土長面.jpg 0.4 0.7 0 2 16.67 1.12
+building -160 0 1571 0 -20 0 100 1 6 沿線/混凝土長面.jpg 0.7 0 0 2 16.67 0.75
 #護國禪寺
 import temple.txt -90.0 0 1178.0 70
 
-building -66 1 1195 0 -7 0 5 35 6 沿線/素面.png 0 0 0 2 28 3
+building -66 1 1195 0 -7 0 5 35 6 沿線/混凝土長面.jpg 0.6 0 0 2 5.83 0.75
 building -80 1 1208 0 20 0 20 17 12 沿線/公寓_灰.png 0 0 0 2 12 12
-building -60 1 1140 0 -8 0 5 41 6 沿線/素面.png 0 0 0 2 32 3
-building -70 1 1124 0 12 0 20 5 6 沿線/素面.png 0 0 0 2 16 3
+building -60 1 1140 0 -8 0 5 41 6 沿線/混凝土長面.jpg 0.7 0.2 0 2 6.83 0.75
+building -70 1 1124 0 12 0 20 5 6 沿線/混凝土長面.jpg 0.5 0.2 0 2 3.33 0.75
 building -68 0 1148 0 -8 0 10 15 10 沿線/公寓_紅磚.png 0 0 0 2 8 9
 building -70 0 1132 0 12 0 20 15 10 沿線/公寓_米白.png 0 0 0 2 8 9
 building -107 0 1185 0 20 0 15 30 15 沿線/公寓_紅磚.png 0 0 0 2 12 15
@@ -146,19 +146,19 @@ building 6.9 0 80 0 0 0 10 240 1 月台地板.png 0 0 0 0 1 20
 #軌道月台
 #building 7.5 0 143 0 0 0 12 50 1
 #軌道地板
-building 0 -1 49 0 0 0 10 230 1 concreate_wall.jpg 0 0 0 0 2 20
+building 0 -1 49 0 0 0 10 230 1 沿線/混凝土長面.jpg 0.8 0.1 0 2 1.67 28.75
 #右牆
 building -2.8 0 85 0 0 0 1 230 5.5 民權西路站牆300m.png 0 .25 0 0 2 1
 #左牆
 building 20 0 100 0 0 0 1 210 5.5 民權西路站牆300m.png 0 .25 0 1 2 1
-building 20 0 255 0 0 0 1 100 5.5 concreate_wall.jpg 0 0 0 0 20 10
+building 20 0 255 0 0 0 1 100 5.5 沿線/混凝土長面.jpg 0.3 0.4 0 2 16.67 0.69
 #出站中牆
-building 6.5 0 215. 0 -3 0 9 30 6 concreate_wall.jpg 0 0 0 0 20 10
+building 6.5 0 215. 0 -3 0 9 30 6 沿線/混凝土長面.jpg 0.8 0.3 0 2 1.50 3.75
 #電梯井
 #右大牆
-building 3.5 0 196 0 0 0 1 8 6 concreate_wall.jpg 0 0 0 0 1 3
+building 3.5 0 196 0 0 0 1 8 6 沿線/混凝土長面.jpg 0.3 0 0 2 1.33 0.75
 #左大牆
-building 11.5 0 197 0 0 0 1 6 6 concreate_wall.jpg 0 0 0 0 1 3
+building 11.5 0 197 0 0 0 1 6 6 沿線/混凝土長面.jpg 0.4 0.3 0 2 1.00 0.75
 #右小牆
 building 4.5 0 192.5 0 -20 0 3 1 6 沿線/素面.png 0 0 0 2 4 6
 #左小牆
@@ -222,81 +222,81 @@ building 7 0 38 35 0 0 .5 25 1 手扶梯.png .1 .1 45 0 20 4
 building 5 1 38 0 0 0 .5 3 1 手扶梯.png 0 0 0 0 4 4
 building 5 0 38 35 0 0 .5 25 1 手扶梯.png .2 0 45 0 10 5
 #出站
-building -1 -1 194 0 -3 0 10 60 1 concreate_wall.jpg 0 0 0 0 10 40
-building -3.5 0 212 0 -3 0 1 25 5 concreate_wall.jpg 0 0 0 0 10 10
+building -1 -1 194 0 -3 0 10 60 1 沿線/混凝土長面.jpg 0.2 0.2 0 2 1.67 7.50
+building -3.5 0 212 0 -3 0 1 25 5 沿線/混凝土長面.jpg 0.2 0.7 0 2 4.17 0.62
 # 2 0 229 0 -2 0 1 60 5
-building 1 5 210 0 -3 0 10 20 1 concreate_wall.jpg 0 0 0 0 10 10
+building 1 5 210 0 -3 0 10 20 1 沿線/混凝土長面.jpg 0.4 0.4 0 2 1.67 2.50
 ###################################
 curve 600 2.4 15
 skydome sky_dome.png
 curve 250 7.6 25
 #轉彎中牆
-building 2.4 0 0 0 -1 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building 2.1 0 10 0 -1 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building 1.8 0 20 0 -4 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building 1 0 30 0 -8 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -.5 1 40 0 -9 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -2.3 1.3 50 0 -11 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -4.5 1.7 60 0 -13 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -7.0 2.0 70 0 -17 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -10. 2.5 80 -1 -19 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -13.6 3.0 90 -1 -18 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -17.1 3.5 100 -1 -23 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -21 3.0 108 -1 -25 0 1 10 6 concreate_wall.jpg 0 0 0 1
+building 2.4 0 0 0 -1 0 1 10 5 沿線/混凝土長面.jpg 0.6 0.3 0 2 1.67 0.62
+building 2.1 0 10 0 -1 0 1 10 5 沿線/混凝土長面.jpg 0.3 0.4 0 2 1.67 0.62
+building 1.8 0 20 0 -4 0 1 10 6 沿線/混凝土長面.jpg 0.7 0.1 0 2 1.67 0.75
+building 1 0 30 0 -8 0 1 10 6 沿線/混凝土長面.jpg 0.1 0.1 0 2 1.67 0.75
+building -.5 1 40 0 -9 0 1 10 5 沿線/混凝土長面.jpg 0.5 0.8 0 2 1.67 0.62
+building -2.3 1.3 50 0 -11 0 1 10 5 沿線/混凝土長面.jpg 0.2 0.9 0 2 1.67 0.62
+building -4.5 1.7 60 0 -13 0 1 10 5 沿線/混凝土長面.jpg 0.2 0.8 0 2 1.67 0.62
+building -7.0 2.0 70 0 -17 0 1 10 5 沿線/混凝土長面.jpg 0.5 0.6 0 2 1.67 0.62
+building -10. 2.5 80 -1 -19 0 1 10 6 沿線/混凝土長面.jpg 0.1 0.1 0 2 1.67 0.75
+building -13.6 3.0 90 -1 -18 0 1 10 6 沿線/混凝土長面.jpg 0.5 0.6 0 2 1.67 0.75
+building -17.1 3.5 100 -1 -23 0 1 10 6 沿線/混凝土長面.jpg 0.5 0.1 0 2 1.67 0.75
+building -21 3.0 108 -1 -25 0 1 10 6 沿線/混凝土長面.jpg 0.8 0.6 0 2 1.67 0.75
 #轉彎地板
-building -0 -1 0 1.2 1 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -1 -.8 10 2.5 -1.1 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -1.2 -.6 20 2.4 -2.2 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -2 -0.3 30 2.4 -7.3 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -3.0 .1 40 2 -12 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -5.0 0.5 50 2 -15 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -8.0 .8 60 2 -13 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -9.5 1.2 70 2 -15 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -13 1.6 80 2 -20 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -16.5 1.9 90 2 -22 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -20.5 2.3 100 2 -24 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -25 2.7 110 2 -28 0 6 10 1 concreate_wall.jpg 0 0 0 1
+building -0 -1 0 1.2 1 0 6 10 1 沿線/混凝土長面.jpg 0.8 0.8 0 2 1.00 1.25
+building -1 -.8 10 2.5 -1.1 0 6 10 1 沿線/混凝土長面.jpg 0.2 0.6 0 2 1.00 1.25
+building -1.2 -.6 20 2.4 -2.2 0 6 10 1 沿線/混凝土長面.jpg 0.5 0.9 0 2 1.00 1.25
+building -2 -0.3 30 2.4 -7.3 0 6 10 1 沿線/混凝土長面.jpg 0.3 0.3 0 2 1.00 1.25
+building -3.0 .1 40 2 -12 0 6 10 1 沿線/混凝土長面.jpg 0.6 0.5 0 2 1.00 1.25
+building -5.0 0.5 50 2 -15 0 6 10 1 沿線/混凝土長面.jpg 0.2 0.6 0 2 1.00 1.25
+building -8.0 .8 60 2 -13 0 6 10 1 沿線/混凝土長面.jpg 0.6 0.7 0 2 1.00 1.25
+building -9.5 1.2 70 2 -15 0 6 10 1 沿線/混凝土長面.jpg 0.6 0 0 2 1.00 1.25
+building -13 1.6 80 2 -20 0 6 10 1 沿線/混凝土長面.jpg 0.5 0.2 0 2 1.00 1.25
+building -16.5 1.9 90 2 -22 0 6 10 1 沿線/混凝土長面.jpg 0.1 0.7 0 2 1.00 1.25
+building -20.5 2.3 100 2 -24 0 6 10 1 沿線/混凝土長面.jpg 0.7 0.1 0 2 1.00 1.25
+building -25 2.7 110 2 -28 0 6 10 1 沿線/混凝土長面.jpg 0.1 0.9 0 2 1.00 1.25
 #轉彎天花板
-building -1 5 0 2.4 -1 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -1 5.1 10 2.5 -2 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -1.2 5.3 20 2.5 -4 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -2 5.5 30 2.5 -9 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -4 5.9 40 2 -12 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -5 6.3 50 2 -11 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -7.5 6.7 60 2 -17 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -9.5 7.1 70 2 -18 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -13 7.7 80 2 -20 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -16.5 8.3 90 2 -20 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -20.5 8.8 100 2 -24 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -25 9.0 110 2 -28 0 6 10 1 concreate_wall.jpg 0 0 0 1
+building -1 5 0 2.4 -1 0 6 10 1 沿線/混凝土長面.jpg 0.2 0.7 0 2 1.00 1.25
+building -1 5.1 10 2.5 -2 0 6 10 1 沿線/混凝土長面.jpg 0.3 0.2 0 2 1.00 1.25
+building -1.2 5.3 20 2.5 -4 0 6 10 1 沿線/混凝土長面.jpg 0.1 0 0 2 1.00 1.25
+building -2 5.5 30 2.5 -9 0 6 10 1 沿線/混凝土長面.jpg 0.7 0.4 0 2 1.00 1.25
+building -4 5.9 40 2 -12 0 6 10 1 沿線/混凝土長面.jpg 0.5 0.4 0 2 1.00 1.25
+building -5 6.3 50 2 -11 0 6 10 1 沿線/混凝土長面.jpg 0 0.3 0 2 1.00 1.25
+building -7.5 6.7 60 2 -17 0 6 10 1 沿線/混凝土長面.jpg 0.6 0.7 0 2 1.00 1.25
+building -9.5 7.1 70 2 -18 0 6 10 1 沿線/混凝土長面.jpg 0.8 0.5 0 2 1.00 1.25
+building -13 7.7 80 2 -20 0 6 10 1 沿線/混凝土長面.jpg 0.2 0.3 0 2 1.00 1.25
+building -16.5 8.3 90 2 -20 0 6 10 1 沿線/混凝土長面.jpg 0.7 0.1 0 2 1.00 1.25
+building -20.5 8.8 100 2 -24 0 6 10 1 沿線/混凝土長面.jpg 0.5 0.5 0 2 1.00 1.25
+building -25 9.0 110 2 -28 0 6 10 1 沿線/混凝土長面.jpg 0 0.9 0 2 1.00 1.25
 #轉彎右牆
-building -2.6 0 0 0 -1 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -2.8 0 10 0 -3 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -3.5 0 20 0 -6 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -4.7 1 30 0 -9 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -6.3 1 40 0 -11 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -8.2 1.5 50 0 -12 0 1 10 5 concreate_wall.jpg 0 0 0 0 20 10
-building -10.2 1.5 60 0 -13 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -12.5 2 70 0 -16 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -15.7 2.5 80 -1 -20 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -19.5 3 90 -1 -22 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -23 3.5 99 -1 -24 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -27.5 4 108 -1 -28 0 1 10 6 concreate_wall.jpg 0 0 0 1
+building -2.6 0 0 0 -1 0 1 10 5 沿線/混凝土長面.jpg 0.4 0.5 0 2 1.67 0.62
+building -2.8 0 10 0 -3 0 1 10 5 沿線/混凝土長面.jpg 0.6 0.3 0 2 1.67 0.62
+building -3.5 0 20 0 -6 0 1 10 5 沿線/混凝土長面.jpg 0.3 0.6 0 2 1.67 0.62
+building -4.7 1 30 0 -9 0 1 10 5 沿線/混凝土長面.jpg 0.3 0.3 0 2 1.67 0.62
+building -6.3 1 40 0 -11 0 1 10 5 沿線/混凝土長面.jpg 0.3 0.8 0 2 1.67 0.62
+building -8.2 1.5 50 0 -12 0 1 10 5 沿線/混凝土長面.jpg 0.1 0.6 0 2 1.67 0.62
+building -10.2 1.5 60 0 -13 0 1 10 6 沿線/混凝土長面.jpg 0 0.2 0 2 1.67 0.75
+building -12.5 2 70 0 -16 0 1 10 6 沿線/混凝土長面.jpg 0 0.3 0 2 1.67 0.75
+building -15.7 2.5 80 -1 -20 0 1 10 6 沿線/混凝土長面.jpg 0.9 0 0 2 1.67 0.75
+building -19.5 3 90 -1 -22 0 1 10 6 沿線/混凝土長面.jpg 0.9 0.7 0 2 1.67 0.75
+building -23 3.5 99 -1 -24 0 1 10 6 沿線/混凝土長面.jpg 0.9 0.6 0 2 1.67 0.75
+building -27.5 4 108 -1 -28 0 1 10 6 沿線/混凝土長面.jpg 0.9 0.3 0 2 1.67 0.75
 #轉彎左牆
-building -3.5 2.5 85 -1 -22 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -7.6 3.0 95 -1 -22 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -12. 3.5 105 -1 -26 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
-building -17.3 4.0 115 -1 -28 0 1 10 6 concreate_wall.jpg 0 0 0 0 20 10
+building -3.5 2.5 85 -1 -22 0 1 10 6 沿線/混凝土長面.jpg 0.8 0.3 0 2 1.67 0.75
+building -7.6 3.0 95 -1 -22 0 1 10 6 沿線/混凝土長面.jpg 0.6 0.7 0 2 1.67 0.75
+building -12. 3.5 105 -1 -26 0 1 10 6 沿線/混凝土長面.jpg 0.4 0.9 0 2 1.67 0.75
+building -17.3 4.0 115 -1 -28 0 1 10 6 沿線/混凝土長面.jpg 0.7 0.8 0 2 1.67 0.75
 #轉彎左地
-building -6 1.5 85 2 -20 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -10.5 1.8 95 2 -20 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -15 2.1 105 2 -24 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -21 2.5 115 2 -30 0 6 10 1 concreate_wall.jpg 0 0 0 0 20 10
+building -6 1.5 85 2 -20 0 6 10 1 沿線/混凝土長面.jpg 0.6 0.7 0 2 1.00 1.25
+building -10.5 1.8 95 2 -20 0 6 10 1 沿線/混凝土長面.jpg 0.2 0.6 0 2 1.00 1.25
+building -15 2.1 105 2 -24 0 6 10 1 沿線/混凝土長面.jpg 0.4 0.4 0 2 1.00 1.25
+building -21 2.5 115 2 -30 0 6 10 1 沿線/混凝土長面.jpg 0 0.5 0 2 1.00 1.25
 #轉彎左天
-building -6 8 84 2 -20 0 7 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -10 8.5 94 2 -20 0 7 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -15 8.8 104 2 -24 0 7 10 1 concreate_wall.jpg 0 0 0 0 20 10
-building -20 9.0 114 2 -30 0 7 10 1 concreate_wall.jpg 0 0 0 0 20 10
+building -6 8 84 2 -20 0 7 10 1 沿線/混凝土長面.jpg 0.1 0.5 0 2 1.17 1.25
+building -10 8.5 94 2 -20 0 7 10 1 沿線/混凝土長面.jpg 0.5 0.2 0 2 1.17 1.25
+building -15 8.8 104 2 -24 0 7 10 1 沿線/混凝土長面.jpg 0.7 0.8 0 2 1.17 1.25
+building -20 9.0 114 2 -30 0 7 10 1 沿線/混凝土長面.jpg 0 0.7 0 2 1.17 1.25
 ###########
 curve 250 21 35
 ########################################
@@ -305,42 +305,42 @@ straight 200 35
 building -60 -6 155 0 33 0 25 90 30 沿線/大樓_褐.png 0 0 0 2 32 27
 #爬升地板
 #中膈
-building 3 1.2 92.7 2.05 0 0 .5 205 3 concreate_wall.jpg 0 0 0 0 20 .5
+building 3 1.2 92.7 2.05 0 0 .5 205 3 沿線/混凝土長面.jpg 0.7 0.5 0 2 34.17 0.38
 #上行
-building 6.5 2.3 94.7 2.05 -0 0 6 200 1 concreate_wall.jpg 0 0 0 0 1 20
+building 6.5 2.3 94.7 2.05 -0 0 6 200 1 沿線/混凝土長面.jpg 0.4 0.1 0 2 1.00 25.00
 #下行
-building -0.5 2.3 94 2.05 -0 0 6 200 1 concreate_wall.jpg 0 0 0 0 1 20
+building -0.5 2.3 94 2.05 -0 0 6 200 1 沿線/混凝土長面.jpg 0.5 0.6 0 2 1.00 25.00
 #出土段左牆
-building 7.9 0 95.4 2 0 0 1 200 6 concreate_wall.jpg 0 0 0 0 20 .5
+building 7.9 0 95.4 2 0 0 1 200 6 沿線/混凝土長面.jpg 0.9 0.6 0 2 33.33 0.75
 #出土段右牆
-building -3.5 0 94 2 0 0 1 200 6 concreate_wall.jpg 0 0 0 0 20 .5
+building -3.5 0 94 2 0 0 1 200 6 沿線/混凝土長面.jpg 0.8 0 0 2 33.33 0.75
 #出土段上蓋
 #building 3 6 0 -2 0 0 17 10 1
 #building -3.4 5 -2 -2 0 0 1 10 2
 #building 11 4 .5 -2 0 0 1 10 2
-building 0 5 -5 -2 0 0 30 1 2 沿線/素面.png 0 0 0 2 32 3
+building 0 5 -5 -2 0 0 30 1 2 沿線/混凝土長面.jpg 0.8 0.4 0 2 5.00 0.25
 #出口罩子
 building -2 7.5 20 2 0 -20 3 50 .3 結構001.png
 building 3 8 20 2 0 0 7.5 50 .3 結構001.png
 building 7.8 7.5 20 2 0 20 3 50 .3 結構001.png
 building 10 6 21 2 0 45 3 50 .3 結構001.png
-building 10.5 4 21 2 0 -50 3 50 .3 沿線/素面.png 0 0 0 2 48 3
+building 10.5 4 21 2 0 -50 3 50 .3 沿線/混凝土長面.jpg 0.9 0 0 2 8.33 0.05
 building -4 6 19 2 0 -45 3 50 .3 結構001.png
-building -4.5 4 19 2 0 50 3 50 .3 沿線/素面.png 0 0 0 2 48 3
+building -4.5 4 19 2 0 50 3 50 .3 沿線/混凝土長面.jpg 0.8 0.5 0 2 8.33 0.05
 #########################################
 curve 190 -2.9 25
 #下行護欄
 building 2 -1.3 0 3 0 0 .3 12 2 結構001.png 0 0 0 0 4 2
 building -2 -1.3 0 3 0 0 .3 12 2 結構001.png 0 0 0 0 4 2
 #下行地板
-building 0 -1.2 0 3 0 0 4 12 1 concreate_wall.jpg 0 0 90 0 1 1
+building 0 -1.2 0 3 0 0 4 12 1 沿線/混凝土長面.jpg 0 0.3 0 2 0.67 1.50
 #比例尺 60公尺
 #building 17 0 10 0 10 0 60 1 1
 #上行護欄
 building 7.1 -1.3 0 3 0 0 .3 12 2 結構001.png 0 0 0 0 5 2
 building 3 -1.3 0 3 0 0 .3 12 2 結構001.png 0 0 0 0 5 2
 #上行地板
-building 5 -1.2 0 3 0 0 4 12 1 concreate_wall.jpg 0 0 90 0 1 1
+building 5 -1.2 0 3 0 0 4 12 1 沿線/混凝土長面.jpg 0 0.9 0 2 0.67 1.50
 ##########################################
 #直行高架
 straight 100 5
@@ -348,12 +348,12 @@ straight 100 5
 building 7.1 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
 building 3.05 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
 #直行高架上行地板
-building 5.1 -.8 45 .3 0 0 4 100 1 concreate_wall.jpg 0 0 90 0 1 15
+building 5.1 -.8 45 .3 0 0 4 100 1 沿線/混凝土長面.jpg 0.3 0.6 0 2 0.67 12.50
 #直行高架下行護欄
 building 2.0 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
 building -1.95 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
 #直行高架下行地板
-building 0 -.8 45 .3 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 15
+building 0 -.8 45 .3 0 0 4 100 1 沿線/混凝土長面.jpg 0.8 0.4 0 2 0.67 12.50
 #方基0
 building 60.5 -5.0 -135 0 7 0 55 18 16 沿線/大樓_白.png 0 0 0 2 20 15
 building 60.5 -5.0 -155 0 7 0 55 18 16 沿線/公寓_粉褐.png 0 0 0 2 20 15
@@ -377,12 +377,12 @@ building 50.5 -6.0 32 0 7 0 75 4 1 沿線/柏油.png 0 0 0 2 20 3
 #出土直線
 straight 100 5
 #下行地板
-BUILDING 0 -.7 45 .3 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 20
+BUILDING 0 -.7 45 .3 0 0 4 100 1 沿線/混凝土長面.jpg 0.7 0.7 0 2 0.67 12.50
 #直行高架下行護欄
 building 2.0 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
 building -1.95 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
 #上行地板
-BUILDING 5 -.7 45 .3 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 20
+BUILDING 5 -.7 45 .3 0 0 4 100 1 沿線/混凝土長面.jpg 0.1 0.3 0 2 0.67 12.50
 #直行高架上行護欄
 building 7.0 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
 building 3.05 -1 45 .3 0 0 .3 100 2 結構001.png 0 0 0 0 5 2
@@ -419,12 +419,12 @@ straight 60 5
 #building 0 0 -0 0 0 0 10 10 10
 #民族西路
 #下行
-BUILDING 0 -.8 21 .28 0 0 4 53 1 concreate_wall.jpg 0 0 0 0 1 20
+BUILDING 0 -.8 21 .28 0 0 4 53 1 沿線/混凝土長面.jpg 0.9 0.3 0 2 0.67 6.62
 #直行高架下行護欄
 building 2.0 -0.9 20 .3 0 0 .3 60 2 結構001.png 0 0 0 0 5 2
 building -2.2 -0.9 20 .3 0 0 .3 60 2 結構001.png 0 0 0 0 5 2
 #上行
-BUILDING 5 -.8 21 .28 0 0 4 53 1 concreate_wall.jpg 0 0 0 0 1 20
+BUILDING 5 -.8 21 .28 0 0 4 53 1 沿線/混凝土長面.jpg 0.2 0.9 0 2 0.67 6.62
 #直行高架上行護欄
 building 7.0 -1 25 .3 0 0 .3 60 2 結構001.png 0 0 0 0 5 2
 building 3.05 -1 25 .3 0 0 .3 60 2 結構001.png 0 0 0 0 5 2
@@ -444,39 +444,39 @@ building 2.7 -1 22 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 building 7.3 -1 22 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder 0 -7 45 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 5 -7 45 0 0 0 1.5 6 concreate_wall.jpg
-building 5 -1 45 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 5 -1 45 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0 0.9 0 2 0.83 0.38
 building 2.7 -1 45 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -.5 -7 68 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 5 -7 68 0 0 0 1.5 6 concreate_wall.jpg
-building 5.2 -1 68 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 5.2 -1 68 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0 0.3 0 2 0.83 0.38
 building 2.9 -1 68 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -1.5 -7 91 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 6 -7 91 0 0 0 1.5 6 concreate_wall.jpg
-building 6.1 -1 91 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 6.1 -1 91 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0.9 0.9 0 2 0.83 0.38
 building 3.7 -1 91 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -3 -7 114 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 5.5 -7 114 0 0 0 1.5 6 concreate_wall.jpg
-building 5.8 -1 114 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 5.8 -1 114 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0.4 0.8 0 2 0.83 0.38
 building 3.5 -1 114 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -4.5 -7 137 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 6 -7 137 0 0 0 1.5 6 concreate_wall.jpg
-building 6.3 -1 137 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 6.3 -1 137 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0.1 0.6 0 2 0.83 0.38
 building 4 -1 137 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -4.8 -7 160 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 7.5 -7 160 0 0 0 1.5 6 concreate_wall.jpg
-building 7.5 -1 160 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 7.5 -1 160 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0.2 0.7 0 2 0.83 0.38
 building 5.2 -1 160 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -5 -7 183 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 8 -7 183 0 0 0 1.5 6 concreate_wall.jpg
-building 8 -1 183 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 8 -1 183 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0.6 0.7 0 2 0.83 0.38
 building 5.7 -1 183 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -5.5 -7 206 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 8.5 -7 206 0 0 0 1.5 6 concreate_wall.jpg
-building 8.5 -1 206 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 8.5 -1 206 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0.1 0.6 0 2 0.83 0.38
 building 6.5 -1 206 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 cylinder -6 -7 232 0 0 0 1.5 6 concreate_wall.jpg
 cylinder 8 -7 232 0 0 0 1.5 6 concreate_wall.jpg
-building 8 -1 232 0 0 0 5 3 0.5 concreate_wall.jpg 0 0 0 0 3 2
+building 8 -1 232 0 0 0 5 3 0.5 沿線/混凝土長面.jpg 0.4 0.9 0 2 0.83 0.38
 building 6 -1 232 0 0 0 .5 3 1 concreate_wall.jpg 0 0 0 0 3 2
 #方基6
 building 56.5 -7 39 0 7 0 75 50 1 沿線/市區地面.png 0 0 0 2 20 9
@@ -493,14 +493,14 @@ building 50.5 -7 108 0 7 0 75 5 1 沿線/柏油.png 0 0 0 2 20 3
 ####################################
 curve 100 2
 #下行
-BUILDING -.2 -1. -5.3 0 -1.5 0 4 14 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING -.2 -1. -5.3 0 -1.5 0 4 14 1 沿線/混凝土長面.jpg 0.1 0 0 2 0.67 1.75
 #直行高架下行護欄
 building 1.9 -1 -5.1 0 -1 0 .3 10 2 結構001.png 0 0 0 0 5 2
 building -2.3 -1 -5.1 0 -1 0 .3 10 2 結構001.png 0 0 0 0 5 2
 building 1.3 -1 15 0 -2 0 .3 30 2 結構001.png 0 0 0 0 5 2
 building -3 -1 15 0 -2 0 .3 30 2 結構001.png 0 0 0 0 5 2
 #上行
-BUILDING 5.0 -1. -5 0 1 0 4 14 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING 5.0 -1. -5 0 1 0 4 14 1 沿線/混凝土長面.jpg 0.4 0.6 0 2 0.67 1.75
 #直行高架上行護欄
 building 7.1 -1 2.5 .3 0 0 .3 15 2 結構001.png 0 0 0 0 5 2
 building 3.05 -1 2.5 .3 0 0 .3 15 2 結構001.png 0 0 0 0 5 2
@@ -509,13 +509,13 @@ building 58.5 -7.5 68 0 7 0 75 32 1 沿線/市區地面.png 0 0 0 2 20 6
 building 30.5 -7.0 65 0 3 0 15 28 16 沿線/公寓_米白.png 0 0 0 2 12 15
 building 66.5 -7.0 59 0 7 0 75 15 16 沿線/公寓_米白.png 0 0 0 2 24 15
 #lane
-building 25.5 -7.5 88 0 7 0 35 8 1 沿線/素面.png 0 0 0 2 36 3
+building 25.5 -7.5 88 0 7 0 35 8 1 沿線/混凝土長面.jpg 0.1 0.3 0 2 5.83 0.12
 ####################################
 straight 35
 #下行
-BUILDING -.4 -1 16 0 0 0 4 35 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING -.4 -1 16 0 0 0 4 35 1 沿線/混凝土長面.jpg 0 0.7 0 2 0.67 4.38
 #上行
-BUILDING 6.2 -1. 15.5 0 2 0 4 35 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING 6.2 -1. 15.5 0 2 0 4 35 1 沿線/混凝土長面.jpg 0.8 0.7 0 2 0.67 4.38
 #方基9
 building 65.5 -7.5 105 0 7 0 75 32 1 沿線/市區地面.png 0 0 0 2 20 6
 building 30.5 -7.0 105 0 3 0 15 28 20 沿線/大樓_白.png 0 0 0 2 12 18
@@ -525,27 +525,27 @@ building 42.5 -7.5 122 0 7 0 75 5 1 沿線/柏油.png 0 0 0 2 20 3
 ########################################
 curve 190 5
 #下行
-BUILDING -.4 -1 3 0 0 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING -.4 -1 3 0 0 0 4 10 1 沿線/混凝土長面.jpg 0.7 0.1 0 2 0.67 1.25
 #上行
-BUILDING 7 -1 2 0 3 0 4 8 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING 7 -1 2 0 3 0 4 8 1 沿線/混凝土長面.jpg 0.2 0.6 0 2 0.67 1.00
 ########################################
 straight 2
 #下行
-BUILDING -.4 -1 -5 0 1 0 4 9 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING -.4 -1 -5 0 1 0 4 9 1 沿線/混凝土長面.jpg 0.1 0.6 0 2 0.67 1.12
 #上行
-BUILDING 7.5 -1 -6.5 0 8 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING 7.5 -1 -6.5 0 8 0 4 10 1 沿線/混凝土長面.jpg 0.4 0 0 2 0.67 1.25
 ########################################
 curve 190 -6
 #下行
-BUILDING -.1 -1 5 0 2 0 4 15 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING -.1 -1 5 0 2 0 4 15 1 沿線/混凝土長面.jpg 0.7 0 0 2 0.67 1.88
 #上行
-BUILDING 8.8 -1 1 0 7 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 5
+BUILDING 8.8 -1 1 0 7 0 4 10 1 沿線/混凝土長面.jpg 0 0.5 0 2 0.67 1.25
 ########################################
 straight 130
 #站前橫橋
 building 7 -1 84 0 0 0 10 2 .5 沿線/素面.png 0 0 0 2 8 3
-building 11 -1 95 0 0 0 2 20 .5 沿線/素面.png 0 0 0 2 20 3
-building 3 -1 95 0 0 0 2 20 .5 沿線/素面.png 0 0 0 2 20 3
+building 11 -1 95 0 0 0 2 20 .5 沿線/混凝土長面.jpg 0.7 0.3 0 2 3.33 0.06
+building 3 -1 95 0 0 0 2 20 .5 沿線/混凝土長面.jpg 0.5 0.5 0 2 3.33 0.06
 building 7 -1 108 0 0 0 10 6 .5 沿線/素面.png 0 0 0 2 8 3
 #下行階梯
 building 3 -1 114.8 0 0 0 2 .5 1.8 沿線/素面.png 0 0 0 2 4 3
@@ -560,9 +560,9 @@ building 11 -1 113.8 0 0 0 2 .5 1.2 沿線/素面.png 0 0 0 2 4 3
 building 11 -1 113.3 0 0 0 2 .5 .9 沿線/素面.png 0 0 0 2 4 3
 building 11 -1 113 0 0 0 2 4 .6 沿線/素面.png 0 0 0 2 4 3
 #緊急階梯
-building 10 -6.5 80.5 0 0 0 .2 5 7 concreate_wall.jpg 0 0 0 0 1 3
-building 4 -6.5 80.5 0 0 0 .2 5 7 concreate_wall.jpg 0 0 0 0 1 3
-building 7 -6.5 78 0 0 0 6 .2 7 concreate_wall.jpg 0 0 0 0 1 3
+building 10 -6.5 80.5 0 0 0 .2 5 7 沿線/混凝土長面.jpg 0.6 0.8 0 2 0.83 0.88
+building 4 -6.5 80.5 0 0 0 .2 5 7 沿線/混凝土長面.jpg 0.4 0.6 0 2 0.83 0.88
+building 7 -6.5 78 0 0 0 6 .2 7 沿線/混凝土長面.jpg 0.5 0.1 0 2 1.00 0.88
 
 
 #圓山站
@@ -588,23 +588,23 @@ building 65.5 -7.5 150 0 7 0 90 8 1 沿線/柏油.png 0 0 0 2 24 3
 straight 130
 ######
 curve 150 -5
-building 0 -1 1.5 0 1 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 1.5 0 1 0 4 10 1 沿線/混凝土長面.jpg 0.7 0.3 0 2 0.67 1.25
 ######
 straight 10
-building 0 -1 -2 0 -1.5 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 -2 0 -1.5 0 4 10 1 沿線/混凝土長面.jpg 0.5 0.5 0 2 0.67 1.25
 #####
 curve 150 5
-building 0 -1 -1 0 0 0 4 12.5 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 -1 0 0 0 4 12.5 1 沿線/混凝土長面.jpg 0.4 0.8 0 2 0.67 1.56
 #####
 straight 80
-building 0 -1 36 0 0 0 4 88 1 concreate_wall.jpg 0 0 0 0 1 15
+building 0 -1 36 0 0 0 4 88 1 沿線/混凝土長面.jpg 0.3 0.1 0 2 0.67 11.00
 #方基
 building 0 -6.3 30 0 0 0 300 250 1 護國禪寺方基.png 0 0 0 0 4 3
 #####
 curve 160 11
-building -.2 -1 5 0 -2 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building -.8 -1 15 0 -6 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building -2 -1 25 0 -10 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building -.2 -1 5 0 -2 0 4 10 1 沿線/混凝土長面.jpg 0.4 0.8 0 2 0.67 1.25
+building -.8 -1 15 0 -6 0 4 10 1 沿線/混凝土長面.jpg 0.6 0.6 0 2 0.67 1.25
+building -2 -1 25 0 -10 0 4 10 1 沿線/混凝土長面.jpg 0 0 0 2 0.67 1.25
 #明倫社宅
 building 37 -6.3 2 0 -5 0 20 20 50 沿線/大樓_白.png 0 0 0 2 12 45
 building 35 -6.3 25 0 -5 0 20 20 50 沿線/辦公_灰.png 0 0 0 2 12 45
@@ -615,92 +615,148 @@ building 46 -6.3 -35 0 -20 0 20 18 50 沿線/辦公_灰.png 0 0 0 2 12 45
 building 65 -6.3 -33 0 -20 0 50 18 50 沿線/辦公_灰.png 0 0 0 2 20 45
 #####
 straight 20
-building 0 -1 9 0 0 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
+building 0 -1 9 0 0 0 4 20 1 沿線/混凝土長面.jpg 0.5 0.9 0 2 0.67 2.50
 #####
 curve 150 4
-building -.2 -1 4 0 -2 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building -.2 -1 4 0 -2 0 4 10 1 沿線/混凝土長面.jpg 0.7 0.2 0 2 0.67 1.25
 #####
 straight 125
-building -.2 -1 61 0 0 0 4 125 1 concreate_wall.jpg 0 0 0 0 1 21
+building -.2 -1 61 0 0 0 4 125 1 沿線/混凝土長面.jpg 0.1 0.6 0 2 0.67 15.62
 #####
 curve 150 2
-building -.2 -1 2 0 0 0 4 7 1 concreate_wall.jpg 0 0 0 0 1 1
+building -.2 -1 2 0 0 0 4 7 1 沿線/混凝土長面.jpg 0.8 0.7 0 2 0.67 0.88
 #####
 straight 135
-building 0 -1 67 0 0 0 4 135 1 concreate_wall.jpg 0 0 0 0 1 22
+building 0 -1 67 0 0 0 4 135 1 沿線/混凝土長面.jpg 0.5 0.3 0 2 0.67 16.88
 #方基
 building 0 -6.3 0 0 0 0 300 300 1 沿線/市區地面.png 0 0 0 2 76 57
 ######################################
 #高速公路
 straight 200 0
-building 0 -1 99 0 0 0 4 200 1 concreate_wall.jpg 0 0 0 0 1 33
+building 0 -1 99 0 0 0 4 200 1 沿線/混凝土長面.jpg 0.1 0.6 0 2 0.67 25.00
 #方基
 building 0 -16.3 45 0 -10 0 300 70 10 沿線/市區地面.png 0 0 0 2 76 12
 #
-building 155 10 39 0 6 0 320 33 5 沿線/素面.png 0 0 0 2 256 3
-building -160 10 64 0 3 0 320 33 5 沿線/素面.png 0 0 0 2 256 3
+building 155 10 39 0 6 0 320 33 5 沿線/混凝土長面.jpg 0.8 0.3 0 2 53.33 4.12
+building -160 10 64 0 3 0 320 33 5 沿線/混凝土長面.jpg 0.1 0.8 0 2 53.33 4.12
 #十八標
 #南
-building -160 30 48 0 6 0 320 13 5 沿線/素面.png 0 0 0 2 256 3
-building 155 30 15 0 6 0 320 13 5 沿線/素面.png 0 0 0 2 256 3
+building -160 30 48 0 6 0 320 13 5 沿線/混凝土長面.jpg 0.9 0.9 0 2 53.33 1.62
+building 155 30 15 0 6 0 320 13 5 沿線/混凝土長面.jpg 0.6 0.9 0 2 53.33 1.62
 #北
-building -158 30 92 0 5 0 320 13 5 沿線/素面.png 0 0 0 2 256 3
-building 160 30 61 0 6 0 320 13 5 沿線/素面.png 0 0 0 2 256 3
+building -158 30 92 0 5 0 320 13 5 沿線/混凝土長面.jpg 0.6 0.1 0 2 53.33 1.62
+building 160 30 61 0 6 0 320 13 5 沿線/混凝土長面.jpg 0.4 0.3 0 2 53.33 1.62
 #橋墩
-building -12 0 60 0 10 0 5 15 10 沿線/素面.png 0 0 0 2 12 6
-building -15 0 45 0 10 0 5 15 10 沿線/素面.png 0 0 0 2 12 6
-building 20 0 60 0 10 0 5 15 10 沿線/素面.png 0 0 0 2 12 6
-building 17 0 45 0 10 0 5 15 10 沿線/素面.png 0 0 0 2 12 6
+building -12 0 60 0 10 0 5 15 10 沿線/混凝土長面.jpg 0.3 0.3 0 2 2.50 1.25
+building -15 0 45 0 10 0 5 15 10 沿線/混凝土長面.jpg 0.8 0.4 0 2 2.50 1.25
+building 20 0 60 0 10 0 5 15 10 沿線/混凝土長面.jpg 0.6 0.4 0 2 2.50 1.25
+building 17 0 45 0 10 0 5 15 10 沿線/混凝土長面.jpg 0.4 0 0 2 2.50 1.25
 cylinder 40 0 27 0 0 0 5 30
 cylinder -40 0 35 0 0 0 5 30
 cylinder 24 0 75 0 0 0 5 10
 cylinder -40 0 80 0 0 0 5 10
 #基隆河
-building 0 -18 130 0 -10 0 500 100 1 沿線/市區地面.png 0 0 0 2 124 18
+building -541.6 -18 34.5 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building -443.2 -18 51.9 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building -344.7 -18 69.2 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building -246.2 -18 86.6 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building -147.7 -18 104.0 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building -49.2 -18 121.3 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building 49.2 -18 138.7 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building 147.7 -18 156.0 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building 246.2 -18 173.4 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building 344.7 -18 190.8 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building 443.2 -18 208.1 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+building 541.6 -18 225.5 0 -10 0 100 100 1 沿線/河水.png 0 0 0 2 20 15
+#河濱綠地(高灘地)
+building -534.5 -18 -5.9 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -549.1 -18 76.8 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -436.0 -18 11.5 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -450.6 -18 94.2 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -337.6 -18 28.8 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -352.1 -18 111.6 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -239.1 -18 46.2 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -253.7 -18 128.9 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -140.6 -18 63.6 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -155.2 -18 146.3 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -42.1 -18 80.9 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building -56.7 -18 163.7 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 56.4 -18 98.3 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 41.8 -18 181.0 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 154.8 -18 115.7 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 140.3 -18 198.4 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 253.3 -18 133.0 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 238.7 -18 215.8 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 351.8 -18 150.4 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 337.2 -18 233.1 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 450.3 -18 167.8 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 435.7 -18 250.5 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 548.8 -18 185.1 0 -10 0 100 15 2.6 沿線/綠地.png 0 0 0 2 20 3
+building 534.2 -18 267.9 0 -10 0 100 11 2.6 沿線/綠地.png 0 0 0 2 20 3
+#兩岸(方基以外的部分)
+building -525.2 -18 -33.7 0 -10 0 108.8 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -418.1 -18 -14.8 0 -10 0 108.8 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -311.0 -18 4.1 0 -10 0 108.8 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -203.9 -18 23.0 0 -10 0 108.8 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 195.8 -18 93.4 0 -10 0 103.0 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 297.3 -18 111.3 0 -10 0 103.0 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 398.7 -18 129.2 0 -10 0 103.0 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 500.1 -18 147.1 0 -10 0 103.0 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 601.6 -18 165.0 0 -10 0 103.0 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -555.1 -18 103.2 0 -10 0 97.4 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -459.2 -18 120.1 0 -10 0 97.4 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -363.2 -18 137.0 0 -10 0 97.4 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -267.3 -18 153.9 0 -10 0 97.4 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building -171.4 -18 170.9 0 -10 0 97.4 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 217.6 -18 239.4 0 -10 0 92.6 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 308.8 -18 255.5 0 -10 0 92.6 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 400.0 -18 271.6 0 -10 0 92.6 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 491.2 -18 287.7 0 -10 0 92.6 42 11.7 沿線/綠地.png 0 0 0 2 20 6
+building 582.4 -18 303.8 0 -10 0 92.6 42 11.7 沿線/綠地.png 0 0 0 2 20 6
 ####
 curve 100 1
-building 0 -1 4 0 0 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 4 0 0 0 4 10 1 沿線/混凝土長面.jpg 0.8 0.6 0 2 0.67 1.25
 #####
 straight 100 0
-building 0 -1 57 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 57 0 0 0 4 100 1 沿線/混凝土長面.jpg 0 0.4 0 2 0.67 12.50
 #####
 straight 100 0
-building 0 -1 57 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 57 0 0 0 4 100 1 沿線/混凝土長面.jpg 0.4 0.7 0 2 0.67 12.50
 #方基
 building 0 -16.3 60 0 -10 0 300 360 10 沿線/市區地面.png 0 0 0 2 76 66
 #####
 curve 380 -12
-building .2 -1 12 0 2 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building .7 -1 22 0 4 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 1.3 -1 32 0 4 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 2.2 -1 42 0 6 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 3.4 -1 52 0 9 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 5.2 -1 62 0 9 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 7 -1 72 0 10 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 9 -1 82 0 11 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building .2 -1 12 0 2 0 4 10 1 沿線/混凝土長面.jpg 0 0.7 0 2 0.67 1.25
+building .7 -1 22 0 4 0 4 10 1 沿線/混凝土長面.jpg 0.8 0.4 0 2 0.67 1.25
+building 1.3 -1 32 0 4 0 4 10 1 沿線/混凝土長面.jpg 0.5 0.6 0 2 0.67 1.25
+building 2.2 -1 42 0 6 0 4 10 1 沿線/混凝土長面.jpg 0.7 0.6 0 2 0.67 1.25
+building 3.4 -1 52 0 9 0 4 10 1 沿線/混凝土長面.jpg 0.1 0.4 0 2 0.67 1.25
+building 5.2 -1 62 0 9 0 4 10 1 沿線/混凝土長面.jpg 0.5 0.5 0 2 0.67 1.25
+building 7 -1 72 0 10 0 4 10 1 沿線/混凝土長面.jpg 0.6 0.5 0 2 0.67 1.25
+building 9 -1 82 0 11 0 4 10 1 沿線/混凝土長面.jpg 0.2 0.4 0 2 0.67 1.25
 #####
 straight 100 0
-building 0 -1 57 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 57 0 0 0 4 100 1 沿線/混凝土長面.jpg 0.9 0.9 0 2 0.67 12.50
 #####
 straight 100 0
-building 0 -1 57 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 57 0 0 0 4 100 1 沿線/混凝土長面.jpg 0.2 0.1 0 2 0.67 12.50
 #方基
 building 0 -6.3 60 0 0 0 300 300 1 沿線/市區地面.png 0 0 0 2 76 57
 #####
 curve 300 5
-building -.2 -1 12 0 -3 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building -.9 -1 22 0 -4 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building -1.6 -1 32 0 -5 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building -.2 -1 12 0 -3 0 4 10 1 沿線/混凝土長面.jpg 0.3 0.2 0 2 0.67 1.25
+building -.9 -1 22 0 -4 0 4 10 1 沿線/混凝土長面.jpg 0.7 0.5 0 2 0.67 1.25
+building -1.6 -1 32 0 -5 0 4 10 1 沿線/混凝土長面.jpg 0 0 0 2 0.67 1.25
 curve 1400 -4
-building 0 -1 15 0 0 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 0.2 -1 25 0 1 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building .4 -1 35 0 1 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building .8 -1 45 0 2 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 1.4 -1 55 0 2 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 1.8 -1 65 0 2 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 2.2 -1 75 0 2.5 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 2.8 -1 85 0 3 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
-building 3.5 -1 95 0 4 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 15 0 0 0 4 10 1 沿線/混凝土長面.jpg 0.3 0.2 0 2 0.67 1.25
+building 0.2 -1 25 0 1 0 4 10 1 沿線/混凝土長面.jpg 0.9 0.8 0 2 0.67 1.25
+building .4 -1 35 0 1 0 4 10 1 沿線/混凝土長面.jpg 0.1 0.1 0 2 0.67 1.25
+building .8 -1 45 0 2 0 4 10 1 沿線/混凝土長面.jpg 0.1 0.4 0 2 0.67 1.25
+building 1.4 -1 55 0 2 0 4 10 1 沿線/混凝土長面.jpg 0.4 0.3 0 2 0.67 1.25
+building 1.8 -1 65 0 2 0 4 10 1 沿線/混凝土長面.jpg 0.2 0.1 0 2 0.67 1.25
+building 2.2 -1 75 0 2.5 0 4 10 1 沿線/混凝土長面.jpg 0.4 0.7 0 2 0.67 1.25
+building 2.8 -1 85 0 3 0 4 10 1 沿線/混凝土長面.jpg 0.4 0.6 0 2 0.67 1.25
+building 3.5 -1 95 0 4 0 4 10 1 沿線/混凝土長面.jpg 0.3 0.1 0 2 0.67 1.25
 #建築
 building 45 -6 -5 0 5 0 20 30 50 沿線/大樓_褐.png 0 0 0 2 16 45
 building 45 -6 30 0 5 0 15 25 50 沿線/大樓_褐.png 0 0 0 2 12 45
@@ -770,9 +826,9 @@ import osm_25.0936_121.5264.txt 25.093600 121.526400
 #TOD
 building 30 -7 90 0 0 0 19 30 80 沿線/大樓_褐.png 0 0 0 2 16 72
 building 30 -7 50 0 0 0 19 50 38 沿線/大樓_褐.png 0 0 0 2 20 36
-building 8 6 15 0 0 0 20 40 1 沿線/素面.png 0 0 0 2 40 3
+building 8 6 15 0 0 0 20 40 1 沿線/混凝土長面.jpg 0.5 0.1 0 2 3.33 5.00
 building 19 6 30 0 0 0 3 10 1 沿線/素面.png 0 0 0 2 8 3
-building 8 13 15 0 0 0 20 40 1 沿線/素面.png 0 0 0 2 40 3
+building 8 13 15 0 0 0 20 40 1 沿線/混凝土長面.jpg 0 0.4 0 2 3.33 5.00
 cylinder 4 -7 1 0 0 0 1 20
 cylinder 10 -7 1 0 0 0 1 20
 cylinder 4 -7 20 0 0 0 1 20
@@ -793,11 +849,11 @@ building 65 -10 62 3 -8 0 12 120 7 沿線/公寓_米白.png 0 0 0 2 36 6
 straight 90
 straight 20
 #士林橋
-building 37 -2 58 0 -12 0 16 114 2 沿線/素面.png 0 0 0 2 112 3
-building 50 -7 2 0 0 0 50 5 6 沿線/素面.png 0 0 0 2 40 3
-building 0 -7 4 0 5 0 50 5 6 沿線/素面.png 0 0 0 2 40 3
-building 50 -7 112 0 0 0 50 5 6 沿線/素面.png 0 0 0 2 40 3
-building 0 -7 114 0 5 0 50 5 6 沿線/素面.png 0 0 0 2 40 3
+building 37 -2 58 0 -12 0 16 114 2 沿線/混凝土長面.jpg 0.6 0.9 0 2 2.67 14.25
+building 50 -7 2 0 0 0 50 5 6 沿線/混凝土長面.jpg 0 0.1 0 2 8.33 0.75
+building 0 -7 4 0 5 0 50 5 6 沿線/混凝土長面.jpg 0.4 0.6 0 2 8.33 0.75
+building 50 -7 112 0 0 0 50 5 6 沿線/混凝土長面.jpg 0.3 0.8 0 2 8.33 0.75
+building 0 -7 114 0 5 0 50 5 6 沿線/混凝土長面.jpg 0.1 0.4 0 2 8.33 0.75
 
 straight 100
 straight 60
@@ -820,19 +876,19 @@ straight 205
 import 芝山站.txt
 
 #方基
-building 50 -7 -27 0 -3 0 30 52 0.2 沿線/素面.png 0 0 0 2 52 3
-building 35 -7 -26 0 5 0 5 46 0.2 沿線/素面.png 0 0 0 2 48 3
+building 50 -7 -27 0 -3 0 30 52 0.2 沿線/混凝土長面.jpg 0.6 0.2 0 2 5.00 6.50
+building 35 -7 -26 0 5 0 5 46 0.2 沿線/混凝土長面.jpg 0 0 0 2 7.67 0.05
 cylinder 35.5 -7 -49 0 0 0 5 0.2
 cylinder 96 -7 -5 0 0 0 7 0.2
-building 79 -7 -27 0 39 0 12 55 0.2 沿線/素面.png 0 0 0 2 56 3
-building 79 -7 -3.5 0 -3 0 30 8 0.2 沿線/素面.png 0 0 0 2 32 3
+building 79 -7 -27 0 39 0 12 55 0.2 沿線/混凝土長面.jpg 0.1 0.5 0 2 2.00 6.88
+building 79 -7 -3.5 0 -3 0 30 8 0.2 沿線/混凝土長面.jpg 0.1 0.2 0 2 5.00 0.05
 #鑽石大樓
 building 56 -7 -19 0 -3 0 44 20 32 沿線/大樓_白.png 0 0 0 2 20 30
-building 82 -7 -19 0 37 0 5 20 32 沿線/素面.png 0 0 0 2 16 18
-building 82 -7 -10 0 -3 0 10 5 32 沿線/素面.png 0 0 0 2 8 18
+building 82 -7 -19 0 37 0 5 20 32 沿線/混凝土長面.jpg 0.6 0.8 0 2 3.33 4.00
+building 82 -7 -10 0 -3 0 10 5 32 沿線/混凝土長面.jpg 0 0.8 0 2 1.67 4.00
 cylinder 88 -7 -10 0 0 0 3 32
-building 63 -7 -31 0 -3 0 12 4 32 沿線/素面.png 0 0 0 2 12 24
-building 63 -7 -35 0 -3 0 16 5 32 沿線/素面.png 0 0 0 2 12 18
+building 63 -7 -31 0 -3 0 12 4 32 沿線/混凝土長面.jpg 0.5 0.9 0 2 2.00 4.00
+building 63 -7 -35 0 -3 0 16 5 32 沿線/混凝土長面.jpg 0 0.1 0 2 2.67 4.00
 #
 building 46 -7 -48 0 -3 0 28 10 28 沿線/辦公_灰.png 0 0 0 2 12 24
 #方基
@@ -850,7 +906,7 @@ building 81 -7 107 0 45 0 14 9 50 沿線/大樓_褐.png 0 0 0 2 8 45
 building 71 -7 97 0 0 0 18 18 50 沿線/大樓_褐.png 0 0 0 2 12 45
 #
 building 43 -7 50 0 0 0 16 14 32 沿線/大樓_褐.png 0 0 0 2 8 30
-building 45 -7 40 0 0 0 20 7 32 沿線/素面.png 0 0 0 2 16 18
+building 45 -7 40 0 0 0 20 7 32 沿線/混凝土長面.jpg 0 0.9 0 2 3.33 4.00
 #
 building 43 -7 80 0 0 0 14 38 20 沿線/公寓_紅磚.png 0 0 0 2 16 18
 building 43 -7 110 0 0 0 14 16 24 沿線/辦公_灰.png 0 0 0 2 8 21
@@ -950,63 +1006,63 @@ straight 40
 curve 250 1.5
 straight 100
 straight 144
-building 0 -1 98 0 0 0 4 60 1 concreate_wall.jpg 0 0 0 0 1 10
+building 0 -1 98 0 0 0 4 60 1 沿線/混凝土長面.jpg 0.6 0.5 0 2 0.67 7.50
 curve 400 12.5
-building -.2 -1 8 0 -1 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building -1 -1 28 0 -4 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building -3 -1 48 0 -8 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building -6 -1 68 0 -10 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building -8.8 -1 83 0 -11 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building -.2 -1 8 0 -1 0 4 20 1 沿線/混凝土長面.jpg 0.9 0.9 0 2 0.67 2.50
+building -1 -1 28 0 -4 0 4 20 1 沿線/混凝土長面.jpg 0.1 0.4 0 2 0.67 2.50
+building -3 -1 48 0 -8 0 4 20 1 沿線/混凝土長面.jpg 0.9 0.7 0 2 0.67 2.50
+building -6 -1 68 0 -10 0 4 20 1 沿線/混凝土長面.jpg 0.5 0.8 0 2 0.67 2.50
+building -8.8 -1 83 0 -11 0 4 10 1 沿線/混凝土長面.jpg 0 0.3 0 2 0.67 1.25
 curve 150 3
-building 0 -1 5 0 0 0 4 7 1 concreate_wall.jpg 0 0 0 0 1 1
+building 0 -1 5 0 0 0 4 7 1 沿線/混凝土長面.jpg 0.4 0.5 0 2 0.67 0.88
 straight 150
-building 0 -1 75 0 0 0 4 150 1 concreate_wall.jpg 0 0 0 0 1 25
+building 0 -1 75 0 0 0 4 150 1 沿線/混凝土長面.jpg 0.1 0 0 2 0.67 18.75
 curve 150 .5
 straight 100
-building 0 -1 49 0 0 0 4 102 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 49 0 0 0 4 102 1 沿線/混凝土長面.jpg 0.8 0.1 0 2 0.67 12.75
 curve 200 2.6
-building 0 -1 5 0 0 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 5 0 0 0 4 10 1 沿線/混凝土長面.jpg 0.6 0.6 0 2 0.67 1.25
 curve 200 -1
 straight 120
-building 0 -1 59 0 0 0 4 120 1 concreate_wall.jpg 0 0 0 0 1 20
+building 0 -1 59 0 0 0 4 120 1 沿線/混凝土長面.jpg 0.1 0.8 0 2 0.67 15.00
 straight 100
-building 0 -1 49 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 49 0 0 0 4 100 1 沿線/混凝土長面.jpg 0.6 0.6 0 2 0.67 12.50
 curve 100 1
 building 0 -1 .5 0 0 0 4 4 1 concreate_wall.jpg 0 0 0 0 1 1
 straight 100
-building 0 -1 50 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 50 0 0 0 4 100 1 沿線/混凝土長面.jpg 0.1 0.6 0 2 0.67 12.50
 straight 20
-building 0 -1 10 0 0 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
+building 0 -1 10 0 0 0 4 20 1 沿線/混凝土長面.jpg 0.6 0.5 0 2 0.67 2.50
 curve 900 -1
-building .2 -1 7 0 .5 0 4 15 1 concreate_wall.jpg 0 0 0 0 1 2
+building .2 -1 7 0 .5 0 4 15 1 沿線/混凝土長面.jpg 0.6 0.7 0 2 0.67 1.88
 straight 60
-building 0 -1 28 0 0 0 4 60 1 concreate_wall.jpg 0 0 0 0 1 10
+building 0 -1 28 0 0 0 4 60 1 沿線/混凝土長面.jpg 0.1 0.1 0 2 0.67 7.50
 curve 600 -1
-building 0 -1 5 0 1 0 4 15 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 5 0 1 0 4 15 1 沿線/混凝土長面.jpg 0 0.1 0 2 0.67 1.88
 straight 10
-building 0 -1 7 0 1 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building 0 -1 7 0 1 0 4 10 1 沿線/混凝土長面.jpg 0.6 0 0 2 0.67 1.25
 curve 500 -11
-building .3 -1 12 0 1 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building 1.2 -1 32 0 4 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building 2.8 -1 52 0 6 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building 5.3 -1 72 0 8 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building 7.6 -1 87 0 10 0 4 10 1 concreate_wall.jpg 0 0 0 0 1 2
+building .3 -1 12 0 1 0 4 20 1 沿線/混凝土長面.jpg 0.1 0.5 0 2 0.67 2.50
+building 1.2 -1 32 0 4 0 4 20 1 沿線/混凝土長面.jpg 0.3 0.9 0 2 0.67 2.50
+building 2.8 -1 52 0 6 0 4 20 1 沿線/混凝土長面.jpg 0.5 0.9 0 2 0.67 2.50
+building 5.3 -1 72 0 8 0 4 20 1 沿線/混凝土長面.jpg 0.5 0 0 2 0.67 2.50
+building 7.6 -1 87 0 10 0 4 10 1 沿線/混凝土長面.jpg 0.6 0.3 0 2 0.67 1.25
 straight 100
-building 0 -1 51 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 51 0 0 0 4 100 1 沿線/混凝土長面.jpg 0.1 0.9 0 2 0.67 12.50
 straight 100
-building 0 -1 51 0 0 0 4 100 1 concreate_wall.jpg 0 0 0 0 1 17
+building 0 -1 51 0 0 0 4 100 1 沿線/混凝土長面.jpg 0.7 0.6 0 2 0.67 12.50
 curve 800 -2
-building .2 -1 11 0 1 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building .5 -1 31 0 1.5 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building 1.2 -1 51 0 2.5 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
+building .2 -1 11 0 1 0 4 20 1 沿線/混凝土長面.jpg 0.6 0.6 0 2 0.67 2.50
+building .5 -1 31 0 1.5 0 4 20 1 沿線/混凝土長面.jpg 0 0 0 2 0.67 2.50
+building 1.2 -1 51 0 2.5 0 4 20 1 沿線/混凝土長面.jpg 0.8 0.3 0 2 0.67 2.50
 straight 20
 curve 1000 1
-building -.1 -1 8 0 -1 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
-building -.4 -1 28 0 -1 0 4 20 1 concreate_wall.jpg 0 0 0 0 1 3
+building -.1 -1 8 0 -1 0 4 20 1 沿線/混凝土長面.jpg 0.1 0.7 0 2 0.67 2.50
+building -.4 -1 28 0 -1 0 4 20 1 沿線/混凝土長面.jpg 0.6 0.1 0 2 0.67 2.50
 #劍潭站
 straight 22
 straight 255
-building 0 -1 122 0 0 0 4 240 1 concreate_wall.jpg 0 0 0 0 1 40
+building 0 -1 122 0 0 0 4 240 1 沿線/混凝土長面.jpg 0.7 0.7 0 2 0.67 30.00
 curve 200 15
 straight 30
 curve 450 10
