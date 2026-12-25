@@ -73,6 +73,29 @@ while Q and len(H)<46:
     if Q and g2<-Q[0][0]-1e-6: heapq.heappush(Q,(-g2,i));continue
     c=cand[i];H.append(c[:4]);cur[c[4]]=np.maximum(cur[c[4]],c[5])
 print('山丘',len(H),'最高',round(cur.max(),1),'平均誤差',np.abs(cur-TG).mean().round(1))
+# 大橋引道與沿河道路旁的山腳:實際路邊就是山坡,用小山丘補到貼近路邊
+g2x,g2z=np.meshgrid(np.arange(5500,6101,8.),np.arange(6450,7350,8.));g2=np.c_[g2x.ravel(),g2z.ravel()]
+rd=RD[RD[:,0]>5480][:,:2];dr=np.array([np.hypot(rd[:,0]-a,rd[:,1]-b).min() for a,b in g2]);k=(dr<95)&(dr>5);g2,dr=g2[k],dr[k]
+t2=np.maximum(dem(g2[:,0],g2[:,1])*1.05,0);t2=np.where(t2<6,0,t2);c2=np.full(len(g2),-1.5)
+for x,z,r,pk in H: c2=np.maximum(c2,-1.5+pk*prof(np.hypot(g2[:,0]-x,g2[:,1]-z),r))
+foot=[];FT=[];BF=-5.                                # 底埋深一點,路邊一出來就是陡坡
+for x,z in g2:
+    e=float(dem(x,z))
+    if e<8: continue
+    dL=np.hypot(L[:,0]-x,L[:,1]-z);dG=np.hypot(g2[:,0]-x,g2[:,1]-z)
+    for r in(28,38,50,65,85,110):
+        m=dL<r;pk=min(e*1.1-BF,r*.72)
+        if m.any(): pk=min(pk,((L[m,2]-BF)/np.maximum(prof(dL[m],r),1e-4)).min())
+        if pk>8: a=np.flatnonzero(dG<r);foot.append((x,z,r,pk,a,BF+pk*prof(dG[a],r)))
+q0=np.abs(np.maximum(c2,0)-t2).mean()
+def g_(c): a,v=c[4],c[5];o=np.maximum(c2[a],0);return (np.abs(o-t2[a])-np.abs(np.maximum(o,v)-t2[a])).sum()-40
+Q=[(-g_(c),i) for i,c in enumerate(foot)];heapq.heapify(Q)
+while Q and len(FT)<60:
+    g,i=heapq.heappop(Q);v=g_(foot[i])
+    if v<=0: continue
+    if Q and v<-Q[0][0]-1e-6: heapq.heappush(Q,(-v,i));continue
+    c=foot[i];FT.append(c[:4]);c2[c[4]]=np.maximum(c2[c[4]],c[5])
+print('路旁山腳',len(FT),'高程誤差 %.1f -> %.1f'%(q0,np.abs(np.maximum(c2,0)-t2).mean()))
 # 洞口兩側的山腳:可以蓋過軌道開挖範圍,再用透明貼圖挖開
 for A,B in((S0-34,S0-6),(S1+6,S1+34)):
     for sg in(-1,1):
@@ -111,6 +134,14 @@ for x,z,r,pk in H:
             # 貼圖的 v 由下往上,z 由小到大對應 v=0 到 1
             tex='山_關渡隧道%d.png'%nh;Image.fromarray(im[::-1],'RGBA').save(T+tex);k='1 1 0 0'
     O.append('hill %.1f -1.5 %.1f %g %.2f 沿線/%s %s'%(x,z,r,pk,tex,k))
+for x,z,r,pk in FT: O.append('hill %.1f %g %.1f %g %.2f 沿線/樹冠.png %.2f %.2f %.2f %.2f'%(x,BF,z,r,pk,r/16,r/16,rng.random(),rng.random()))
+O.append('#路與山腳之間的樹(照片上樹林緊貼路緣)');tr=[]
+for i in rng.permutation(len(g2)):
+    x,z=g2[i]+rng.uniform(-3,3,2)
+    if not 6<dr[i]<22 or dem(x,z)<7 or c2[i]>5 or (tr and np.hypot(*(np.array(tr)-(x,z)).T).min()<8): continue
+    if np.hypot(L[:,0]-x,L[:,1]-z).min()<5.5: continue
+    tr.append((x,z));O.append('tree %.1f %.1f %.1f %.1f 沿線/樹_闊葉.png'%(x,max(-.5,c2[i]-1.5),z,rng.uniform(5,9)))
+print('路旁樹',len(tr))
 # --- 鞍部填土:隧道上方與道路兩側的階狀草地 ---
 O.append('#隧道上方填土')
 nt=0

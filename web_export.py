@@ -145,9 +145,10 @@ def _share_coplanar_area(a, b):
     """兩個物件是否有共面且面積重疊的三角形；只碰到邊緣不算。"""
     triangles_a, normals_a = a
     triangles_b, normals_b = b
-    parallel = np.abs(normals_a @ normals_b.T) > 0.99999
-    offsets = np.einsum("ik,ijk->ij", normals_a, triangles_b[None, :, 0] - triangles_a[:, None, 0])
-    first, second = np.nonzero(parallel & (np.abs(offsets) < COPLANAR_TOLERANCE))
+    first, second = np.nonzero(np.abs(normals_a @ normals_b.T) > 0.99999)
+    offsets = np.einsum("ij,ij->i", normals_a[first], triangles_b[second, 0] - triangles_a[first, 0])
+    coplanar = np.abs(offsets) < COPLANAR_TOLERANCE  # 只有法線平行的三角形對才算距離
+    first, second = first[coplanar], second[coplanar]
     if not len(first):
         return False
     # 分離軸定理:所有候選的三角形對一起計算,任一對在六條邊的法線方向上都有重疊即為共面重疊

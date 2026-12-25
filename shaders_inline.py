@@ -19,7 +19,7 @@ void main()
     FragPos_worldspace = vec3(model * vec4(vertexPosition_modelspace, 1.0)); 
     Normal_worldspace = normalize(mat3(transpose(inverse(model))) * vertexNormal_modelspace);
     TexCoords_frag = vertexTexCoords;
-    gl_Position = projection * view * vec4(FragPos_worldspace, 1.0); 
+    gl_Position = projection * (view * vec4(FragPos_worldspace, 1.0)); 
 }
 """
 
@@ -97,7 +97,7 @@ void main()
 {
     FragPos_world = vec3(model * vec4(aPos, 1.0));
     TexCoords_frag = aTexCoords;
-    gl_Position = projection * view * model * vec4(aPos, 1.0);
+    gl_Position = projection * (view * (model * vec4(aPos, 1.0)));
 }
 """
 
@@ -178,7 +178,7 @@ void main()
     if (abs(final_scale.y) < 0.0001) final_scale.y = 0.0001;
     TexCoords_frag = (aTexCoords * final_scale) + u_tex_offset;
 
-    gl_Position = projection * view * model * vec4(aPos, 1.0);
+    gl_Position = projection * (view * (model * vec4(aPos, 1.0)));
 }
 """
 
@@ -297,7 +297,7 @@ void main()
     transformed_uv += u_tex_offset;
     
     TexCoords_transformed_atlas = transformed_uv; // 傳遞給片段著色器
-    gl_Position = projection * view * model * vec4(aPos, 1.0);
+    gl_Position = projection * (view * (model * vec4(aPos, 1.0)));
 }
 """
 

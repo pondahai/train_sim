@@ -39,7 +39,7 @@ for e in D:
         c=P.mean(0);dist=np.hypot(S[:,0]-c[0],S[:,1]-c[1]).min();sl=rel(c)
         try: lv=round(float(t['building:levels']))
         except Exception: lv=0
-        if dist>170 and not(lv>=8 and dist<300) or sl[0]<40: continue
+        if dist>170 and not(lv>=8 and dist<300 or lv>=15 and dist<450 and 3000<sl[0]<4000) and np.hypot(*(c-F['out'][-1,[0,2]]))>520 or sl[0]<40: continue   # 終點淡水站周圍放寬到 520 公尺
         A=polygon_area([tuple(q) for q in P])
         if A<28 or 1000<sl[0]<2560 and sl[1]>0: continue
         rnd=zlib.crc32(str(e['id']).encode());n=lv

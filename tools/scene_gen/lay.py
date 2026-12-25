@@ -102,7 +102,7 @@ if __name__=='__main__':
     for ix in range(1700//C,8200//C):
         for iz in range(6100//C,11900//C):
             x,z=ix*C+C/2,iz*C+C/2;dd=np.hypot(*(A-(x,z)).T).min()
-            if dd>330 or ((np.abs(old[:,0]-x)<old[:,2]/2)&(np.abs(old[:,1]-z)<old[:,3]/2)).any() or (z<7600 and x<2400): continue
+            if dd>(330 if np.hypot(o[-1,0]-x,o[-1,2]-z)>600 else 560) or ((np.abs(old[:,0]-x)<old[:,2]/2)&(np.abs(old[:,1]-z)<old[:,3]/2)).any() or (z<7600 and x<2400): continue
             c,wa=cls(ix*C,iz*C,C,C)
             if c is None: c='綠'
             if c=='水' and dd<45: c='綠'

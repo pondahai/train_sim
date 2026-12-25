@@ -383,24 +383,29 @@ def draw_ground(show_ground):
     glEnable(GL_TEXTURE_2D)
 
 
-# --- draw_track (unchanged) ---
+def _draw_merged_track(cells, mode):
+    """逐區繪製合併後的軌道；頂點是相對各區原點的座標。"""
+    for vao, _vbo, count, origin in cells:
+        glPushMatrix()
+        glTranslated(*origin)
+        glBindVertexArray(vao)
+        glDrawArrays(mode, 0, count)
+        glPopMatrix()
+
+
+# --- draw_track ---
 def draw_track(track_obj):
     # (Logic unchanged)
     if not track_obj or not track_obj.segments: return
     glDisable(GL_TEXTURE_2D)
 
-    # 正常路徑：全線已合併成道碴、軌條各一個 VBO
+    # 正常路徑：道碴與軌條各自分區合併成 VBO
     if track_obj.merged_ballast and track_obj.merged_rails:
-        ballast_vao, _, ballast_count = track_obj.merged_ballast
         glColor3fv(BALLAST_COLOR)
-        glBindVertexArray(ballast_vao)
-        glDrawArrays(GL_TRIANGLES, 0, ballast_count)
-
-        rails_vao, _, rails_count = track_obj.merged_rails
+        _draw_merged_track(track_obj.merged_ballast, GL_TRIANGLES)
         glLineWidth(2.0)
         glColor3fv(RAIL_COLOR)
-        glBindVertexArray(rails_vao)
-        glDrawArrays(GL_LINES, 0, rails_count)
+        _draw_merged_track(track_obj.merged_rails, GL_LINES)
 
         glBindVertexArray(0)
         glEnable(GL_TEXTURE_2D)

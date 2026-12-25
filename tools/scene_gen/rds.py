@@ -28,7 +28,7 @@ for e in E_:
     for a,b in zip(P,P[1:]):
         n=max(1,math.ceil(np.hypot(*(b-a))/10));q+=[a+(b-a)*m/n for m in range(n)]
     q=np.array(q+[P[-1]]);lim=230 if KIND[h]>=3 else 130;r=np.array([rel(p) for p in q])
-    kp=(np.abs(r[:,1])<lim)&(r[:,0]>20)&(r[:,0]<9812)
+    e_=F['out'][-1];kp=(np.abs(r[:,1])<lim)&(r[:,0]>20)&(r[:,0]<9812)|(np.hypot(q[:,0]-e_[0],q[:,1]-e_[2])<(520 if KIND[h]>=3 else 430))   # 終點周圍放寬
     if not kp.any(): continue
     ow=t.get('oneway')=='yes' or h.endswith('_link')
     try: ln=int(t['lanes'])

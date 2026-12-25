@@ -57,7 +57,25 @@ def gable(s,side,z,e):
     for i in range(4): c=z+e*(.25+i*.35);s.bx(side,c-.2,c+.2,4.4,-.4,1.5,1.4-i*.35,m=99)
     a,b=sorted((z+e*.05,z+e*1.6))
     for d in(3.6,5.2): s.bx(side,a,b,d,.75,.08,.9,PL,pl,m=99)
-def canopy(s,side,a,b,W,gap,ridge=6.,out=9.9,wallh=3.2):
+DW=4.                                               # 出入口半寬
+def exit_sign():
+    from PIL import Image,ImageDraw,ImageFont
+    im=Image.new('RGB',(512,96),(247,199,28));d=ImageDraw.Draw(im);f=ImageFont.truetype('C:/Windows/Fonts/msjhbd.ttc',58);e=ImageFont.truetype('C:/Windows/Fonts/msjhbd.ttc',40)
+    d.text((150,46),'出口',(25,25,25),font=f,anchor='lm');d.text((290,50),'Exit',(25,25,25),font=e,anchor='lm')
+    d.polygon([(70,20),(105,52),(80,52),(80,78),(60,78),(60,52),(35,52)],(25,25,25));im.save('textures/'+SIGN)
+SIGN=Lx+'出口牌.png'
+def paving():
+    import numpy as np
+    from PIL import Image
+    r=np.random.default_rng(4);a=np.zeros((256,256,3))
+    for i in range(16):
+        for j in range(16): b=(150,112,96) if (i%8 in(0,7) or j%8 in(0,7)) else (176,164,150);a[i*16:i*16+16,j*16:j*16+16]=np.array(b)+r.normal(0,6)
+    a[::16]*=.88;a[:,::16]*=.88;Image.fromarray(np.clip(a+r.normal(0,4,a.shape),0,255).astype('uint8')).save('textures/'+Lx+'廣場磚.png');Image.new('RGB',(8,8),(232,190,20)).save('textures/'+Lx+'止衝擋黃.png')
+def gates(s,side,c,d):
+    """出入口的驗票閘門、門楣與出口牌"""
+    for i in range(6): z=c-DW+.45+i*(2*DW-.9)/5;s.bx(side,z-.14,z+.14,d,1,1.5,1.,PL,pl,m=99);s.bx(side,z-.1,z+.1,d,2,1.1,.12,Lx+'橘瓦.png',lambda L:'0 0 0 2 4 3',m=99)
+    s.bx(side,c-1.6,c+1.6,5.75,3.05,.12,.6,SIGN,lambda L:'0 0 0 2 4 3',m=99)
+def canopy(s,side,a,b,W,gap,doors=(),ridge=6.,out=9.9,wallh=3.2):
     """月台斜屋頂:朝軌道與朝外兩片,屋脊在月台後緣上方"""
     y0,y1=5.15,7.6;th=math.degrees(math.atan2(y1-y0,ridge-1.5))
     parts=[(a,b)] if not gap else [(a,gap[0]),(gap[1],b)]
@@ -66,7 +84,10 @@ def canopy(s,side,a,b,W,gap,ridge=6.,out=9.9,wallh=3.2):
         t2=math.degrees(math.atan2(y1-5.2,out-ridge));s.bx(side,p,q,(ridge+out)/2,(5.2+y1)/2,math.hypot(out-ridge,y1-5.2),.22,O,tile,tilt=-t2)
         s.bx(side,p,q,ridge,y1-.05,.7,.4,O,tile)
         s.bx(side,p,q,1.6,y0-.25,.15,.35,K)
-    s.bx(side,a,b,1.9+W+.15,-.4,.3,wallh+1.4,TILE,lambda L:'0 0 0 2 %d 3'%(4*max(1,round(L/9))))
+    p=a
+    for c in sorted(doors)+[None]:                  # 側牆在出入口處斷開,上方留門楣
+        q=c-DW if c else b;s.bx(side,p,q,1.9+W+.15,-.4,.3,wallh+1.4,TILE,lambda L:'0 0 0 2 %d 3'%(4*max(1,round(L/9))))
+        if c: s.bx(side,c-DW,c+DW,1.9+W+.15,3.7,.3,.5,m=99);p=c+DW
     n=round((b-a)/9)
     for z in np.linspace(a+1,b-1,n+1):
         if gap and gap[0]-1<z<gap[1]+1: continue
@@ -80,9 +101,15 @@ def annex(s,side,a,b,d1,no=None):
 def hall(s,side,a,b,d1,upper,steps=True):
     """挑高大廳:石材立面、列柱、兩層屋頂中間夾採光窗"""
     c=(a+b)/2;L=b-a;d0=6.3;W=d1-d0;m=(d0+d1)/2
-    s.bx(side,a+1,b-1,(d0+d1-2.6)/2,-.4,d1-2.6-d0,6.2,Lx+'車站大廳.png',lambda q:'0 0 0 2 %d 3'%(4*max(1,round(q/16))),m=99)
+    ht=lambda q:'0 0 0 2 %d 3'%(4*max(1,round(q/16)));e=d1-2.6
+    for p,q in((a+1,c-DW),(c+DW,b-1)): s.bx(side,p,q,(d0+e)/2,-.4,e-d0,6.2,Lx+'車站大廳.png',ht,m=99)
+    s.bx(side,c-DW,c+DW,(d0+e)/2,4.1,e-d0,1.7,m=99) # 中間是穿過大廳的通道,地面與月台同高
+    s.bx(side,c-DW,c+DW,(5.9+e)/2,-.4,e-5.9,1.4,'月台地板.png',lambda q:'0 0 0 0 1 2',m=99)
+    for i in range(3): s.bx(side,c-DW,c+DW,e+.25+i*.5,-.4,.5,1.18-i*.22,m=99)
+    gates(s,side,c,min(d0+2.2,e-1.2))
     s.bx(side,a,b,m,-.4,W,.5,m=99)
-    for z in np.linspace(a+.6,b-.6,max(3,round(L/6)+1)): s.bx(side,z-.45,z+.45,d1-.6,-.4,.9,6.2,m=99)
+    for z in np.linspace(a+.6,b-.6,max(3,round(L/6)+1)):
+      if abs(z-c)>DW-.5: s.bx(side,z-.45,z+.45,d1-.6,-.4,.9,6.2,m=99)
     s.bx(side,a,b,d1-.6,4.6,.5,1.2,m=99)
     s.bx(side,c-6,c+6,d1-.08,4.75,.12,.9,s.n+'站看板單.png',lambda q:'-.17 0 0 2 .8 3',m=99)
     if steps:
@@ -103,7 +130,7 @@ def link(s,a,b,upper):
         for e in(-.6,.6): s.bx(side,a-dz,a,4.9+e,(1+5.9)/2+.1,.08,.9,PL,pl,rx=t,m=99,ext=L-dz)
         s.bx(side,b+2,b+5,4.6,1,2.4,4,'電梯門.png',lambda q:'.2 0 0 0 4 3',m=99)
 SPEC=[ # 名稱 起點 月台 連通道 (大廳側,z0,z1,深) (副廳) 側屋 屋頂
-('復興崗',1180,(18,145),(100,111),('R',70,98,21),('L',66,96,15-5.5+.0),[('R',22,116,17)],'橘瓦屋頂.png',False),
+('復興崗',1180,(18,145),(100,111),('R',70,98,21),('L',112,134,11.5),[('R',22,116,17)],'橘瓦屋頂.png',False),
 ('忠義',2630,(9,151),(102,119),('R',62,98,21),('L',50,78,12.5),[('R',18,116,17),('L',78,138,10.8)],'藍灰屋頂.png',False),
 ('關渡',3495,(14,155),(43,61),('L',66,104,21),('R',90,113,11.5),[('L',47,141,17)],'橘瓦屋頂.png',False),
 ('竹圍',5595,(38,179),(98,112),('R',68,96,25),('L',68,96,10.5),[('R',37,132,17)],'藍灰屋頂.png',False),
@@ -113,11 +140,12 @@ def build5():
         s=St(n,s0,cv);s.o+=['#側式月台兩座(平面車站),二樓跨線連通道;相對座標原點=前一段軌道起點,rel_x 正=左側','#月台、警戒線、月台門']
         for side in 'RL': platform(s,side,a,b)
         s.c('月台屋頂、側牆、柱')
-        for side in 'RL': canopy(s,side,a,b,4,lk)
+        dr={H[0]:[(H[1]+H[2])/2],h2[0]:[(h2[1]+h2[2])/2]}
+        for side in 'RL': canopy(s,side,a,b,4,lk,dr[side])
         s.c('月台尾端山牆')
         for side in 'RL': gable(s,side,a,-1);gable(s,side,b,1)
         s.c('站名看板、告示牌、座椅')
-        for side in 'RL': name_strip(s,side,a+3,b-3,2.6,4.2);furn(s,side,[z for z in np.arange(a+12,b-8,24) if not lk[0]-14<z<lk[1]+8],4.6);[board(s,side,z,5.2) for z in(a+8,b-8)]
+        for side in 'RL': name_strip(s,side,a+3,b-3,2.6,4.2);furn(s,side,[z for z in np.arange(a+12,b-8,24) if not lk[0]-14<z<lk[1]+8 and abs(z+.5-dr[side][0])>DW+2.5],4.6);[board(s,side,z,5.2) for z in(a+8,b-8)]
         s.c('連通道');link(s,*lk,up)
         s.c('大廳');hall(s,H[0],H[1],H[2],H[3],up);s.c('副出口');hall(s,h2[0],h2[1],h2[2],max(h2[3],11.5),'橘瓦屋頂.png',False)
         s.c('側屋')
@@ -129,12 +157,7 @@ def build5():
                 for d in(9.2,25.8): s.bx('L',52,126,d,y,.25,1.1,m=99)
             for z in np.linspace(53,125,8):
                 for d in(9.6,25.4): s.bx('L',z-.35,z+.35,d,-.4,.7,10,m=99)
-            s.c('淡海輕軌紅樹林站(高架)')
-            for z in np.arange(238,322,14): s.bx('R',z-.8,z+.8,14.5,-.4,3,6.4,m=99)
-            s.bx('R',224,322,14.5,6,12,.9);s.bx('R',262,316,14.5,6.9,5,1);s.bx('R',224,250,14.5,6.9,11,3.6,WALL,wall(1))
-            for z in np.arange(256,320,10): s.bx('R',z-.15,z+.15,14.5,7.9,.3,3.4,m=99)
-            s.bx('R',252,320,14.5,11.2,11.5,.25,Lx+'鐵皮.png',lambda L:'0 0 0 2 8 3')
-            for d in(8.6,20.4): s.bx('R',224,322,d,6.9,.2,1.1)
+            s.c('往輕軌站的連通廊');s.bx('R',221,241,9.9,-.4,4.6,4.2,WALL,wall(1));s.bx('R',220.5,241,9.9,3.8,5.4,.25,O,tile)   # 輕軌站本體見 lrt.py
         s.save()
 def tamsui():
     s=St('淡水',9575);R=lambda z0,z1,d0,d1,y,h,tex=None,uv=None:s.bx(None,z0,z1,(d0+d1)/2,y,abs(d1-d0),h,tex,uv)
@@ -177,8 +200,21 @@ def tamsui():
     for z in(112,140,164): R(z-5,z+5,c-1.5,c+1.5,1,1.1,PL,pl)
     R(124,128,c-1.6,c+1.6,1,4,'電梯門.png',lambda L:'.2 0 0 0 4 3')
     s.c('終點止衝擋');
-    for side in 'RL': s.bx(side,239.6,240.6,0,.0,2.6,1.3,m=99)
+    for side in 'RL':                                # 黃色止衝擋,後面是砂坑與端牆
+        YE=Lx+'止衝擋黃.png'
+        s.bx(side,239.2,239.6,0,.85,2.5,.5,YE,pl,m=99);s.bx(side,239.2,239.6,0,.2,2.5,.25,YE,pl,m=99)
+        for e in(-1,1): s.bx(side,239.6,242.4,e,.1,.2,.3,YE,pl,m=99);s.bx(side,239.2,239.6,e,.1,.2,1.2,YE,pl,m=99);s.bx(side,239.5,242.4,e,.65,.16,.16,YE,pl,rx=22,m=99)
+        s.bx(side,242.6,246,0,-1,3.4,1.15,Lx+'道碴.png',lambda L:'0 0 0 2 3 3',m=99)
+    s.c('終點端:月台收尾、欄杆、機房、端牆')
+    R(216,232,3.4,13.4,-1,1.8);R(216,232,3.4,13.4,.8,.2,'月台地板.png',lambda L:'0 0 0 0 2 1')
+    for d in(3.5,13.3): R(216,232,d-.1,d+.1,1,1.1,BR,bu)
+    R(231.8,232,3.4,13.4,1,1.1,BR,bu)
+    R(233,238.5,4.2,12.6,-1,4.6,BR,bu);s.flex(None,235.7,8.4,3.6,10,7.2,2.4,1.6,1.7,'紅瓦屋頂.png')
+    R(247,256,-3.6,21,-1,4.4,AR,au);s.flex(None,251.5,8.7,3.4,26.6,11,16,1.2,3.0,'紅瓦屋頂.png');R(243.6,259.4,-4.8,-4.4,3.2,.3,Lx+'黃瓦簷.png',tile) if 0 else None
+    s.bx('L',240,256,3.35,-1,.3,2.6,BR,bu);R(232,247,20.7,21,-1,2.6,BR,bu)
+    s.c('站前廣場鋪面(二號、一號出口外)')
+    for z0,z1,d0,d1 in((120,163,-40,-7.6),(199,262,-40,-17.2),(229,262,-17.2,-3.8),(256.2,284,-40,40),(152,163,21,40),(199,244,21.2,40)): R(z0,z1,d0,d1,G-.4,.47,Lx+'廣場磚.png',lambda L,w=abs(d1-d0):'0 0 0 2 %.1f %.1f'%(4*w/8,3*L/8))
     s.c('出口站名')
     for z,d in((145,-7.65),(181,-34.1),(181,25.95)): s.bx(None,z-5,z+5,d,G+3.9,.14,.8,'淡水站看板單.png',lambda L:'-.17 0 0 2 .8 3')
     s.save()
-build5();tamsui()
+exit_sign();paving();build5();tamsui()

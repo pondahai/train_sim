@@ -17,11 +17,12 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `hs.py` | `房屋_北投至淡水.txt`(示意房屋會避開道路,先跑 `rds.py`) |
 | `tex.py` | 車站與機廠貼圖、看板、告示牌(參數:預覽圖資料夾) |
 | `lay.py` | `路基_北投至淡水.txt`、`沿線_北投至淡水.txt`、`cmd*.json`(參數:本資料夾) |
-| `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆)與洞口透明貼圖 |
+| `lrt.py` | `輕軌_紅樹林.txt`(淡海輕軌紅樹林站與高架橋)與貼圖 |
+| `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `gnd.py` | `軌旁_北投至淡水.txt`(枕木、第三軌護蓋、草地、行道樹、紅樹林、泥灘)與貼圖 |
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
 
-執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `mtn.py` → `gnd.py`。
+執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py`。
 `mtn.py` 與 `gnd.py` 會讀目前的 `scene.txt`,避開軌道、道路和房屋;前面的檔案改了,這兩支都要重跑。
 
 共用與檢查:
@@ -34,6 +35,8 @@ venv/Scripts/python tools/scene_gen/gbr.py
 - `iou.py`:檢查房屋與 OSM 輪廓的吻合比例。
 - `gen_line.py`、`fill.py`、`retex.py`:舊路段的產生程式,只供其他程式取用函式。
 
-`north.json`、`stq.json`、`dep.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
+`lay.py` 會依房屋分布決定地面是市區還是草地,`hs.py` 改了之後要再跑一次 `lay.py`。
+
+`north.json`、`stq.json`、`dep.json`、`lrt.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
 `guandu_dem.json` 是 50 公尺格的高程,來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。

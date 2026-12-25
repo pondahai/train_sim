@@ -8,6 +8,7 @@ INTERPOLATION_STEPS = 5 # 每單位角度或長度的內插步數 (影響平滑�
 TRACK_WIDTH = 1.5       # 軌道寬度
 BALLAST_WIDTH = 2.5     # 道碴寬度
 BALLAST_HEIGHT = 0.1    # 道碴高度
+MERGE_CELL = 512.0      # 合併緩衝區的分區邊長
 
 class TrackSegment:
     """軌道區段基類"""
@@ -665,7 +666,7 @@ class Track:
     def __init__(self):
         self.segments = []
         self.total_length = 0.0
-        # 全線合併後的緩衝區：(vao, vbo, 頂點數)，未建立時為 None
+        # 全線合併後的緩衝區：[(vao, vbo, 頂點數, 原點), ...]，未建立時為 None
         self.merged_ballast = None  # GL_TRIANGLES
         self.merged_rails = None    # GL_LINES
 
@@ -699,21 +700,35 @@ class Track:
                                 branch_def.get('rail_right_vertices')))
             for ballast, rail_left, rail_right in sources:
                 if ballast:
-                    ballast_parts.append(np.array(ballast, dtype=np.float32).reshape(-1, 3))
+                    ballast_parts.append(np.array(ballast, dtype=np.float64).reshape(-1, 3))
                 for rail in (rail_left, rail_right):
                     if rail:
                         # LINE_STRIP 拆成獨立線段 (p0,p1),(p1,p2)...，不同軌條之間才不會被連起來
-                        strip = np.array(rail, dtype=np.float32).reshape(-1, 3)
+                        strip = np.array(rail, dtype=np.float64).reshape(-1, 3)
                         rail_parts.append(np.stack([strip[:-1], strip[1:]], axis=1).reshape(-1, 3))
         self.merged_ballast = self._upload_positions(ballast_parts)
         self.merged_rails = self._upload_positions(rail_parts)
 
     @staticmethod
     def _upload_positions(parts):
-        """上傳只含位置屬性的頂點，返回 (vao, vbo, 頂點數)；沒有頂點時返回 None。"""
+        """上傳只含位置屬性的頂點，返回 [(vao, vbo, 頂點數, 原點), ...]；沒有頂點時返回 None。
+
+        頂點按 MERGE_CELL 分區並存成相對該區原點的座標。直接用數千公尺的世界座標時，
+        float32 矩陣的捨入誤差會讓道碴的深度偏移數十公分，蓋過只高幾公分的枕木與鋼軌。
+        """
         if not parts:
             return None
-        data = np.concatenate(parts)
+        cells = {}
+        for part in parts:
+            cell = tuple(np.floor(part[0, [0, 2]] / MERGE_CELL).astype(int).tolist())
+            cells.setdefault(cell, []).append(part)
+        return [Track._upload_cell(cell_parts, ((cx + 0.5) * MERGE_CELL, 0.0, (cz + 0.5) * MERGE_CELL))
+                for (cx, cz), cell_parts in cells.items()]
+
+    @staticmethod
+    def _upload_cell(parts, origin):
+        """上傳一區的頂點，返回 (vao, vbo, 頂點數, 原點)。"""
+        data = (np.concatenate(parts) - np.array(origin)).astype(np.float32)
         vbo = glGenBuffers(1)
         vao = glGenVertexArrays(1)
         glBindVertexArray(vao)
@@ -723,13 +738,13 @@ class Track:
         glEnableVertexAttribArray(0)
         glBindVertexArray(0)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
-        return vao, vbo, len(data)
+        return vao, vbo, len(data), origin
 
     def _cleanup_merged_buffers(self):
         for merged in (self.merged_ballast, self.merged_rails):
-            if merged:
-                glDeleteVertexArrays(1, [merged[0]])
-                glDeleteBuffers(1, [merged[1]])
+            for vao, vbo, _count, _origin in merged or ():
+                glDeleteVertexArrays(1, [vao])
+                glDeleteBuffers(1, [vbo])
         self.merged_ballast = None
         self.merged_rails = None
 
