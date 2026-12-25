@@ -8,6 +8,7 @@ from track import TRACK_WIDTH, BALLAST_WIDTH, BALLAST_HEIGHT  # Keep track const
 import texture_loader # Keep for loading general textures
 import pygame # Keep for font loading and potentially _draw_text_texture
 import os
+from functools import lru_cache
 
 from numba import jit, njit # Keep numba imports
 
@@ -386,6 +387,25 @@ def draw_track(track_obj):
     # (Logic unchanged)
     if not track_obj or not track_obj.segments: return
     glDisable(GL_TEXTURE_2D)
+
+    # 正常路徑：全線已合併成道碴、軌條各一個 VBO
+    if track_obj.merged_ballast and track_obj.merged_rails:
+        ballast_vao, _, ballast_count = track_obj.merged_ballast
+        glColor3fv(BALLAST_COLOR)
+        glBindVertexArray(ballast_vao)
+        glDrawArrays(GL_TRIANGLES, 0, ballast_count)
+
+        rails_vao, _, rails_count = track_obj.merged_rails
+        glLineWidth(2.0)
+        glColor3fv(RAIL_COLOR)
+        glBindVertexArray(rails_vao)
+        glDrawArrays(GL_LINES, 0, rails_count)
+
+        glBindVertexArray(0)
+        glEnable(GL_TEXTURE_2D)
+        return
+
+    # 後備路徑：沒有合併緩衝區時逐段繪製
     for segment in track_obj.segments:
         # --- 修改：檢查 is_buffer_ready 標誌 ---
         if not segment.is_buffer_ready:
@@ -515,6 +535,8 @@ def _calculate_uv(u_base, v_base, center_u, center_v, u_offset, v_offset, angle_
     return final_u, final_v
 
 
+# 場景物件的旋轉角每幀不變，快取結果；返回的陣列由呼叫者共用，故設為唯讀
+@lru_cache(maxsize=8192)
 def get_yxz_intrinsic_composite_rotation_4x4(rx_deg, ry_deg, rz_deg):
     """
     Calculates a 4x4 composite rotation matrix using YXZ intrinsic order.
@@ -551,8 +573,10 @@ def get_yxz_intrinsic_composite_rotation_4x4(rx_deg, ry_deg, rz_deg):
     # YXZ intrinsic: R_composite = Ry @ Rx @ Rz
     # This means a vector V is transformed as (Ry @ Rx @ Rz) @ V
     composite_rotation = m_y @ m_x @ m_z
+    composite_rotation.flags.writeable = False
     return composite_rotation # Returns ROW-MAJOR
 
+@lru_cache(maxsize=8192)
 def get_yzx_intrinsic_composite_rotation_4x4(rx_deg, ry_deg, rz_deg):
     """
     YZX intrinsic (Ry @ Rz @ Rx)，對應舊立即模式圓柱的旋轉順序：
@@ -587,6 +611,7 @@ def get_yzx_intrinsic_composite_rotation_4x4(rx_deg, ry_deg, rz_deg):
     ], dtype=np.float32)
 
     composite_rotation = m_y @ m_z @ m_x
+    composite_rotation.flags.writeable = False
     return composite_rotation # Returns ROW-MAJOR
 
 # --- 新增: 生成立方體網格數據 (模型空間, Atlas UV) ---
@@ -2234,6 +2259,9 @@ def draw_scene_objects(scene):
     # (Logic unchanged)
     glColor3f(1.0, 1.0, 1.0)
     
+    # 紋理 ID 只在載入成功時才有值，且清除紋理快取後一定會重新解析場景，
+    # 因此以下繪製只檢查 ID，不再每幀對每個物件呼叫 glIsTexture。
+
     # --- Update Frustum ---
     frustum_culler.update()
 
@@ -2412,7 +2440,7 @@ def draw_scene_objects(scene):
                 use_tex_loc = _get_uniform_loc(_building_shader_program_id, "u_use_texture")
                 fallback_color_loc = _get_uniform_loc(_building_shader_program_id, "u_fallback_color")
                 
-                if gl_texture_id is not None and glIsTexture(gl_texture_id):
+                if gl_texture_id:
                     glUniform1i(use_tex_loc, 1) # true
                     glActiveTexture(GL_TEXTURE0)
                     glBindTexture(GL_TEXTURE_2D, gl_texture_id)
@@ -2551,7 +2579,7 @@ def draw_scene_objects(scene):
                 else:
                     glUniform2f(u_tex_scale_loc_cyl_shader, uscale, vscale)
 
-                if gl_tex_id_val is not None and glIsTexture(gl_tex_id_val):
+                if gl_tex_id_val:
                     glUniform1i(u_use_texture_loc_cyl_shader, 1)
                     glActiveTexture(GL_TEXTURE0)
                     glBindTexture(GL_TEXTURE_2D, gl_tex_id_val)
@@ -2606,7 +2634,7 @@ def draw_scene_objects(scene):
                 trans_mat = np.array([[1,0,0,x], [0,1,0,y], [0,0,1,z], [0,0,0,1]], dtype=np.float32)
                 glUniformMatrix4fv(model_loc_tree_shader, 1, GL_TRUE, trans_mat)
 
-                if tex_id is not None and glIsTexture(tex_id):
+                if tex_id:
                     glUniform1i(u_use_texture_loc_tree_shader, 1)
                     glActiveTexture(GL_TEXTURE0)
                     glBindTexture(GL_TEXTURE_2D, tex_id)
@@ -2681,7 +2709,7 @@ def draw_scene_objects(scene):
                 else:
                     glUniform2f(u_tex_scale_loc_sph, 1.0, 1.0)
 
-                if tex_id is not None and glIsTexture(tex_id):
+                if tex_id:
                     glUniform1i(u_use_texture_loc_sph, 1)
                     glActiveTexture(GL_TEXTURE0)
                     glBindTexture(GL_TEXTURE_2D, tex_id)
@@ -2805,7 +2833,7 @@ def draw_scene_objects(scene):
                 use_texture_loc = _get_uniform_loc(_hill_shader_program_id, "u_use_diffuse_texture")
                 fallback_color_loc = _get_uniform_loc(_hill_shader_program_id, "u_fallback_diffuse_color")
                 
-                if gl_texture_id is not None and glIsTexture(gl_texture_id):
+                if gl_texture_id:
                     glUniform1i(use_texture_loc, 1) # true: 使用紋理
                     glActiveTexture(GL_TEXTURE0)
                     glBindTexture(GL_TEXTURE_2D, gl_texture_id)

@@ -26,14 +26,18 @@ HUD 與小地圖格線標籤的文字紋理快取、`texture_loader.py` 的 PyQt
 - 建築與山丘各自用 `np.linalg.inv` 從 modelview 反推相機位置,每幀兩次。
   相機位置 `camera_instance` 本來就有,從 main.py 傳進來即可,完全不必求逆。
 
-## 中優先:每物件每幀的 `glIsTexture`
+## ~~中優先:每物件每幀的 `glIsTexture`~~(2026-12-25 完成)
+
+`draw_scene_objects` 的 VBO 路徑改為只檢查紋理 ID;立即模式的 `draw_*` 函數仍保留檢查。
 
 建築(`draw_scene_objects` 內)、山丘、圓柱(`draw_cylinder`)、
 樹(`draw_tree`)、球(`draw_sphere`)每幀都對每個物件呼叫 `glIsTexture`
 (driver 往返)。紋理有效與否在載入時就確定,應在 scene_parser 打包資料時
 存一個布林旗標,繪製時直接用。
 
-## 中優先:`draw_track` 的 draw call 合併
+## ~~中優先:`draw_track` 的 draw call 合併~~(2026-12-25 完成)
+
+`Track.create_all_segment_buffers` 會另建全線合併的道碴與軌條 VBO。
 
 每段軌道分道碴/左軌/右軌三次 `glBindVertexArray` + `glDrawArrays`,
 visual branches 再各三次。段數多時可把同類幾何合併成單一大 VBO,
@@ -44,7 +48,7 @@ visual branches 再各三次。段數多時可把同類幾何合併成單一大 
 - **`glTexParameteri` 每幀重設**:`draw_sphere`、`draw_tree` 每次呼叫都設
   wrap mode。wrap mode 是紋理物件屬性,在 `texture_loader.load_texture`
   載入時設一次即可。
-- **視錐剔除的 Python 迴圈與除錯碼**(frustum_culling.py):
+- ~~**視錐剔除的 Python 迴圈與除錯碼**~~(2026-12-25 完成)(frustum_culling.py):
   - 平面正規化用 Python 迴圈逐一處理,可向量化成一行 numpy
     (`np.linalg.norm(planes[:, :3], axis=1)`)。
   - `update()` 內每 120 幀做一次 `np.linalg.inv` + `print` 的 DEBUG 區塊,

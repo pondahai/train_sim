@@ -1,4 +1,3 @@
-import math
 import numpy as np
 from OpenGL.GL import glGetFloatv, GL_MODELVIEW_MATRIX, GL_PROJECTION_MATRIX
 from ctypes import c_float
@@ -6,7 +5,7 @@ from ctypes import c_float
 class Frustum:
     def __init__(self):
         self.planes = np.zeros((6, 4), dtype=np.float32)
-        self.debug_timer = 0
+        self._plane_list = [(0.0, 0.0, 0.0, 0.0)] * 6
 
     def update(self):
         """
@@ -40,23 +39,11 @@ class Frustum:
         self.planes[5] = clip[3] - clip[2]
         
         # Normalize planes
-        for i in range(6):
-            length = math.sqrt(self.planes[i, 0]**2 + self.planes[i, 1]**2 + self.planes[i, 2]**2)
-            if length > 1e-6:
-                self.planes[i] /= length
-        
-        # --- DEBUG: Verify Camera Position ---
-        self.debug_timer += 1
-        if self.debug_timer % 120 == 0: # Every ~2 seconds at 60 FPS
-            # Invert ModelView to get Camera World Pos
-            try:
-                inv_M = np.linalg.inv(M)
-                cam_pos = inv_M[:3, 3]
-                print(f"DEBUG: Frustum Camera Pos: {cam_pos}")
-                # Print Left Plane for sanity check
-                print(f"DEBUG: Left Plane: {self.planes[0]}")
-            except:
-                print("DEBUG: Matrix Inversion Failed")
+        lengths = np.linalg.norm(self.planes[:, :3], axis=1, keepdims=True)
+        self.planes /= np.where(lengths > 1e-6, lengths, 1.0)
+
+        # Plain Python floats: much faster than indexing the numpy array per object
+        self._plane_list = [tuple(plane) for plane in self.planes.tolist()]
 
     def is_sphere_visible(self, x, y, z, radius):
         """
@@ -64,25 +51,15 @@ class Frustum:
         """
         # Add a small safety margin
         margin = 2.0 # Increased margin for safety
-        
-        for i in range(6):
-            dist = (self.planes[i, 0] * x + 
-                    self.planes[i, 1] * y + 
-                    self.planes[i, 2] * z + 
-                    self.planes[i, 3])
-            if dist < -radius - margin:
+        threshold = -radius - margin
+
+        for a, b, c, d in self._plane_list:
+            if a * x + b * y + c * z + d < threshold:
                 return False
         return True
 
     def is_point_visible(self, x, y, z):
-        for i in range(6):
-            dist = (self.planes[i, 0] * x + 
-                    self.planes[i, 1] * y + 
-                    self.planes[i, 2] * z + 
-                    self.planes[i, 3])
-            if dist < 0:
+        for a, b, c, d in self._plane_list:
+            if a * x + b * y + c * z + d < 0:
                 return False
         return True
-
-
-
