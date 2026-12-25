@@ -8,14 +8,14 @@ building 14 -.95 7 0 0 0 4 40 1 concreate_wall.jpg 0 0 0 0 1 20
 building 14 -.95 47 0 0 0 4 40 1 concreate_wall.jpg 0 0 0 0 1 20
 building 14 -.95 162 0 .0 0 4 190 1 concreate_wall.jpg 0 0 0 0 1 20
 #月台
-building 7 -7 99 0 0 0 10 95 7.8
-building 7 -1 43 0 0 0 9.5 17 1.8
-building 7 .8 105 0 0 0 10 140 .2 月台地板.png 0 0 0 0 1 22
+building 6.9 -7 99 0 0 0 9.8 95 7.8 沿線/車站外牆.png 0 0 0 2 32 3
+building 7 -1 43 0 0 0 9.5 17 1.8 沿線/素面.png 0 0 0 2 16 3
+building 6.9 .8 105 0 0 0 9.8 140 .2 月台地板.png 0 0 0 0 1 22
 #天花板看板
 building 10 6 105 0 0 0 .3 140 .5 士林站看板單.png 0 0 0 0 33 3
 building 4 6 105 0 0 0 .3 140 .5 士林站看板單.png 0 0 0 0 33 3
 #北牆
-building 7 1 116 0 0 0 4 .3 7.5
+building 7 1 116 0 0 0 4 .3 7.5 沿線/素面.png 0 0 0 2 4 6
 #電梯
 #building 7 4 105 0 0 0 5 5 2 手扶梯.png .5 0 0 0 4 3
 building 7 1 105.2 0 0 0 3.2 4.5 4 電梯門.png .2 0 0 0 4 3
@@ -23,11 +23,11 @@ building 9 0 105 0 0 0 1 5 5 手扶梯.png .5 -.2 0 0 1 1
 building 5 0 105 0 180 0 1 5 5 手扶梯.png .5 -.2 0 0 1 1
 #告示牌
 building 7 2 48 0 0 0 .1 2 2 士林站告示牌.jpg 0 0 0 0 4 3
-building 7 1 47.1 0 0 0 .1 .1 1
-building 7 1 48.9 0 0 0 .1 .1 1
+building 7 1 47.1 0 0 0 .1 .1 1 沿線/素面.png 0 0 0 2 4 3
+building 7 1 48.9 0 0 0 .1 .1 1 沿線/素面.png 0 0 0 2 4 3
 building 7 2 158 0 0 0 .1 2 2 士林站告示牌.jpg 0 0 0 0 4 3
-building 7 1 157.1 0 0 0 .1 .1 1
-building 7 1 158.9 0 0 0 .1 .1 1
+building 7 1 157.1 0 0 0 .1 .1 1 沿線/素面.png 0 0 0 2 4 3
+building 7 1 158.9 0 0 0 .1 .1 1 沿線/素面.png 0 0 0 2 4 3
 #車站屋頂
 building 4 8.6 105 0 0 -24 6 140 .3 圓山站屋頂頂面.png 0 1 90 0 7 20
 building -.5 6.9 105 0 0 -12 4 140 .3 圓山站屋頂頂面.png 0 1 90 0 7 20
@@ -43,69 +43,69 @@ cylinder 7 12.5 142.5 90 0 0 .8 25 圓山站屋頂中脊.png
 #屋頂柱樑
 cylinder 4 0 38 0 0 0 .4 7
 cylinder 10 0 38 0 0 0 .4 7
-building 7 6.5 38 0 0 0 9 .8 .8
-building -.2 6.5 40.5 0 0 -12 4 .4 .4
-building 3.7 8.1 40.5 0 0 -24 7 .4 .4
-building 2.5 6.8 40.5 0 0 0 4 .4 .4
-building 4.5 6.8 40.5 0 0 0 .4 .4 2
-building 15.5 6 40.5 0 0 12 5 .4 .4
-building 10.5 8 40.5 0 0 24 7 .4 .4
-building 12 6.5 40.5 0 0 0 4 .4 .4
-building 10 6.5 40.5 0 0 0 .4 .4 2
+building 7 6.5 38 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
+building -.2 6.5 40.5 0 0 -12 4 .4 .4 concreate_wall.jpg 0 0 0 0 1 1
+building 3.7 8.1 40.5 0 0 -24 7 .4 .4 沿線/素面.png 0 0 0 2 8 3
+building 2.5 6.8 40.5 0 0 0 4 .4 .4 concreate_wall.jpg 0 0 0 0 1 1
+building 4.5 6.8 40.5 0 0 0 .4 .4 2 沿線/素面.png 0 0 0 2 4 3
+building 15.5 6 40.5 0 0 12 5 .4 .4 沿線/素面.png 0 0 0 2 4 3
+building 10.5 8 40.5 0 0 24 7 .4 .4 沿線/素面.png 0 0 0 2 8 3
+building 12 6.5 40.5 0 0 0 4 .4 .4 concreate_wall.jpg 0 0 0 0 1 1
+building 10 6.5 40.5 0 0 0 .4 .4 2 沿線/素面.png 0 0 0 2 4 3
 cylinder 4 0 45.5 0 0 0 .4 7
 cylinder 10 0 45.5 0 0 0 .4 7
-building 7 6.5 45.5 0 0 0 9 .8 .8
+building 7 6.5 45.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 53 0 0 0 .4 7
 cylinder 10 0 53 0 0 0 .4 7
-building 7 6.5 53 0 0 0 9 .8 .8
+building 7 6.5 53 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 60.5 0 0 0 .4 7
 cylinder 10 0 60.5 0 0 0 .4 7
-building 7 6.5 60.5 0 0 0 9 .8 .8
+building 7 6.5 60.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 68 0 0 0 .4 7
 cylinder 10 0 68 0 0 0 .4 7
-building 7 6.5 68 0 0 0 9 .8 .8
+building 7 6.5 68 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 75.5 0 0 0 .4 7
 cylinder 10 0 75.5 0 0 0 .4 7
-building 7 6.5 75.5 0 0 0 9 .8 .8
+building 7 6.5 75.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 83 0 0 0 .4 7
 cylinder 10 0 83 0 0 0 .4 7
-building 7 6.5 83 0 0 0 9 .8 .8
+building 7 6.5 83 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 90.5 0 0 0 .4 7
 cylinder 10 0 90.5 0 0 0 .4 7
-building 7 6.5 90.5 0 0 0 9 .8 .8
+building 7 6.5 90.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 98 0 0 0 .4 7
 cylinder 10 0 98 0 0 0 .4 7
-building 7 6.5 98 0 0 0 9 .8 .8
+building 7 6.5 98 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 105.5 0 0 0 .4 7
 cylinder 10 0 105.5 0 0 0 .4 7
-building 7 6.5 105.5 0 0 0 9 .8 .8
+building 7 6.5 105.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 113 0 0 0 .4 7
 cylinder 10 0 113 0 0 0 .4 7
-building 7 6.5 113 0 0 0 9 .8 .8
+building 7 6.5 113 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 120.5 0 0 0 .4 7
 cylinder 10 0 120.5 0 0 0 .4 7
-building 7 6.5 120.5 0 0 0 9 .8 .8
+building 7 6.5 120.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 128 0 0 0 .4 7
 cylinder 10 0 128 0 0 0 .4 7
-building 7 6.5 128 0 0 0 9 .8 .8
+building 7 6.5 128 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 135.5 0 0 0 .4 7
 cylinder 10 0 135.5 0 0 0 .4 7
-building 7 6.5 135.5 0 0 0 9 .8 .8
+building 7 6.5 135.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 143 0 0 0 .4 7
 cylinder 10 0 143 0 0 0 .4 7
-building 7 6.5 143 0 0 0 9 .8 .8
+building 7 6.5 143 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 150.5 0 0 0 .4 7
 cylinder 10 0 150.5 0 0 0 .4 7
-building 7 6.5 150.5 0 0 0 9 .8 .8
+building 7 6.5 150.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 158 0 0 0 .4 7
 cylinder 10 0 158 0 0 0 .4 7
-building 7 6.5 158 0 0 0 9 .8 .8
+building 7 6.5 158 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 165.5 0 0 0 .4 7
 cylinder 10 0 165.5 0 0 0 .4 7
-building 7 6.5 165.5 0 0 0 9 .8 .8
+building 7 6.5 165.5 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 cylinder 4 0 173 0 0 0 .4 7
 cylinder 10 0 173 0 0 0 .4 7
-building 7 6.5 173 0 0 0 9 .8 .8
+building 7 6.5 173 0 0 0 9 .8 .8 沿線/素面.png 0 0 0 2 8 3
 #月台柱
 #下行
 cylinder 0 -7 37 0 0 0 1.5 6
@@ -118,5 +118,26 @@ cylinder 0 -7 139 0 0 0 1.5 6
 cylinder 0 -7 156 0 0 0 1.5 6
 cylinder 0 -7 173 0 0 0 1.5 6
 #出站
-building 7.5 -7 180 0 0 0 10 10 7
-building 7.5 0 180 0 0 0 7 7 5
+building 7.5 -7 180 0 0 0 10 10 7 沿線/車站外牆.png 0 0 0 2 4 3
+building 7.5 0 180 0 0 0 7 7 5 沿線/車站外牆.png 0 0 0 2 4 3
+#細部:警戒線、燈、座椅、垃圾桶
+building 2.6 1 105 0 0 0 .3 140 .02 沿線/月台警戒線.png 0 0 0 2 4 300
+building 11.2 1 105 0 0 0 .3 140 .02 沿線/月台警戒線.png 0 0 0 2 4 300
+building 5.4 6.4 105 0 0 0 .15 136 .08 沿線/素面.png 0 0 0 2 4 3
+building 8.6 6.4 105 0 0 0 .15 136 .08 沿線/素面.png 0 0 0 2 4 3
+building 7 1.35 57 0 0 0 1 3 .1 沿線/素面.png 0 0 0 2 4 3
+building 7 1 57 0 0 0 .3 2.6 .35 沿線/素面.png 0 0 0 2 4 3
+building 7 1.45 57 0 0 0 .08 3 .45 沿線/素面.png 0 0 0 2 4 3
+cylinder 7 1 59.4 0 0 0 .28 .9
+building 7 1.35 81 0 0 0 1 3 .1 沿線/素面.png 0 0 0 2 4 3
+building 7 1 81 0 0 0 .3 2.6 .35 沿線/素面.png 0 0 0 2 4 3
+building 7 1.45 81 0 0 0 .08 3 .45 沿線/素面.png 0 0 0 2 4 3
+cylinder 7 1 83.4 0 0 0 .28 .9
+building 7 1.35 127 0 0 0 1 3 .1 沿線/素面.png 0 0 0 2 4 3
+building 7 1 127 0 0 0 .3 2.6 .35 沿線/素面.png 0 0 0 2 4 3
+building 7 1.45 127 0 0 0 .08 3 .45 沿線/素面.png 0 0 0 2 4 3
+cylinder 7 1 129.4 0 0 0 .28 .9
+building 7 1.35 151 0 0 0 1 3 .1 沿線/素面.png 0 0 0 2 4 3
+building 7 1 151 0 0 0 .3 2.6 .35 沿線/素面.png 0 0 0 2 4 3
+building 7 1.45 151 0 0 0 .08 3 .45 沿線/素面.png 0 0 0 2 4 3
+cylinder 7 1 153.4 0 0 0 .28 .9

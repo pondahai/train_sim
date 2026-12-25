@@ -7,7 +7,7 @@ tree 16.0 0 5.7 8 tree_leaves.png
 tree 15.0 0 11.0 8 tree_leaves.png
 #map 地藏庵方基.png 0 0 .085
 building 0 0 0.0 0 0 0 79.7 47.1 .1 地藏庵方基.png 0 0 0 0 4 3
-building -36.7 0 -20.8 0 0 0 5 5 5
+building -36.7 0 -20.8 0 0 0 5 5 5 沿線/素面.png 0 0 0 2 4 3
 
 building 3.8 0.0 -13.7 0 15 0 13 6 5 dijanan05.png 0 .5 0 0 4 1.5
 building 10.6 0.0 8.5 0 -15 0 2 20 5 dijanan05.png 0 .5 0 0 4 1.5

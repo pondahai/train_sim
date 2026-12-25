@@ -125,6 +125,8 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 | texture_loader.py    | 紋理圖片載入與 OpenGL 快取管理                        |
 | frustum_culling.py   | 視錐體剔除邏輯，判斷物件是否在視野內                  |
 | web_export.py        | 把場景匯出成可離線開啟的單一 HTML                     |
+| tools/scene_cli.py   | 場景命令列工具：查座標、檢查場景、離屏截圖            |
+| tools/make_line_textures.py | 產生沿線立面、地面、車站看板等貼圖             |
 | web/                 | 網頁版的範本、檢視器與內嵌的 Three.js (MIT)            |
 | static_batching.py   | 把靜態物件合併成少量 draw call                        |
 | shaders_inline.py    | 內嵌 GLSL Shader 程式碼 (山丘、建築等)                |
@@ -311,9 +313,30 @@ pip install -r requirements.txt
 - 駕駛艙視角（C 鍵）僅於支援的場景有效。
 - 重新載入 scene.txt（R 鍵）可即時反映場景檔案的變更。
 
+## 場景命令列工具
+
+不開編輯器也能查詢、檢查與截圖，方便腳本或 AI 助理編輯場景。預設讀 `scene.txt`，可用 `--scene 檔名` 指定。
+
+```bash
+python tools/scene_cli.py info                        # 各路線的里程、起訖點與物件數
+python tools/scene_cli.py track --from 7200 --to 8600 # 里程範圍內的軌道段與行號
+python tools/scene_cli.py at 7116 8536                # 里程 → 世界座標、經緯度
+python tools/scene_cli.py near 25.1206 121.5061       # 經緯度 → 最近里程與側移
+python tools/scene_cli.py check                       # 解析警告、缺少的貼圖、侵入軌道淨空的物件
+python tools/scene_cli.py shot out.png --at 8480 --at 8480,60,40,-60,-25   # 里程,側移,高度,yaw,pitch
+```
+
+### 依樓層數貼窗戶
+
+`textures/沿線/` 的立面貼圖一張等於一層樓、兩個開間。`building` 的 `uvmode` 用 `2`，`vscale` 填「樓層數 × 3」，就會每層剛好一排窗；`uscale` 填「每面重複次數 × 4」。例如 5 層樓、每面重複 3 次：
+
+```
+building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
+```
+
 ## 匯出成網頁
 
-把路線打包成一個 HTML 檔，可以直接傳給別人，用瀏覽器打開就能開車。貼圖與 3D 函式庫都已包在檔案裡，**不需安裝 Python，也不用連網**。以 `scene.txt` 為例，檔案約 4 MB。
+把路線打包成一個 HTML 檔，可以直接傳給別人，用瀏覽器打開就能開車。貼圖與 3D 函式庫都已包在檔案裡，**不需安裝 Python，也不用連網**。以 `scene.txt` 為例，檔案約 6 MB。
 
 網頁版有桌面版沒有的 **太陽陰影** 與 **遠景霧**，可隨時開關。
 

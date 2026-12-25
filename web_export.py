@@ -410,6 +410,8 @@ def export_scene(scene, output_path, title):
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")  # 輸出導向檔案時為 cp950,遇到無法編碼的字不應中斷解析
     if len(argv) not in (2, 3):
         print("用法: python web_export.py 場景.txt [輸出.html]")
         return 2

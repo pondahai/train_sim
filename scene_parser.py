@@ -501,7 +501,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                     # current_pos 等狀態會由 scene_to_populate 內部維護和更新
                     _parse_scene_content(imported_lines, scene_to_populate, 
                                          os.path.dirname(imported_filepath_abs), 
-                        os.path.basename(imported_filepath_abs), imported_files, load_textures)
+                        os.path.basename(imported_filepath_abs), imported_files, True, load_textures)
                     print(f"信息: 完成导入 '{import_filename_param}'。")
 
                 except Exception as e_import:
