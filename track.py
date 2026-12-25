@@ -674,6 +674,57 @@ class Track:
         self.segments.append(segment)
         self.total_length += segment.length
 
+    def find_turnout_joints(self):
+        """由 vbranch 找出車輪壓過岔軌會出聲的位置,返回依里程排序的 [(里程, 強度, 音效檔名), ...]。
+
+        尖軌(分岔起點)強度 0.5,岔心(支線內側軌條與本線軌條相交處)強度 1,再乘上 turnoutsound 指令的音量。
+        """
+        lines, distance = [], 0.0
+        for segment in self.segments:
+            if len(segment.points) >= 2 and segment.length > 0:
+                points = np.array(segment.points, dtype=float)
+                lines.append((points, distance + np.linspace(0.0, segment.length, len(points))))
+            distance += segment.length
+        joints = []
+        for branch in (b for segment in self.segments for b in segment.visual_branches):
+            path = np.array(branch["points"], dtype=float)
+            sound, volume = branch["sound"]
+            along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(path[:, [0, 2]], axis=0).T))])
+            steps = np.linspace(0.0, along[-1], max(2, int(along[-1] * 2) + 1))
+            path = np.column_stack([np.interp(steps, along, path[:, i]) for i in range(3)])
+            for points, stations in lines:
+                if (points.max(axis=0) + 2.0 < path.min(axis=0)).any() or (points.min(axis=0) - 2.0 > path.max(axis=0)).any():
+                    continue
+                gap, station = self._project(path, points, stations)
+                touching = gap < 0.1
+                if touching.any():
+                    joints.append((float(station[touching].min() if station[gap.argmin()] <= station[np.where(np.isfinite(gap), gap, -1.0).argmax()]
+                                         else station[touching].max()), 0.5 * volume, sound))
+                crossing = np.flatnonzero((np.diff((gap < TRACK_WIDTH).astype(int)) != 0) & np.isfinite(gap[1:]) & np.isfinite(gap[:-1]))
+                joints.extend((float(station[i]), volume, sound) for i in crossing)
+        merged = []
+        for joint in sorted(joints):  # 相鄰兩段都找到同一處,或同一點向兩側分岔時,只留一筆
+            if merged and joint[0] - merged[-1][0] < 1.5:
+                merged[-1] = (merged[-1][0], *max(merged[-1][1:], joint[1:]))
+            else:
+                merged.append(joint)
+        return merged
+
+    @staticmethod
+    def _project(path, points, stations):
+        """返回 path 各點到折線 points 的 (水平距離, 里程);投影落在折線之外或高度不同時距離為 inf。"""
+        start, delta = points[:-1], np.diff(points, axis=0)
+        squared = np.maximum(delta[:, 0] ** 2 + delta[:, 2] ** 2, 1e-9)
+        offset = path[:, None, :] - start[None]
+        ratio = (offset[..., 0] * delta[:, 0] + offset[..., 2] * delta[:, 2]) / squared
+        inside = (ratio > -0.02) & (ratio < 1.02)
+        ratio = np.clip(ratio, 0.0, 1.0)
+        gap = np.hypot(offset[..., 0] - ratio * delta[:, 0], offset[..., 2] - ratio * delta[:, 2])
+        gap[~inside | (np.abs(offset[..., 1] - ratio * delta[:, 1]) > 0.5)] = np.inf
+        best = gap.argmin(axis=1)
+        rows = np.arange(len(path))
+        return gap[rows, best], stations[best] + ratio[rows, best] * np.diff(stations)[best]
+
     def create_all_segment_buffers(self):
         """Creates OpenGL buffers for all segments in the track."""
         print(f"Creating GL buffers for {len(self.segments)} track segments...")

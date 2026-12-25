@@ -27,7 +27,7 @@ from PIL import Image
 import minimap_renderer
 import renderer
 import scene_parser
-from sound_system import SOUND_DIR, VEHICLE_FILES
+from sound_system import SOUND_DIR, VVVF_ROOT
 from static_batching import plan_batches, cull_cells
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -424,8 +424,12 @@ def _export_stations(scene):
 def _export_sounds(scene, geometry):
     """返回 (網頁用的聲音資料, 找不到的音效檔名清單)。沒有任何 sound 指令時仍附上列車行駛聲。"""
     names = sorted({data[7] for _id, data in scene.sounds})
+    joints = scene.track.find_turnout_joints()
+    names += sorted({sound for _station, _level, sound in joints} - set(names))
+    vehicle = scene.vehicle_sound
+    names += sorted({name for name, _volume in vehicle["files"].values()} - set(names))
     files, missing, index = [], [], {}
-    for name in names + list(VEHICLE_FILES.values()):
+    for name in names:
         try:
             with open(os.path.join(SOUND_DIR, name), "rb") as f:
                 index[name] = len(files)
@@ -436,7 +440,10 @@ def _export_sounds(scene, geometry):
         "files": files,
         "sources": [[index[data[7]], *(round(v, 2) for v in data[1:6]), data[6] == "loop"]
                     for _id, data in scene.sounds if data[7] in index],
-        "vehicle": {key: index[name] for key, name in VEHICLE_FILES.items() if name in index},
+        "joints": [[round(station, 2), round(level, 3), index[sound]] for station, level, sound in joints if sound in index],  # 岔軌
+        "vehicle": {key: [index[name], volume] for key, (name, volume) in vehicle["files"].items() if name in index},
+        "vvvf": {"base": VVVF_ROOT / vehicle["motor_hz"], "step": vehicle["step"], "notes": vehicle["notes"],
+                 "modes": sorted(vehicle["modes"], reverse=True)},
     }, missing
 
 

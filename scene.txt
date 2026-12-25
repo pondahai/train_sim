@@ -3,6 +3,16 @@ map map.png 1580 4328 .640
 #北投到淡水的底圖(OSM,1 公尺/像素,編輯器與網頁小地圖使用);接點是往淡水軌的 (2177.5, 7577.7) = 25.1343073, 121.4965158
 addmap map_北投至淡水.png 4778.8 8746.2 1
 latlon 25.063 121.5203
+#列車聲音:音檔放在 sounds/,音高是 F3 起算的半音數,車速單位 km/h
+vehiclesound roll 行駛_滾動.wav 1
+vehiclesound motor 行駛_馬達.wav 1 220
+vehiclesound brake 行駛_煞車.wav 1
+#起步音階:每 2.52 km/h 換一個音
+vvvfnotes 2.52 0 2 3 5 7 8 10 12
+#之後隨車速滑升,四個數一段:起始車速 結束車速 起始音 結束音
+vvvfmodes 32.4 50.4 10 17 50.4 75.6 8 15 75.6 216 7 19
+#車輪壓過岔軌(之後的 vbranch 都用這個音效)
+turnoutsound 行駛_岔軌.wav 1
 #map map.png 0
 building 100 0 25 0 0 0 10 100 50 月台地板.png 0 0 0 0 1 5
 building -736.0 -100 2792 0 0 0 60 10 10 沿線/公寓_粉褐.png 0 0 0 2 20 9
@@ -1293,12 +1303,21 @@ straight 105
 curve 252 15.599
 curve 241.6 44.862
 curve 255.1 65.84
-straight 382.55
+#站前交叉橫渡線:四組岔軌各出一段圓弧,在兩軌中間相接(位置依 OSM)
+straight 68
+vbranch curve 149.936 -14.4746
+straight 70
+vbranch curve 150.927 12.4293 0 backward
+straight 244.55
 ##############################
 #新北投支線(往北投):新北投站備用月台那條軌道
 start 1480 6.25 7879.75 358
 skydome 天空_關渡平原.png
-straight 390.68
+straight 245
+vbranch curve 149.936 -12.4736
+straight 70
+vbranch curve 150.927 14.4303 0 backward
+straight 75.68
 curve 262.3 -59.073
 curve 246.5 -57.698
 curve 241.6 -7.539

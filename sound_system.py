@@ -10,14 +10,21 @@ import numpy as np
 import pygame
 
 SOUND_DIR = "sounds"
-VEHICLE_FILES = {"roll": "行駛_滾動.wav", "motor": "行駛_馬達.wav", "brake": "行駛_煞車.wav"}
-# 仿西門子 GTO 變頻器的起步音階(半音,從 F3 起算),每升 VVVF_STEP m/s 換一個音,唱完後停在最後一音
-VVVF_NOTES = (0, 2, 3, 5, 7, 8, 10, 12)
-VVVF_STEP = 0.7
-# 之後改成隨車速滑升,每換一次脈衝模式就降下來再升:(起始車速, 結束車速, 起始音, 結束音)
-VVVF_MODES = ((9.0, 14.0, 10.0, 17.0), (14.0, 21.0, 8.0, 15.0), (21.0, 60.0, 7.0, 19.0))
-VVVF_BASE = 174.61 / 220.0  # F3 對馬達音檔基頻的倍率
-MOTOR_STEPS = 20  # pygame 不能即時變調,預先做好這麼多個半音
+# 列車聲音的預設值;場景檔的 vehiclesound、vvvfnotes、vvvfmodes 指令可以改掉。車速單位為 m/s,音高為 F3 以上的半音數
+DEFAULT_VEHICLE_SOUND = {
+    "files": {"roll": ("行駛_滾動.wav", 1.0), "motor": ("行駛_馬達.wav", 1.0), "brake": ("行駛_煞車.wav", 1.0)},  # (檔名, 音量)
+    "motor_hz": 220.0,  # 馬達音檔本身的音高
+    # 仿西門子 GTO 變頻器的起步音階,每升 step 換一個音,唱完後停在最後一音
+    "notes": (0, 2, 3, 5, 7, 8, 10, 12),
+    "step": 0.7,
+    # 之後改成隨車速滑升,每換一次脈衝模式就降下來再升:(起始車速, 結束車速, 起始音, 結束音)
+    "modes": ((9.0, 14.0, 10.0, 17.0), (14.0, 21.0, 8.0, 15.0), (21.0, 60.0, 7.0, 19.0)),
+}
+VVVF_ROOT = 174.61  # F3
+NOTE_RANGE = (-24, 36)  # 指令可用的音高範圍
+# 各車軸到駕駛位置的距離(公尺)與音量倍率:第一節車前後轉向架,以及第二節車的前轉向架
+AXLES = ((2.0, 1.0), (4.1, 0.9), (16.5, 0.55), (18.6, 0.5), (25.5, 0.3), (27.6, 0.27))
+MAX_STEP = 20.0  # 一格內移動超過這個距離視為跳站,不播岔軌聲
 MAX_SOURCES = 12  # 同時播放的場景音源上限,取最大聲的
 
 
@@ -25,12 +32,23 @@ def source_gain(distance, radius, volume):
     return volume * max(0.0, 1.0 - distance / radius) ** 2
 
 
-def motor_note(speed):
+def motor_note(speed, settings=DEFAULT_VEHICLE_SOUND):
     """返回馬達聲的音高,單位為 F3 以上的半音數。"""
-    for start, end, low, high in reversed(VVVF_MODES):
+    for start, end, low, high in sorted(settings["modes"], reverse=True):
         if speed >= start:
             return low + (high - low) * min(1.0, (speed - start) / (end - start))
-    return float(VVVF_NOTES[min(int(speed / VVVF_STEP), len(VVVF_NOTES) - 1)])
+    notes = settings["notes"]
+    return float(notes[min(int(speed / settings["step"]), len(notes) - 1)])
+
+
+def joint_hits(joints, before, after, speed):
+    """返回這一格內各車軸壓過岔軌接縫的 [(音量, 音效檔名), ...]。joints 為 Track.find_turnout_joints() 的結果。"""
+    if before is None or before == after or abs(after - before) > MAX_STEP:
+        return []
+    low, high = sorted((before, after))
+    strength = 0.25 + 0.75 * min(1.0, abs(speed) / 20.0)
+    return [(level * axle_level * strength, sound) for offset, axle_level in AXLES
+            for station, level, sound in joints if low < station + offset <= high]
 
 
 def vehicle_levels(speed, acceleration):
@@ -51,6 +69,11 @@ class SoundSystem:
         self._playing = {}   # {音源編號: Channel}
         self._armed = set()  # 等待觸發的 once 音源
         self._vehicle = {}
+        self._vehicle_channels = {}
+        self._vehicle_enabled = vehicle
+        self._vehicle_settings = None
+        self._joints = []
+        self._last_distance = None
         self._last_speed = 0.0
         self._acceleration = 0.0
         try:
@@ -61,7 +84,7 @@ class SoundSystem:
         except pygame.error as e:
             print(f"警告: 無法使用音效裝置,將沒有聲音: {e}")
         if self.available and vehicle:
-            self._prepare_vehicle()
+            self._prepare_vehicle(DEFAULT_VEHICLE_SOUND)
 
     def load(self, filename):
         """返回 Sound;檔案不存在或無法讀取時返回 None(只警告一次)。"""
@@ -76,38 +99,49 @@ class SoundSystem:
             self._cache[filename] = sound
         return self._cache[filename]
 
-    def _prepare_vehicle(self):
+    def _prepare_vehicle(self, settings):
+        if settings == self._vehicle_settings:
+            return
+        self._stop_vehicle()
+        self._vehicle, self._vehicle_settings = {}, settings
+        files = settings["files"]
         for key in ("roll", "brake"):
-            sound = self.load(VEHICLE_FILES[key])
+            sound = self.load(files[key][0])
             if sound:
-                self._vehicle[key] = [sound]
-        motor = self.load(VEHICLE_FILES["motor"])
+                self._vehicle[key] = {0: sound}
+        motor = self.load(files["motor"][0])
         if motor:
             wave = pygame.sndarray.array(motor)
-            steps = []
-            for ratio in VVVF_BASE * 2 ** (np.arange(MOTOR_STEPS) / 12):
+            pitches = [*settings["notes"], *(note for mode in settings["modes"] for note in mode[2:])]
+            steps = {}  # pygame 不能即時變調,預先做好用得到的每個半音
+            for step in range(round(min(pitches)), round(max(pitches)) + 1):
+                ratio = VVVF_ROOT / settings["motor_hz"] * 2 ** (step / 12)
                 # 循環一圈的長度除以倍率,以週期內插重新取樣
                 index = np.arange(int(round(len(wave) / ratio))) * (len(wave) / round(len(wave) / ratio))
                 low = index.astype(int) % len(wave)
                 part = (index % 1.0)[:, None]
                 mixed = wave[low] * (1 - part) + wave[(low + 1) % len(wave)] * part
-                steps.append(pygame.sndarray.make_sound(np.ascontiguousarray(mixed.astype(np.int16))))
+                steps[step] = pygame.sndarray.make_sound(np.ascontiguousarray(mixed.astype(np.int16)))
             self._vehicle["motor"] = steps
-        self._vehicle_channels = {}
 
     def set_scene(self, scene):
         self.stop_sources()
         self._sources = [data for _line_id, data in getattr(scene, "sounds", [])] if scene else []
         self._positions = np.array([data[1:4] for data in self._sources], dtype=float).reshape(-1, 3)
+        if self.available and self._vehicle_enabled and scene:
+            self._prepare_vehicle(scene.vehicle_sound)
+        self._joints = scene.track.find_turnout_joints() if scene and self._vehicle_enabled else []
+        self._last_distance = None
         self._armed = {i for i, data in enumerate(self._sources) if data[6] == "once"}
 
-    def update(self, position, forward_xz, speed=None, dt=0.0):
-        """每格呼叫。position、forward_xz 為聽者位置與水平朝向;speed 為車速,None 表示沒有列車。"""
+    def update(self, position, forward_xz, speed=None, dt=0.0, distance=None):
+        """每格呼叫。position、forward_xz 為聽者位置與水平朝向;speed 為車速,None 表示沒有列車;distance 為里程。"""
         if not (self.available and self.enabled):
             return
         self._update_sources(np.asarray(position, dtype=float), forward_xz)
         if speed is not None and self._vehicle:
             self._update_vehicle(abs(speed), dt)
+            self._play_joints(distance, speed)
 
     def _update_sources(self, position, forward_xz):
         if not self._sources:
@@ -155,7 +189,8 @@ class SoundSystem:
         roll, motor, brake = vehicle_levels(speed, self._acceleration)
         levels = {("roll", 0): roll, ("brake", 0): brake}
         if "motor" in self._vehicle:
-            levels[("motor", min(round(motor_note(speed)), MOTOR_STEPS - 1))] = motor
+            levels[("motor", round(motor_note(speed, self._vehicle_settings)))] = motor
+        levels = {key: level * self._vehicle_settings["files"][key[0]][1] for key, level in levels.items()}
         for key in [key for key in self._vehicle_channels if levels.get(key, 0) < 0.002]:
             self._vehicle_channels.pop(key).fadeout(30)
         for (name, step), level in levels.items():
@@ -170,6 +205,17 @@ class SoundSystem:
                 self._vehicle_channels[(name, step)] = channel
             channel.set_volume(float(level))
 
+    def _play_joints(self, distance, speed):
+        before, self._last_distance = self._last_distance, distance
+        if distance is None:
+            return
+        for level, filename in joint_hits(self._joints, before, distance, speed):
+            sound = self.load(filename)
+            channel = sound and pygame.mixer.find_channel()
+            if channel:
+                channel.play(sound)
+                channel.set_volume(level)
+
     def stop_sources(self):
         for channel in self._playing.values():
             channel.stop()
@@ -177,7 +223,10 @@ class SoundSystem:
 
     def stop(self):
         self.stop_sources()
-        for channel in getattr(self, "_vehicle_channels", {}).values():
+        self._stop_vehicle()
+
+    def _stop_vehicle(self):
+        for channel in self._vehicle_channels.values():
             channel.stop()
         self._vehicle_channels = {}
 

@@ -498,7 +498,8 @@ def main():
             sound_system.set_scene(scene)
         # 左右聲道依視線方向,轉頭時跟著改變
         view_yaw = math.arctan2(tram_instance.forward_vector_xz[0], tram_instance.forward_vector_xz[1]) + math.radians(camera_instance.yaw)
-        sound_system.update(tram_instance.position, (math.sin(view_yaw), math.cos(view_yaw)), tram_instance.current_speed, dt)
+        sound_system.update(tram_instance.position, (math.sin(view_yaw), math.cos(view_yaw)), tram_instance.current_speed, dt,
+                            tram_instance.distance_on_track)
 
         # --- NEW: Update Active Background based on Tram Distance ---
         if scene and scene.background_triggers:

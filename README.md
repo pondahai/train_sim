@@ -30,6 +30,8 @@
 - **聲音系統：**
     - 用 `sound` 指令在路線上放置音源（月台、車流、鳥鳴等），越近越大聲，並分左右聲道。
     - 列車的滾動、馬達與煞車聲依車速變化；馬達起步時會唱出音階，仿西門子 GTO 變頻器。
+    - 車輪壓過岔軌時有「喀噠」聲，位置由 `vbranch` 自動算出，音檔可用 `turnoutsound` 指定。
+    - 列車聲音的音檔、音量與 VVVF 音階可用 `vehiclesound`、`vvvfnotes`、`vvvfmodes` 指定。
     - 音效全部由 `tools/make_sounds.py` 合成，沒有錄音。
 - **背景系統：**
     - 支援 **天空盒 (Skybox)** 和 **天空圓頂 (Skydome)** 作為背景。
@@ -110,7 +112,7 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 - 資料流是單向的：場景 `.txt` → Python 版編輯與試玩 → 匯出 HTML → 網頁版行駛。場景 `.txt` 是唯一的原稿。
 - 新的畫面效果只改 `web/`，桌面版的 `renderer.py` 維持簡單。
 - 新增物件種類或場景指令時，要同時修改解析（`scene_parser.py`）、桌面版繪製與 `web_export.py`。
-- 音量、左右聲道與馬達音階的算法在 `sound_system.py` 和 `web/viewer.js` 各有一份，要一起改。
+- 音量、左右聲道、馬達音階與岔軌聲的算法在 `sound_system.py` 和 `web/viewer.js` 各有一份，要一起改。
 - 網頁版目前仍缺駕駛艙，行駛物理也與桌面版同樣簡單，是之後要補強的部分。
 
 ---
@@ -318,7 +320,7 @@ pip install -r requirements.txt
     - **Edit > Paste Rows (Ctrl+V)：** 貼上行。
     - **View > ...：** 顯示/隱藏各個面板（表格、小地圖、3D預覽）。
     - **View > 播放場景聲音：** 以 3D 預覽的攝影機位置播放 `sound` 音源，預設關閉。
-    - **View > 試聽選取的聲音 (F6)：** 播放目前這一行 `sound` 指令的檔案。
+    - **View > 試聽選取的聲音 (F6)：** 播放目前這一行 `sound`、`turnoutsound` 或 `vehiclesound` 指令的檔案。
 
 ---
 
@@ -402,6 +404,28 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 ---
 
 ## scene.txt 檔案格式說明（最新版）
+
+### 指令設計原則
+
+新增或修改指令前，先對照這份原則。場景指令決定「內容」，程式決定「何時、如何執行」；沒寫指令時用程式的預設值。
+
+- **一行一個指令：** 一行就是一筆完整的設定或物件，不靠多行累加成一項設定。
+- **參數順序：** 必要的在前，可省略的在後並有預設值；檔名寫在數值前面（`building` 等物件例外，貼圖是可省略參數，排在尺寸後面）。
+- **單位：** 長度用公尺，角度用度，坡度用千分比，車速用 km/h，音量用 0~1。
+- **作用範圍：** 每個指令屬於下列其中一種。
+
+| 種類 | 規則 | 指令 |
+| --- | --- | --- |
+| 全線設定 | 同一項目第一個生效，後面的忽略並提示，主場景因此優先於匯入的子場景 | `map`、`latlon`、`vehiclesound`、`vvvfnotes`、`vvvfmodes` |
+| 狀態 | 從寫的那一行起往後生效，直到下一個同類指令；`import` 結束後還原成匯入前的狀態 | `start`、`skybox`、`skydome`、`turnoutsound` |
+| 物件 | 只影響自己，座標相對於前一個 `start` 或軌道指令（`hill` 用世界座標） | `building`、`tree`、`sound` 等 |
+| 軌道 | 接在前一段軌道的末端，並更新相對原點；`vbranch` 只掛在前一段的末端，不更新原點 | `straight`、`curve`、`vbranch` |
+
+- **同類項目要能並存時，** 用另一個指令逐筆加入，例如 `addmap`。
+- **參數有誤：** 顯示檔名、行號與正確用法，略過該行，其餘照常執行。
+- **兩個版本都要支援：** `scene_parser.py`（含欄位提示 `COMMAND_HINTS`）、桌面版與 `web_export.py` 一起改，並更新下方說明。
+
+### 指令說明
 
 scene.txt 每一行代表一個指令，空白行與 `#` 開頭為註解。下方為完整格式與參數說明範例：
 
@@ -510,6 +534,21 @@ sound <file> <rel_x> <rel_y> <rel_z> [<radius>] [<volume>] [loop|once]
 #   <radius> ：聽得到的距離 (預設 80)，越近越大聲。
 #   <volume> ：最大音量 0~1 (預設 1)。
 #   loop/once：loop 在範圍內反覆播放 (預設)；once 每次進入範圍播放一次。
+
+# 13b. 岔軌音效 (狀態指令：寫在 vbranch 前面，對之後的 vbranch 有效)
+turnoutsound <file> [<volume>]
+# 參數說明：
+#   <file>   ：車輪壓過岔軌時播放的音效。沒有此指令時使用 行駛_岔軌.wav。
+#   <volume> ：音量 0~1 (預設 1)。尖軌處以一半音量播放，岔心處以全音量播放；車速越快越大聲。
+
+# 13c. 列車行駛聲 (全線設定，沒寫的項目用預設值)
+vehiclesound <motor|roll|brake> <file> [<volume>] [<motor_hz>]
+vvvfnotes <step_km/h> <note1> [<note2> ...]
+vvvfmodes <from_km/h> <to_km/h> <note_from> <note_to> [...]
+# 參數說明：
+#   vehiclesound ：馬達、滾動、煞車聲的音檔與音量 (0~1，預設 1)。<motor_hz> 只用於 motor，是音檔本身的音高 (預設 220)。
+#   vvvfnotes    ：起步音階。車速每增加 <step_km/h> 換一個音；音高是從 F3 起算的半音數 (-24~36)。
+#   vvvfmodes    ：起步之後隨車速滑升的各段，四個數一段，全部寫在同一行；不要滑升則寫 vvvfmodes off。
 
 # 備註：
 # - `skybox` 或 `skydome` 指令會設定其後的軌道段開始時的背景。第一個出現的背景指令也會作為初始背景。

@@ -7,6 +7,7 @@ import numpy as math # Keep consistent
 from track import StraightTrack, CurveTrack, Track, TrackSegment, INTERPOLATION_STEPS 
 import renderer
 import terrain
+from sound_system import DEFAULT_VEHICLE_SOUND, NOTE_RANGE
 
 # --- Texture loading dependency ---
 texture_loader = None
@@ -21,6 +22,7 @@ def set_texture_loader(loader):
 
 # --- Command Hints Dictionary (Update) ---
 # Used by the editor to display parameter names
+DEFAULT_TURNOUT_SOUND = ("行駛_岔軌.wav", 1.0)  # 沒有 turnoutsound 指令時的 (音效檔名, 音量)
 COMMAND_HINTS = {
     "map": ["    cmd    ", "file", "cx", "cz", "scale"],
     "addmap": ["    cmd    ", "file", "cx", "cz", "scale"], # 額外底圖,編輯器與網頁小地圖使用
@@ -35,6 +37,10 @@ COMMAND_HINTS = {
     "cylinder": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "rad", "h", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "tree": ["    cmd    ", "rel_x", "rel_y", "rel_z", "height", "tex?"],
     "sound": ["    cmd    ", "file", "rel_x", "rel_y", "rel_z", "radius?", "volume?", "loop/once?"],
+    "vehiclesound": ["    cmd    ", "motor/roll/brake", "file", "volume?", "motor_hz?"],
+    "vvvfnotes": ["    cmd    ", "step_km/h", "note1"] + [f"note{i}?" for i in range(2, 17)],
+    "vvvfmodes": ["    cmd    ", "from_km/h|off", "to_km/h", "note_from", "note_to"] + ["from?", "to?", "note_from?", "note_to?"] * 3,
+    "turnoutsound": ["    cmd    ", "file", "volume?"],
     "sphere": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "radius", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "terrain": ["    cmd    ", "height_file", "rel_x", "rel_y", "rel_z", "tex?", "tex_size?"],
     "hill": ["    cmd    ", "cx", "base_y", "cz", "radius", "peak_h_off", "tex?", "uSc?", "vSc?", "uOf?", "vOf?"], # <--- 新增這一行
@@ -64,6 +70,51 @@ COMMAND_HINTS = {
                  "texture_atlas?"],                                                    # 紋理圖集 (可選)    
 }
 
+def _apply_vehicle_sound(scene, command, args):
+    """套用列車聲音指令,成功時返回 None,否則返回要顯示的訊息。
+
+    與 map、latlon 相同,是全線設定:同一項目第一個生效,主場景因此優先於 import 進來的子場景。
+    """
+    settings, default = scene.vehicle_sound, DEFAULT_VEHICLE_SOUND
+    low, high = NOTE_RANGE
+    given = "這個項目前面已經設定過,忽略此行(第一個生效)"
+    try:
+        if command == "vehiclesound":
+            kind, filename = args[0].lower(), args[1]
+            volume = float(args[2]) if len(args) > 2 else 1.0
+            motor_hz = float(args[3]) if len(args) > 3 else default["motor_hz"]
+            if kind not in settings["files"] or not 0 <= volume <= 1 or not 20 <= motor_hz <= 5000:
+                raise ValueError
+            if settings["files"][kind] is not default["files"][kind]:
+                return given
+            settings["files"] = {**settings["files"], kind: (filename, volume)}
+            if kind == "motor":
+                settings["motor_hz"] = motor_hz
+        elif command == "vvvfnotes":
+            step, notes = float(args[0]) / 3.6, tuple(float(note) for note in args[1:])
+            if step <= 0 or not notes or not all(low <= note <= high for note in notes):
+                raise ValueError
+            if settings["notes"] is not default["notes"]:
+                return given
+            settings["step"], settings["notes"] = step, notes
+        else:
+            values = [] if [arg.lower() for arg in args] == ["off"] else [float(arg) for arg in args]
+            modes = tuple((start / 3.6, end / 3.6, first, last)
+                          for start, end, first, last in zip(*[iter(values)] * 4))
+            if not args or len(values) % 4 or not all(0 <= mode[0] < mode[1] and low <= min(mode[2:]) and max(mode[2:]) <= high
+                                                      for mode in modes):
+                raise ValueError
+            if settings["modes"] is not default["modes"]:
+                return given
+            settings["modes"] = modes
+    except (IndexError, ValueError):
+        return "參數無效: " + {
+            "vehiclesound": "motor|roll|brake 檔名 [音量 0~1] [馬達音檔的音高 Hz]",
+            "vvvfnotes": f"每音間隔 km/h>0 音高... (F3 起的半音數,{low}~{high})",
+            "vvvfmodes": f"每段四個數: 起始 km/h 結束 km/h 起始音 結束音 ({low}~{high});不要滑升則寫 off"}[command]
+    return None
+
+
 class Scene:
     """儲存場景物件"""
     def __init__(self):
@@ -80,6 +131,8 @@ class Scene:
         self.cylinders = []
         self.spheres = []
         self.sounds = []    # [(line_num, ("sound", 世界 x, y, z, 半徑, 音量, "loop"/"once", 檔名, 父原點角度)), ...]
+        self.turnout_sound = DEFAULT_TURNOUT_SOUND  # 之後的 vbranch 使用的 (音效檔名, 音量)
+        self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)  # 列車行駛聲的設定
         self.hills = [] # [(line_num, (center_x, peak_height, center_z, base_radius, tex_id, uscale, vscale, tex_file)), ...]
         # Store the explicit start position/angle if provided
         self.start_position = np.array([0.0, 0.0, 0.0], dtype=float)
@@ -154,6 +207,8 @@ class Scene:
         self.cylinders = []
         self.spheres = [] # Ensure spheres are cleared
         self.sounds = []
+        self.turnout_sound = DEFAULT_TURNOUT_SOUND
+        self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
         self.start_position = np.array([0.0, 0.0, 0.0], dtype=float)
         self.start_angle_deg = 0.0
@@ -187,6 +242,8 @@ class Scene:
         self.cylinders = []
         self.spheres = []
         self.sounds = []
+        self.turnout_sound = DEFAULT_TURNOUT_SOUND
+        self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
         self.gableroofs = []
         self.flexroofs = []
@@ -455,6 +512,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 old_parse_pos = np.copy(scene_to_populate.current_parse_pos)
                 old_parse_angle_rad = scene_to_populate.current_parse_angle_rad
                 old_last_background_info = scene_to_populate.last_background_info
+                old_turnout_sound = scene_to_populate.turnout_sound
                 old_map_offset = getattr(scene_to_populate, 'current_map_offset', (0.0, 0.0))
 
                 # --- 計算新的臨時原點 (累加方式) ---
@@ -524,6 +582,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 scene_to_populate.current_parse_pos[:] = old_parse_pos
                 scene_to_populate.current_parse_angle_rad = old_parse_angle_rad
                 scene_to_populate.last_background_info = old_last_background_info # 恢復背景觸發器狀態
+                scene_to_populate.turnout_sound = old_turnout_sound
                 scene_to_populate.current_map_offset = old_map_offset
                 print(f"信息: 导入 '{import_filename_param}' 完成後，恢复原点至 ({old_relative_origin_pos[0]:.1f}, {old_relative_origin_pos[1]:.1f}, {old_relative_origin_pos[2]:.1f}) 角度 {math.degrees(old_relative_origin_angle_rad):.1f}°")
                 ### --- END OF MODIFICATION FOR IMPORT PARAMS (State Restore) ---
@@ -774,6 +833,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 
                 # 確保生成了足夠的點才添加到父軌道段
                 if branch_data_dict.get("points") and len(branch_data_dict.get("points")) >= 2:
+                    branch_data_dict["sound"] = scene_to_populate.turnout_sound
                     parent_segment.visual_branches.append(branch_data_dict)
                     # print(f"DEBUG: Added vbranch {branch_type} with {len(branch_data_dict['points'])} points.") # Debug
                 else:
@@ -894,6 +954,21 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                     "sound", float(origin[0] + rel_z * cos_a + rel_x * sin_a), float(origin[1] + rel_y),
                     float(origin[2] + rel_z * sin_a - rel_x * cos_a),
                     radius, volume, mode, sound_file, math.degrees(origin_angle))))
+
+            elif command in ("vehiclesound", "vvvfnotes", "vvvfmodes"):
+                error = _apply_vehicle_sound(scene_to_populate, command, parts[1:])
+                if error:
+                    print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) '{command}' {error}。")
+
+            elif command == "turnoutsound":
+                # turnoutsound 檔名 [音量]:之後的 vbranch 被車輪壓過時播放的音效
+                try:
+                    volume = float(parts[2]) if len(parts) > 2 else 1.0
+                    if not 0 <= volume <= 1:
+                        raise ValueError
+                    scene_to_populate.turnout_sound = (parts[1], volume)
+                except (IndexError, ValueError):
+                    print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'turnoutsound' 參數無效(檔名 [音量 0~1])。")
 
             elif command == "tree":
                 # ... (tree 解析邏輯) ...

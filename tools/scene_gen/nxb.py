@@ -131,10 +131,27 @@ while i<iS-6:
     i+=28
 print('橋墩',np_)
 # 第三軌:營運軌、備用軌各走外側
-for S,sd in((SA,-1),(SB,1)):
+for S,sd in((SA,-1),(SB,-1)):               # 兩軌朝向相反,外側都是行進方向右側
     for a in range(0,len(S)-8,10):
         b=min(a+10,len(S)-1);f=lambda i,l:(S[i,0]+sd*l*S[i,4],S[i,2]-sd*l*S[i,3])
         for l,w,y,h,tx in((1.42,.19,.35,.15,'第三軌護蓋'),(1.42,.06,.19,.14,'護蓋支腳')): u,v=f(a,l),f(b,l);beam((u[0],Y+y,u[1]),(v[0],Y+y,v[1]),w,h,tx,lambda l:'0 0 0 2 %.2f 3'%l)
+# 站前交叉橫渡線:轉轍機、岔心、護軌、號誌(軌道本身是 scene.txt 的 vbranch)
+from track import TRACK_WIDTH as TW
+XR=[]
+for r in RT[3:5]:
+    for _,g in r:
+        for b in g.visual_branches:
+            p=np.array(b['points'][0])[[0,2]];f=np.array(b['orientations'][0],float);n=np.array((f[1],-f[0]));v=np.array(b['points'][-1])[[0,2]]-p
+            if p[0]>1850: continue
+            sd=1 if v@n>0 else -1;Rb=b['radius'];XR.append((p,f,n*sd,Rb))
+def xb(p,f,n,a,b,l0,l1,w,y,h,tex): u,v=p+f*a+n*l0,p+f*b+n*l1;beam((u[0],Y+y+h,u[1]),(v[0],Y+y+h,v[1]),w,h,tex)
+for p,f,n,Rb in XR:
+    fr=math.sqrt(2*Rb*TW);at_=lambda t:t*t/2/Rb;h=TW/2           # 岔心:支線內軌與主線軌條相交處
+    xb(p,f,n,1.2,2.4,1.9,1.9,.5,.08,.24,'素面');xb(p,f,n,1.4,1.52,-h,1.5,.07,.13,.05,'鋼軌灰');xb(p,f,n,2.05,2.17,-h,1.5,.07,.13,.05,'鋼軌灰')
+    xb(p,f,n,fr-1.3,fr+1.5,h,h+.06,.3,.1,.1,'鋼軌灰')
+    xb(p,f,n,fr-2.2,fr+2.2,-h+.12,-h+.12,.05,.1,.15,'鋼軌灰');xb(p,f,n,fr-2.2,fr+2.2,at_(fr-2.2)+h-.12,at_(fr+2.2)+h-.12,.05,.1,.15,'鋼軌灰')
+    q=p-f*4-n*1.9;box(q[0],Y,q[1],.3,1.,.3,'號誌','0 0 0 2 4 3',0,math.degrees(math.atan2(*f)))
+print('岔軌',len(XR))
 # ---- 新北投站
 ZA=7861.83;ZB=lambda x:7879.75-(x-1480)*math.tan(math.radians(2));X0,X1=1517.,1631.;CZ=7869.6;PT=Y+1;E0=1478.   # 月台兩端、中心、月台面、橋面東端
 HX0,HX1,HZ=1556.,1565.,1.7                               # 樓梯開口

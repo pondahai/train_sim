@@ -105,7 +105,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     drive(tram, input, route.length, dt, meta.track.breaks);
     draw();
     // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
-    sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt);
+    sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt, tram.distance);
   }
   draw(); // 先畫一次,編譯著色器並上傳貼圖後才移除載入畫面
   renderer.setAnimationLoop(frame);
@@ -496,23 +496,21 @@ function createMinimap(meta, route, images) {
 // --- 聲音 ---
 // 音量、左右聲道與行駛聲的算法與 sound_system.py 相同,修改時兩邊要一起改
 const MAX_SOURCES = 12;
-// 仿西門子 GTO 變頻器的起步音階(半音,從 F3 起算),每升 VVVF_STEP m/s 換一個音,唱完後停在最後一音
-const VVVF_NOTES = [0, 2, 3, 5, 7, 8, 10, 12], VVVF_STEP = 0.7;
-// 之後改成隨車速滑升,每換一次脈衝模式就降下來再升:[起始車速, 結束車速, 起始音, 結束音]
-const VVVF_MODES = [[9, 14, 10, 17], [14, 21, 8, 15], [21, 60, 7, 19]];
-const VVVF_BASE = 174.61 / 220; // F3 對馬達音檔基頻的倍率
+// 各車軸到駕駛位置的距離(公尺)與音量倍率;一格內移動超過 MAX_STEP 視為跳站,不播岔軌聲
+const AXLES = [[2, 1], [4.1, 0.9], [16.5, 0.55], [18.6, 0.5], [25.5, 0.3], [27.6, 0.27]], MAX_STEP = 20;
 
-function motorNote(speed) {
-  const mode = [...VVVF_MODES].reverse().find(([start]) => speed >= start);
+// vvvf 為場景的馬達聲設定,modes 由高速排到低速
+function motorNote(speed, vvvf) {
+  const mode = vvvf.modes.find(([start]) => speed >= start);
   if (mode) return mode[2] + (mode[3] - mode[2]) * Math.min(1, (speed - mode[0]) / (mode[1] - mode[0]));
-  return VVVF_NOTES[Math.min(Math.floor(speed / VVVF_STEP), VVVF_NOTES.length - 1)];
+  return vvvf.notes[Math.min(Math.floor(speed / vvvf.step), vvvf.notes.length - 1)];
 }
 
 function createSounds(data, buffer, base) {
   const buffers = [], playing = new Map(), armed = new Set(), vehicle = {};
-  let context = null, master = null, lastSpeed = 0, acceleration = 0;
+  let context = null, master = null, lastDistance = null, lastSpeed = 0, acceleration = 0;
   const sounds = {
-    enabled: true, playing,
+    enabled: true, playing, jointCount: 0,
     get state() { return context ? context.state : 'none'; },
     toggle() {
       sounds.enabled = !sounds.enabled;
@@ -551,7 +549,9 @@ function createSounds(data, buffer, base) {
   }
   const glide = (param, value) => param.setTargetAtTime(value, context.currentTime, 0.04);
 
-  function update(place, yaw, speed, dt) {
+  function update(place, yaw, speed, dt, distance) {
+    const before = lastDistance;
+    lastDistance = distance;
     if (!context || context.state !== 'running') return;
     const forwardX = Math.sin(yaw), forwardZ = Math.cos(yaw), heard = [];
     data.sources.forEach(([, x, y, z, radius, volume, loop], i) => {
@@ -580,6 +580,19 @@ function createSounds(data, buffer, base) {
       glide(voice.gain, level); glide(voice.pan, clamp(pan, -1, 1));
     }
     updateVehicle(Math.abs(speed), dt);
+    playJoints(before, distance, Math.abs(speed));
+  }
+
+  // 車輪壓過岔軌的尖軌與岔心
+  function playJoints(before, after, speed) {
+    if (before === null || before === after || Math.abs(after - before) > MAX_STEP) return;
+    const low = Math.min(before, after), high = Math.max(before, after), strength = 0.25 + 0.75 * Math.min(1, speed / 20);
+    for (const [offset, axleLevel] of AXLES) for (const [station, level, file] of data.joints) {
+      if (!buffers[file] || station + offset <= low || station + offset > high) continue;
+      const voice = play(file, false);
+      voice.gain.value = level * axleLevel * strength;
+      voice.rate.value = 0.94 + 0.12 * ((sounds.jointCount++ * 0.618) % 1); // 每一輪的音高略有不同
+    }
   }
 
   function updateVehicle(speed, dt) {
@@ -592,14 +605,15 @@ function createSounds(data, buffer, base) {
       brake: 0.22 * clamp(-acceleration - 1.5, 0, 1) * Math.min(1, speed) * Math.max(0, 1 - speed / 14),
     };
     for (const [name, level] of Object.entries(levels)) {
-      const file = data.vehicle[name];
-      if (file === undefined || !buffers[file]) continue;
+      if (!data.vehicle[name]) continue;
+      const [file, volume] = data.vehicle[name];
+      if (!buffers[file]) continue;
       const voice = vehicle[name] = vehicle[name] || play(file, true);
-      glide(voice.gain, level);
-      if (name === 'motor') voice.rate.setTargetAtTime(VVVF_BASE * 2 ** (motorNote(speed) / 12), context.currentTime, 0.012);
+      glide(voice.gain, level * volume);
+      if (name === 'motor') voice.rate.setTargetAtTime(data.vvvf.base * 2 ** (motorNote(speed, data.vvvf) / 12), context.currentTime, 0.012);
     }
     sounds.levels = levels;
-    sounds.note = motorNote(speed);
+    sounds.note = motorNote(speed, data.vvvf);
   }
   return sounds;
 }

@@ -103,7 +103,7 @@ EX=list(RT)
 for r in cli.split_routes(scene):
     for d,g in r:
         for b in g.visual_branches:
-            P=np.array(b['points'],float);k=np.r_[0,np.cumsum(np.hypot(*np.diff(P[:,[0,2]],axis=0).T))];t=np.arange(0,k[-1],1.);EX.append(np.column_stack([np.interp(t,k,P[:,i]) for i in range(3)]+[t*0]*3))
+            P=np.array(b['points'],float);k=np.r_[0,np.cumsum(np.hypot(*np.diff(P[:,[0,2]],axis=0).T))];t=np.r_[np.arange(0,k[-1]-.05,1.),k[-1]];EX.append(np.column_stack([np.interp(t,k,P[:,i]) for i in range(3)]+[t*0]*3))
 BX=np.array([[*b[1:4],math.radians(b[5]),*b[7:10]] for _,b in scene.buildings if abs(b[4])<20 and abs(b[6])<20],float)
 CY=np.array([[*c[1:4],c[7],c[8]] for _,c in scene.cylinders if abs(c[4])<20 and abs(c[6])<20],float)
 HL=np.array([h[1:6] for _,h in scene.hills if h[0]=='hill'],float)
@@ -248,12 +248,12 @@ for w in(0,1):
         if g is not None and y<1.2 and not hit(p,g+.2,g+1.4,.3): slab(w,s-.5,s+.5,-sg*2.75,.45,0,1.15,'素面.png',lambda L:'0 0 0 2 2 2',g);add('機箱')
 # 岔軌與支線的道床
 O.append('#岔軌與支線')
-for e in EX[2:]:
+for ne,e in enumerate(EX[2:]):
     g=np.gradient(e[:,[0,2]],axis=0);g/=np.maximum(np.hypot(*g.T),1e-6)[:,None];s=np.r_[0,np.cumsum(np.hypot(*np.diff(e[:,[0,2]],axis=0).T))];RT.append(np.column_stack([e[:,:3],g,s]));w=len(RT)-1
     for a,b in pieces(w,0,s[-1]):
         p,y=at(w,(a+b)/2);q=inside(p)
         if ((np.abs(q[:,1]-y)<.6)&(np.abs(q[:,6]-.05)<.01)).any(): continue
-        slab(w,a,b,0,2.6,.068 if len(e)<400 else .075,.05,'道碴枕木.png' if y<1.6 else '直結道床.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/2.8));add('支線道床')
+        slab(w,a,b,0,2.6,.068-.006*(ne%2) if len(e)<400 else .075,.05,'道碴枕木.png' if y<1.6 else '直結道床.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/2.8));add('支線道床')
 # 同貼圖排在一起:相鄰物件互相接觸,交錯排列會讓桌面版無法合併繪製
 HD=O[:2];BY={}
 for l in O[2:]:

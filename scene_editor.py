@@ -2251,7 +2251,7 @@ class SceneEditorWindow(QMainWindow):
         view_menu.addAction(self.sound_action)
         audition_action = QAction('試聽選取的聲音(&A)', self)
         audition_action.setShortcut('F6')
-        audition_action.setStatusTip('播放目前這一行 sound 指令的檔案')
+        audition_action.setStatusTip('播放目前這一行 sound、turnoutsound 或 vehiclesound 指令的檔案')
         audition_action.triggered.connect(self.audition_selected_sound)
         view_menu.addAction(audition_action)
 
@@ -2685,11 +2685,12 @@ class SceneEditorWindow(QMainWindow):
         row = self.table_widget.currentRow()
         lines = self.table_widget.get_scene_lines()
         parts = lines[row].split() if 0 <= row < len(lines) else []
-        if len(parts) < 2 or parts[0].lower() != "sound":
-            self.statusBar.showMessage("請先選取一行 sound 指令。", 3000)
+        if len(parts) < 2 or parts[0].lower() not in ("sound", "turnoutsound", "vehiclesound"):
+            self.statusBar.showMessage("請先選取一行 sound、turnoutsound 或 vehiclesound 指令。", 3000)
             return
-        played = self._sound_system().audition(parts[1])
-        self.statusBar.showMessage(f"試聽 {parts[1]}" if played else f"無法播放 {parts[1]},請確認檔案在 sounds 資料夾。", 4000)
+        filename = parts[2] if parts[0].lower() == "vehiclesound" and len(parts) > 2 else parts[1]
+        played = self._sound_system().audition(filename)
+        self.statusBar.showMessage(f"試聽 {filename}" if played else f"無法播放 {filename},請確認檔案在 sounds 資料夾。", 4000)
 
     def _perform_preview_update_logic(self):
         self._preview_update_pending = False
