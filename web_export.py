@@ -27,7 +27,7 @@ import minimap_renderer
 import renderer
 import scene_parser
 from sound_system import SOUND_DIR, VEHICLE_FILES
-from static_batching import plan_batches
+from static_batching import plan_batches, cull_cells
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
@@ -50,6 +50,7 @@ OBJECT_SPECS = [
     ("flexroofs",  renderer.flexroof_world_vertices,  16, (1.0, 1.0, 1.0)),
 ]
 COPLANAR_TOLERANCE = 0.002  # 兩個面的距離小於此值即視為共面（世界單位）
+WEB_CULL_CELL = 500.0  # 網頁視野剔除的分區邊長
 MAX_COPLANAR_LEVEL = 20
 STATION_RADIUS = 40.0  # 軌道離站名看板中心多近才算經過該站（世界單位）
 SKYBOX_SUFFIXES = ("px", "nx", "py", "ny", "pz", "nz")
@@ -118,7 +119,10 @@ class TextureSet:
             if loaded[name] is not None:
                 data, has_alpha = loaded[name]
                 self._index[name] = len(self.entries)
-                self.entries.append({"image": images.add(data), "alpha": has_alpha})
+                base = os.path.basename(name)
+                # 檔名「室內_」開頭的貼圖自帶燈光亮度,含「燈」者視為發光體
+                glow = 0 if not base.startswith("室內_") else 1 if "燈" in base else 0.45
+                self.entries.append({"image": images.add(data), "alpha": has_alpha, "glow": glow})
 
     def index(self, filename):
         """返回紋理編號；沒有紋理時返回 -1。"""
@@ -210,12 +214,22 @@ def _export_objects(scene, textures, geometry):
             group_of[indices] = group
         levels = _coplanar_levels(order, group_of, arrays)
         # 共面的先後已記在層級裡，不必再靠繪製順序，同紋理的物件全部合併以減少繪製次數
-        order.sort(key=lambda i: materials[i])
-        groups, first = [], 0
-        for texture_index, indices in itertools.groupby(order, key=lambda i: materials[i]):
-            count = sum(len(arrays[i]) for i in indices)
-            groups.append([first, count, texture_index])
-            first += count
+        # 依平面分區分開，網頁只畫視野內的分區
+        low = np.array([v[:, :3].min(axis=0) for v in arrays])
+        high = np.array([v[:, :3].max(axis=0) for v in arrays])
+        cells = cull_cells(low, high, WEB_CULL_CELL)
+        order.sort(key=lambda i: (cells[i], materials[i]))
+        zones, first = [], 0
+        for _cell, members in itertools.groupby(order, key=lambda i: cells[i]):
+            members = list(members)
+            zone_low, zone_high = low[members].min(axis=0), high[members].max(axis=0)
+            groups = []
+            for texture_index, indices in itertools.groupby(members, key=lambda i: materials[i]):
+                count = sum(len(arrays[i]) for i in indices)
+                groups.append([first, count, texture_index])
+                first += count
+            sphere = [*((zone_low + zone_high) / 2).round(1).tolist(), round(float(np.linalg.norm(zone_high - zone_low)) / 2 + .2, 1)]
+            zones.append({"sphere": sphere, "groups": groups})
         merged = np.concatenate([arrays[i] for i in order])
         normals = np.empty((len(merged), 4), dtype=np.int8)  # 第四欄是共面層級
         normals[:, 3] = np.repeat(levels[order], [len(arrays[i]) for i in order])
@@ -223,7 +237,7 @@ def _export_objects(scene, textures, geometry):
         exported.append({
             "kind": attr,
             "color": list(fallback_color),
-            "groups": groups,  # [起始頂點, 頂點數, 紋理編號]
+            "zones": zones,  # 每區的包圍球 [x, y, z, 半徑] 與 [起始頂點, 頂點數, 紋理編號]
             "position": geometry.add(merged[:, :3].astype(np.float32)),
             "normal": geometry.add(normals),
             "uv": geometry.add(merged[:, 6:8].astype(np.float32)),

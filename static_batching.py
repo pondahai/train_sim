@@ -6,6 +6,7 @@
 """
 import bisect
 import ctypes
+import itertools
 
 import numpy as np
 from OpenGL.GL import *
@@ -14,6 +15,8 @@ from OpenGL.GL import *
 OVERLAP_MARGIN = 0.01
 # 找重疊物件時的平面分格邊長（世界單位）
 GRID_CELL = 64.0
+# 視野剔除的平面分區邊長（世界單位）
+CULL_CELL = 250.0
 
 
 def _earlier_overlaps(low, high):
@@ -85,6 +88,20 @@ def plan_batches(materials, bounds_min, bounds_max):
     return batches
 
 
+def cull_cells(bounds_min, bounds_max, size=CULL_CELL):
+    """依中心位置把每個物件分到平面上的一格，返回 [(格 x, 格 z), ...]。"""
+    center = (np.asarray(bounds_min) + np.asarray(bounds_max)) / 2
+    return [tuple(cell) for cell in np.floor(center[:, [0, 2]] / size).astype(int).tolist()]
+
+
+def _view_planes():
+    """目前視錐的六個平面 (6, 4)；點在內側時 平面·(x, y, z, 1) >= 0。"""
+    view = np.array(glGetFloatv(GL_MODELVIEW_MATRIX), dtype=np.float64).reshape(4, 4)
+    projection = np.array(glGetFloatv(GL_PROJECTION_MATRIX), dtype=np.float64).reshape(4, 4)
+    clip = view @ projection  # OpenGL 以行優先讀回，故為列向量相乘
+    return np.concatenate([(clip[:, 3:] + clip[:, :3]).T, (clip[:, 3:] - clip[:, :3]).T])
+
+
 class StaticBatches:
     """一類物件合併後的 VAO/VBO 與繪製清單。"""
 
@@ -94,17 +111,31 @@ class StaticBatches:
         vertex_arrays: 每個物件的世界座標頂點，形狀 (n, sum(attribute_sizes))，前三欄為位置。
         attribute_sizes: 依 location 順序的各屬性分量數，例如 (3, 3, 2)。
         """
-        plan = plan_batches(materials,
-                            [v[:, :3].min(axis=0) for v in vertex_arrays],
-                            [v[:, :3].max(axis=0) for v in vertex_arrays])
-        self.draws = []  # [(texture_id, has_alpha, first, count), ...]
+        low = np.array([v[:, :3].min(axis=0) for v in vertex_arrays])
+        high = np.array([v[:, :3].max(axis=0) for v in vertex_arrays])
+        plan = plan_batches(materials, low, high)
+        cells = cull_cells(low, high)
+        self.draws = []  # [(texture_id, has_alpha, 第一個分區, 分區結尾), ...]
+        firsts, counts, zone_low, zone_high = [], [], [], []
         ordered = []
         first = 0
         for (texture_id, has_alpha), indices in plan:
-            count = sum(len(vertex_arrays[i]) for i in indices)
-            ordered.extend(vertex_arrays[i] for i in indices)
-            self.draws.append((texture_id, has_alpha, first, count))
-            first += count
+            zone_start = len(firsts)
+            # 同批次材質相同，依分區重排（同區內維持原順序）
+            for _cell, zone in itertools.groupby(sorted(indices, key=cells.__getitem__), key=cells.__getitem__):
+                zone = list(zone)
+                count = sum(len(vertex_arrays[i]) for i in zone)
+                ordered.extend(vertex_arrays[i] for i in zone)
+                firsts.append(first)
+                counts.append(count)
+                zone_low.append(low[zone].min(axis=0))
+                zone_high.append(high[zone].max(axis=0))
+                first += count
+            self.draws.append((texture_id, has_alpha, zone_start, len(firsts)))
+        self.firsts = np.array(firsts, dtype=np.int32)
+        self.counts = np.array(counts, dtype=np.int32)
+        self.zone_center = (np.array(zone_low) + np.array(zone_high)) / 2
+        self.zone_half = (np.array(zone_high) - np.array(zone_low)) / 2
         data = np.concatenate(ordered).astype(np.float32)
 
         self.vbo = glGenBuffers(1)
@@ -122,15 +153,24 @@ class StaticBatches:
         glBindBuffer(GL_ARRAY_BUFFER, 0)
 
     def draw(self, use_texture_loc, has_alpha_loc):
-        """繪製所有批次。著色器、共用 uniform 與後備顏色須由呼叫者先設好。"""
+        """繪製視野內的批次。著色器、共用 uniform 與後備顏色須由呼叫者先設好。"""
+        planes = _view_planes()
+        reach = self.zone_center @ planes[:, :3].T + planes[:, 3] + self.zone_half @ np.abs(planes[:, :3]).T
+        visible = (reach >= 0).all(axis=1)
         glActiveTexture(GL_TEXTURE0)
         glBindVertexArray(self.vao)
-        for texture_id, has_alpha, first, count in self.draws:
+        for texture_id, has_alpha, start, end in self.draws:
+            zones = np.flatnonzero(visible[start:end]) + start
+            if not len(zones):
+                continue
             glUniform1i(use_texture_loc, 1 if texture_id else 0)
             glUniform1i(has_alpha_loc, 1 if has_alpha else 0)
             if texture_id:
                 glBindTexture(GL_TEXTURE_2D, texture_id)
-            glDrawArrays(GL_TRIANGLES, first, count)
+            if len(zones) == 1:
+                glDrawArrays(GL_TRIANGLES, int(self.firsts[zones[0]]), int(self.counts[zones[0]]))
+            else:
+                glMultiDrawArrays(GL_TRIANGLES, self.firsts[zones], self.counts[zones], len(zones))
         glBindVertexArray(0)
 
     def delete(self):

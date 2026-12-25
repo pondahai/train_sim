@@ -22,8 +22,8 @@ from static_batching import StaticBatches
 GROUND_SIZE = 200.0
 TREE_TRUNK_RADIUS = 0.2
 TREE_LEAVES_RADIUS = 1.5
-RAIL_COLOR = (0.4, 0.4, 0.5) # Keep
-BALLAST_COLOR = (0.6, 0.55, 0.5) # Keep
+RAIL_COLOR = (0.66, 0.63, 0.6) # 磨亮的軌頂
+BALLAST_COLOR = (0.4, 0.31, 0.26) # 鏽褐色道床
 CAB_COLOR = (0.2, 0.3, 0.7) # Keep
 DASHBOARD_COLOR = (0.8, 0.8, 0.85) # Keep
 LEVER_COLOR = (0.8, 0.1, 0.1) # Keep

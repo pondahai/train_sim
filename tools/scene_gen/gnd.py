@@ -1,4 +1,4 @@
-"""軌道枕木、第三軌護蓋、軌旁草地與樹木。先跑 lay.py、rds.py、hs.py、sta.py 再跑這支。"""
+"""軌道枕木、軌旁草地與樹木。先跑 lay.py、rds.py、hs.py、sta.py 再跑這支。"""
 exec(open(__file__.replace('gnd.py','sc.py'),encoding='utf-8').read())
 import scene_cli as cli,renderer
 from PIL import Image
@@ -6,9 +6,6 @@ OUT='軌旁_北投至淡水.txt';rng=np.random.default_rng(11);T='textures/沿�
 def noise(c,a,n=256): return np.ones((n,n,3))*np.array(c)+rng.normal(0,a,(n,n,1))
 def save(a,f): Image.fromarray(np.clip(a,0,255).astype('uint8')).save(T+f)
 def textures():
-    a=noise((140,128,116),17)                       # 道碴+混凝土枕木:一張 4 根,間距 0.7 公尺
-    for y in range(0,256,64): a[y+20:y+44,12:244]=noise((178,170,158),6)[:24,:232];a[y+44:y+48,12:244]*=.72
-    save(a,'道碴枕木.png')
     k=np.fft.fftfreq(256);kk=np.hypot(*np.meshgrid(k,k));b=np.zeros((256,256,3))+np.array((104,122,62.))
     for s,w in((.012,24),(.05,12)):                 # 可無縫接續的大小斑塊
         q=np.fft.ifft2(np.fft.fft2(rng.normal(0,1,(256,256)))*np.exp(-(kk/s)**2)).real;b+=(q/q.std())[...,None]*np.array((w,w*.55,w*.45))*.8
@@ -46,15 +43,11 @@ def pieces(w,a,b):
             if dh*n/8<.04 and dg<.5: break
             n-=3
         e=min(s+n,b);yield s,e;s=e
-O=['#軌旁(世界座標子場景):枕木、第三軌護蓋、軌旁草地、樹木與水筆仔'];END={w:F[w][-1,6] for w in F}
+O=['#軌旁(世界座標子場景):枕木、軌旁草地、樹木與水筆仔'];END={w:F[w][-1,6] for w in F}
 for w,sgn in(('out',1),('in',-1)):
-    O.append('#枕木與第三軌護蓋:'+w);oth=F['in' if w=='out' else 'out']
+    O.append('#枕木:'+w);oth=F['in' if w=='out' else 'out']
     for a,b in pieces(w,0,END[w]):
         if max(at(w,a)[1],at(w,b)[1])<1.6: slab(w,a,b,0,2.6,.075,.05,'道碴枕木.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/2.8))
-        p=at(w,(a+b)/2)[0];d=np.hypot(oth[:,0]-p[0],oth[:,2]-p[1]);j=d.argmin()
-        if a<420: continue                          # 北投站北側兩線交叉處略過
-        l=(oth[j,0]-p[0])*math.sin(at_h:=F[w][min(np.searchsorted(F[w][:,6],(a+b)/2),len(F[w])-1),3])-(oth[j,2]-p[1])*math.cos(at_h)
-        slab(w,a,b,math.copysign(1.42,l),.2,.12,.2,'素面.png',lambda L:'0 0 0 2 1 1')
 n1=len(O);O.append('#軌旁草地')
 for w,sd in(('out',1),('in',-1)):
     f=F[w];oth=F['in' if w=='out' else 'out']
@@ -110,6 +103,6 @@ for P,m,tx in((C,2.2,'樹_闊葉.png'),(MG,1.5,'樹_水筆仔.png')):
     ok&=np.array([not inr(p,WTR) and not onhill(p) for p in P])
     for p,k in zip(P,ok):
         if k: O.append('tree %.1f -.45 %.1f %.1f 沿線/%s'%(*p,tx))
-open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print('枕木護蓋',n1,'草地',n2-n1,'樹',len(O)-n2)
+open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print('枕木',n1,'草地',n2-n1,'樹',len(O)-n2)
 if OUT not in raw:
     k='import 沿線_北投至淡水.txt 25.063 121.5203';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.063 121.5203'%OUT))

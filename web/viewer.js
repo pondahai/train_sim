@@ -19,7 +19,8 @@ const SHADOW = {
   distance: 600,      // 光源離中心的距離,要高過場景中的物件
   strength: 0.75,
 };
-const RAIL_WIDTH = 0.08;
+const RAIL_WIDTH = 0.08, RAIL_HEIGHT = 0.15; // 軌頭寬、軌條高(公尺)
+const RAIL_RUST = [0.36, 0.24, 0.18];     // 軌腰的鏽色
 const STATION_RANGE = 90; // 離月台中央多近時顯示站名
 const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
 const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),約為 24 位元深度的三階
@@ -67,7 +68,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const sky = createSky(THREE, meta, textures, effects.setHorizon);
   scene.add(sky.group);
   addTrack(THREE, scene, meta.track, floats);
-  for (const object of meta.objects) scene.add(createObject(THREE, object, meta.textures, textures, floats, bytes));
+  for (const object of meta.objects) scene.add(...createObject(THREE, object, meta.textures, textures, floats, bytes));
 
   const route = createRoute(meta, floats);
   const tram = { distance: 0, speed: 0, looping: true };
@@ -256,31 +257,39 @@ function createMaterial(THREE, options, ambientScale = 1, sunlitScale = 1) {
 }
 
 function createObject(THREE, object, entries, textures, floats, bytes) {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(floats(object.position), 3));
   const normals = new THREE.InterleavedBuffer(bytes(object.normal), 4);
-  geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(normals, 3, 0, true));
-  geometry.setAttribute('level', new THREE.InterleavedBufferAttribute(normals, 1, 3, false));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(floats(object.uv), 2));
+  const attributes = {
+    position: new THREE.BufferAttribute(floats(object.position), 3),
+    normal: new THREE.InterleavedBufferAttribute(normals, 3, 0, true),
+    level: new THREE.InterleavedBufferAttribute(normals, 1, 3, false),
+    uv: new THREE.BufferAttribute(floats(object.uv), 2),
+  };
   const materials = [], materialOf = new Map();
-  for (const [first, count, texture] of object.groups) {
+  const materialIndex = texture => {
     if (!materialOf.has(texture)) {
       materialOf.set(texture, materials.length);
       const color = object.kind === 'trees' ? 0.5 : 1; // 樹的漫射光減半,環境光倍率已補回
       materials.push(createMaterial(THREE, texture < 0
         ? { color: new THREE.Color(...object.color).multiplyScalar(color) }
-        : { map: textures[texture], color: new THREE.Color(color, color, color), alphaTest: entries[texture].alpha ? 0.5 : 0 },
+        : { map: textures[texture], color: new THREE.Color(color, color, color), alphaTest: entries[texture].alpha ? 0.5 : 0,
+            ...(entries[texture].glow ? { emissive: new THREE.Color().setScalar(entries[texture].glow), emissiveMap: textures[texture] } : {}) }, // 室內燈光
         AMBIENT_SCALE[object.kind], object.kind === 'hills' ? 0.5 : 1 / color)); // 山丘環境光減半,起伏才明顯
     }
-    geometry.addGroup(first, count, materialOf.get(texture));
-  }
-  const mesh = new THREE.Mesh(geometry, materials);
-  mesh.name = object.kind;
-  mesh.castShadow = true;
-  mesh.receiveShadow = object.kind !== 'trees'; // 樹是交叉的平面,接收陰影會出現條紋
-  mesh.frustumCulled = false; // 每類物件遍布全線
-  mesh.matrixAutoUpdate = false;
-  return mesh;
+    return materialOf.get(texture);
+  };
+  // 每區一個網格,共用同一份頂點;看不到的區由 Three.js 依包圍球略過
+  return object.zones.map(({ sphere: [x, y, z, radius], groups }) => {
+    const geometry = new THREE.BufferGeometry();
+    for (const name of Object.keys(attributes)) geometry.setAttribute(name, attributes[name]);
+    for (const [first, count, texture] of groups) geometry.addGroup(first, count, materialIndex(texture));
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), radius);
+    const mesh = new THREE.Mesh(geometry, materials);
+    mesh.name = object.kind;
+    mesh.castShadow = true;
+    mesh.receiveShadow = object.kind !== 'trees'; // 樹是交叉的平面,接收陰影會出現條紋
+    mesh.matrixAutoUpdate = false;
+    return mesh;
+  });
 }
 
 function addTrack(THREE, scene, track, floats) {
@@ -298,16 +307,27 @@ function addTrack(THREE, scene, track, floats) {
   add(new THREE.Mesh(withUpNormals(ballast), createMaterial(THREE, { color: new THREE.Color(...track.ballastColor) }, AMBIENT_SCALE.track)), 'ballast', true);
 
   // 近處是有寬度的軌條,遠處不足一個像素時由線條補上
-  const strips = new Float32Array(rails.length * 3);
-  for (let i = 0, o = 0; i < rails.length; i += 6) {
+  for (let i = 1; i < rails.length; i += 3) rails[i] += 0.1; // 軌頂高出道床
+  const strips = new Float32Array(rails.length * 3), webs = new Float32Array(rails.length * 6), webNormals = new Float32Array(webs.length);
+  for (let i = 0, o = 0, k = 0; i < rails.length; i += 6) {
     const dx = rails[i + 3] - rails[i], dz = rails[i + 5] - rails[i + 2], norm = Math.hypot(dx, dz) || 1;
     const sx = -dz / norm * RAIL_WIDTH / 2, sz = dx / norm * RAIL_WIDTH / 2;
     for (const [end, side] of [[0, 1], [3, 1], [0, -1], [0, -1], [3, 1], [3, -1]]) {
       strips[o++] = rails[i + end] + sx * side; strips[o++] = rails[i + end + 1]; strips[o++] = rails[i + end + 2] + sz * side;
     }
+    // 兩側的軌腰:外側面朝外
+    for (const side of [1, -1]) for (const [end, low] of side > 0 ? [[0, 0], [0, 1], [3, 0], [3, 0], [0, 1], [3, 1]] : [[0, 0], [3, 0], [0, 1], [3, 0], [3, 1], [0, 1]]) {
+      webNormals[k] = -dz / norm * side; webNormals[k + 2] = dx / norm * side;
+      webs[k++] = rails[i + end] + sx * side; webs[k++] = rails[i + end + 1] - low * RAIL_HEIGHT; webs[k++] = rails[i + end + 2] + sz * side;
+    }
   }
   const railColor = new THREE.Color(...track.railColor);
   add(new THREE.Mesh(withUpNormals(strips), createMaterial(THREE, { color: railColor }, AMBIENT_SCALE.track)), 'rails', true);
+  const webGeometry = new THREE.BufferGeometry(), webMaterial = createMaterial(THREE, { color: new THREE.Color(...RAIL_RUST) }, AMBIENT_SCALE.track);
+  webGeometry.setAttribute('position', new THREE.BufferAttribute(webs, 3));
+  webGeometry.setAttribute('normal', new THREE.BufferAttribute(webNormals, 3));
+  webMaterial.side = THREE.DoubleSide;
+  add(new THREE.Mesh(webGeometry, webMaterial), 'rail-webs', true);
   const lines = new THREE.BufferGeometry();
   lines.setAttribute('position', new THREE.BufferAttribute(rails, 3));
   add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: railColor })), 'rail-lines');
