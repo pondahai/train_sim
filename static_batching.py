@@ -4,6 +4,7 @@
 每個物件的頂點先轉成世界座標（貼圖變換也一併算進 UV），再把材質相同的物件排在一起，
 整類物件共用一個 VBO，每個批次只需一次 glDrawArrays。
 """
+import bisect
 import ctypes
 
 import numpy as np
@@ -11,6 +12,43 @@ from OpenGL.GL import *
 
 # 包圍盒相距小於此值即視為重疊（世界單位）
 OVERLAP_MARGIN = 0.01
+# 找重疊物件時的平面分格邊長（世界單位）
+GRID_CELL = 64.0
+
+
+def _earlier_overlaps(low, high):
+    """
+    找出每個物件與哪些較早的物件包圍盒重疊，返回 (起點陣列, 較早物件索引)：
+    物件 i 的對象是 索引[起點[i]:起點[i + 1]]，可能重複。只比對落在同一平面格子的物件。
+    """
+    n = len(low)
+    first = np.floor(low[:, [0, 2]] / GRID_CELL).astype(np.int64)
+    span = np.floor(high[:, [0, 2]] / GRID_CELL).astype(np.int64) - first + 1
+    counts = span[:, 0] * span[:, 1]
+    owner = np.repeat(np.arange(n), counts)
+    k = np.arange(len(owner)) - np.repeat(np.cumsum(counts) - counts, counts)
+    cell_x = first[owner, 0] + k // span[owner, 1]
+    cell_z = first[owner, 1] + k % span[owner, 1]
+    order = np.lexsort((owner, cell_z, cell_x))
+    owner, cell_x, cell_z = owner[order], cell_x[order], cell_z[order]
+    edges = np.flatnonzero((np.diff(cell_x) != 0) | (np.diff(cell_z) != 0)) + 1
+    later, earlier = [], []
+    for members in np.split(owner, edges):
+        if len(members) < 2:
+            continue
+        lo, hi = low[members], high[members]
+        hit = np.ones((len(members), len(members)), dtype=bool)
+        for axis in range(3):
+            hit &= lo[None, :, axis] <= hi[:, None, axis]
+            hit &= hi[None, :, axis] >= lo[:, None, axis]
+        a, b = np.nonzero(np.tril(hit, -1))  # 同格成員依索引遞增，下三角即「較早」
+        later.append(members[a])
+        earlier.append(members[b])
+    if not later:
+        return np.zeros(n + 1, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    later, earlier = np.concatenate(later), np.concatenate(earlier)
+    starts = np.concatenate([[0], np.cumsum(np.bincount(later, minlength=n))])
+    return starts, earlier[np.argsort(later, kind="stable")]
 
 
 def plan_batches(materials, bounds_min, bounds_max):
@@ -26,13 +64,19 @@ def plan_batches(materials, bounds_min, bounds_max):
     batch_of = np.empty(len(materials), dtype=np.int64)
     low = np.asarray(bounds_min) - OVERLAP_MARGIN
     high = np.asarray(bounds_max) + OVERLAP_MARGIN
+    if not len(materials):
+        return batches
+    starts, earlier = _earlier_overlaps(low, high)
+    starts = starts.tolist()
 
     for i, material in enumerate(materials):
-        overlaps = np.all((low[:i] <= high[i]) & (high[:i] >= low[i]), axis=1)
-        earliest_allowed = batch_of[:i][overlaps].max() if overlaps.any() else 0
+        overlaps = earlier[starts[i]:starts[i + 1]]
+        earliest_allowed = batch_of[overlaps].max() if len(overlaps) else 0
         same_material = batches_by_material.setdefault(material, [])
-        batch_index = next((b for b in same_material if b >= earliest_allowed), None)
-        if batch_index is None:
+        position = bisect.bisect_left(same_material, earliest_allowed)  # 批次編號只會遞增
+        if position < len(same_material):
+            batch_index = same_material[position]
+        else:
             batch_index = len(batches)
             batches.append((material, []))
             same_material.append(batch_index)

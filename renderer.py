@@ -2189,10 +2189,11 @@ _STATIC_BATCH_SPECS = [
 ]
 
 
-def create_static_batches(scene):
+def create_static_batches(scene, vertex_cache=None):
     """
     為場景的靜態物件建立合併批次，存入 scene.static_batches。
     須在各物件自己的緩衝區建立之後呼叫；沒有批次的類別會退回逐物件繪製。
+    vertex_cache: 反覆重建時（編輯器）傳入同一個 dict，參數沒變的物件沿用上次算好的頂點。
     """
     cleanup_static_batches(scene)
     for attr, world_vertices, attribute_sizes, vao_index, texture_index, alpha_index in _STATIC_BATCH_SPECS:
@@ -2203,7 +2204,21 @@ def create_static_batches(scene):
             if drawable:
                 materials = [(data[texture_index] or None, alpha_index is None or bool(data[alpha_index]))
                              for data in drawable]
-                vertex_arrays = [world_vertices(data) for data in drawable]
+                if vertex_cache is None:
+                    vertex_arrays = [world_vertices(data) for data in drawable]
+                else:
+                    previous = vertex_cache.get(attr, {})
+                    current = vertex_cache[attr] = {}
+                    vertex_arrays = []
+                    for data in drawable:
+                        key = data[:texture_index]  # 紋理索引之前即位置、旋轉、尺寸與貼圖變換
+                        vertices = current.get(key)
+                        if vertices is None:
+                            vertices = previous.get(key)
+                        if vertices is None:
+                            vertices = world_vertices(data)
+                        current[key] = vertices
+                        vertex_arrays.append(vertices)
                 scene.static_batches[attr] = StaticBatches(materials, vertex_arrays, attribute_sizes)
         except Exception as e:
             print(f"警告: 合併 {attr} 失敗，改用逐物件繪製: {e}")

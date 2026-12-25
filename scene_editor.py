@@ -1847,6 +1847,10 @@ class SceneEditorWindow(QMainWindow):
         }
         # >>> 結束新增 <<<
         self._current_scene_specific_settings_str = None
+        self._preview_update_pending = False
+        # 重新整理預覽時沿用的資源
+        self._object_buffer_pool = {}   # {物件類別: {解析出的參數: [已含緩衝區 ID 的資料, ...]}}
+        self._world_vertex_cache = {}   # 見 renderer.create_static_batches
 
         # Pygame/Loader Init
         pygame.init()
@@ -2606,9 +2610,48 @@ class SceneEditorWindow(QMainWindow):
         reading data from the table.
         """
 #         print("DEBUG: SceneEditorWindow.update_previews() CALLED, scheduling _perform_preview_update_logic.")
+        if self._preview_update_pending:
+            return  # 已排定的那一次會讀到最新的表格內容
+        self._preview_update_pending = True
         QTimer.singleShot(0, self._perform_preview_update_logic) # 延遲 0ms 執行
         
+    # (scene 屬性, 著色器屬性, 建立函數, 單一物件清理函數)
+    _OBJECT_BUFFER_SPECS = [
+        ('cylinders', '_cylinder_shader_program_id', 'create_cylinder_buffers', 'cleanup_cylinder_buffers_for_entry'),
+        ('spheres', '_cylinder_shader_program_id', 'create_sphere_buffers', 'cleanup_sphere_buffers_for_entry'),
+        ('buildings', '_building_shader_program_id', 'create_building_buffers', 'cleanup_building_buffers_for_entry'),
+        ('trees', '_tree_shader_program_id', 'create_tree_buffers', 'cleanup_tree_buffers_for_entry'),
+        ('hills', '_hill_shader_program_id', 'create_hill_buffers', 'cleanup_hill_buffers_for_entry'),
+    ]
+
+    def _reuse_or_create_object_buffers(self, scene):
+        """
+        為場景物件準備 VBO/VAO。參數與上次完全相同的物件直接沿用緩衝區，
+        只替新增或改過的物件建立，並刪除不再使用的。須在 OpenGL 上下文中呼叫。
+        """
+        for attr, shader_attr, create_name, cleanup_name in self._OBJECT_BUFFER_SPECS:
+            if not getattr(renderer, shader_attr):
+                continue
+            create, cleanup = getattr(renderer, create_name), getattr(renderer, cleanup_name)
+            previous = self._object_buffer_pool.get(attr, {})
+            current = self._object_buffer_pool[attr] = {}
+            entries = []
+            for line_id, data in getattr(scene, attr):
+                same = previous.get(data)
+                if same:
+                    ready, success = same.pop(), True
+                else:
+                    ready, success = create((line_id, data))
+                if success:
+                    current.setdefault(data, []).append(ready)
+                entries.append((line_id, ready if success else data))
+            setattr(scene, attr, entries)
+            for unused in previous.values():
+                for data in unused:
+                    cleanup((None, data))
+
     def _perform_preview_update_logic(self):
+        self._preview_update_pending = False
         # print("Updating editor previews...") #減少訊息
 
         current_table_lines = self.table_widget.get_scene_lines()
@@ -2669,23 +2712,10 @@ class SceneEditorWindow(QMainWindow):
                 # ... (清理軌道、山丘、建築物等 VBO/VAO 的程式碼) ...
                 old_scene_to_cleanup = self.preview_widget._scene_data
                 renderer.cleanup_static_batches(old_scene_to_cleanup)
-                if hasattr(old_scene_to_cleanup, 'cylinders') and old_scene_to_cleanup.cylinders:
-                    if hasattr(renderer, 'cleanup_all_cylinder_buffers'):
-                        renderer.cleanup_all_cylinder_buffers(old_scene_to_cleanup.cylinders)
-                if hasattr(old_scene_to_cleanup, 'spheres') and old_scene_to_cleanup.spheres:
-                    if hasattr(renderer, 'cleanup_all_sphere_buffers'):
-                        renderer.cleanup_all_sphere_buffers(old_scene_to_cleanup.spheres)
-                if hasattr(old_scene_to_cleanup, 'trees') and old_scene_to_cleanup.trees:
-                    if hasattr(renderer, 'cleanup_all_tree_buffers'):
-                        renderer.cleanup_all_tree_buffers(old_scene_to_cleanup.trees)
-                if hasattr(old_scene_to_cleanup, 'hills') and old_scene_to_cleanup.hills:
-                    if hasattr(renderer, 'cleanup_all_hill_buffers'):
-                        renderer.cleanup_all_hill_buffers(old_scene_to_cleanup.hills)
                 if hasattr(old_scene_to_cleanup, 'track') and old_scene_to_cleanup.track:
                     old_scene_to_cleanup.track.clear()
-                if hasattr(old_scene_to_cleanup, 'buildings') and old_scene_to_cleanup.buildings and hasattr(renderer, 'cleanup_all_building_buffers'):
-                    renderer.cleanup_all_building_buffers(old_scene_to_cleanup.buildings)
-            
+            # 物件緩衝區不在這裡清理：第 3 步會沿用沒有改變的，其餘才刪除
+
             # --- 3. 為新解析的 parsed_scene 創建資源 ---
             if parsed_scene:
                 # ... (為軌道、山丘、建築物等創建 VBO/VAO 的程式碼) ...
@@ -2694,47 +2724,8 @@ class SceneEditorWindow(QMainWindow):
                         parsed_scene.track.create_all_segment_buffers()
                     except Exception as e_track_buf:
                         print(f"  Error creating track buffers for preview in _perform_preview_update_logic: {e_track_buf}")
-                if hasattr(parsed_scene, 'cylinders') and parsed_scene.cylinders and renderer._cylinder_shader_program_id:
-                    new_cylinders_list_editor = [] 
-                    for i, cylinder_entry_editor in enumerate(parsed_scene.cylinders):
-                        original_line_id_editor, _ = cylinder_entry_editor
-                        modified_cylinder_data_editor, success_editor = renderer.create_cylinder_buffers(cylinder_entry_editor)
-                        if success_editor: new_cylinders_list_editor.append((original_line_id_editor, modified_cylinder_data_editor))
-                        else: new_cylinders_list_editor.append(cylinder_entry_editor)
-                    parsed_scene.cylinders = new_cylinders_list_editor
-                if hasattr(parsed_scene, 'spheres') and parsed_scene.spheres and renderer._cylinder_shader_program_id:
-                    new_spheres_list_editor = []
-                    for i, sphere_entry_editor in enumerate(parsed_scene.spheres):
-                        original_line_id_editor, _ = sphere_entry_editor
-                        modified_sphere_data_editor, success_editor = renderer.create_sphere_buffers(sphere_entry_editor)
-                        if success_editor: new_spheres_list_editor.append((original_line_id_editor, modified_sphere_data_editor))
-                        else: new_spheres_list_editor.append(sphere_entry_editor)
-                    parsed_scene.spheres = new_spheres_list_editor
-                if hasattr(parsed_scene, 'buildings') and parsed_scene.buildings and renderer._building_shader_program_id:
-                    new_buildings_list_editor = []
-                    for i, bldg_entry_editor in enumerate(parsed_scene.buildings):
-                        line_id_editor, _ = bldg_entry_editor
-                        modified_bldg_data_editor, success_editor = renderer.create_building_buffers(bldg_entry_editor)
-                        if success_editor: new_buildings_list_editor.append((line_id_editor, modified_bldg_data_editor))
-                        else: new_buildings_list_editor.append(bldg_entry_editor)
-                    parsed_scene.buildings = new_buildings_list_editor
-                if hasattr(parsed_scene, 'trees') and parsed_scene.trees and renderer._tree_shader_program_id:
-                    new_trees_list_editor = []
-                    for i, tree_entry_editor in enumerate(parsed_scene.trees):
-                        original_line_id_editor, _ = tree_entry_editor
-                        modified_tree_data_editor, success_editor = renderer.create_tree_buffers(tree_entry_editor)
-                        if success_editor: new_trees_list_editor.append((original_line_id_editor, modified_tree_data_editor))
-                        else: new_trees_list_editor.append(tree_entry_editor)
-                    parsed_scene.trees = new_trees_list_editor
-                if hasattr(parsed_scene, 'hills') and parsed_scene.hills and renderer._hill_shader_program_id:
-                    new_hills_list_editor = []
-                    for i, hill_entry_editor in enumerate(parsed_scene.hills):
-                        original_line_id_editor, _ = hill_entry_editor
-                        modified_hill_data_editor, success_editor = renderer.create_hill_buffers(hill_entry_editor)
-                        if success_editor: new_hills_list_editor.append((original_line_id_editor, modified_hill_data_editor))
-                        else: new_hills_list_editor.append(hill_entry_editor)
-                    parsed_scene.hills = new_hills_list_editor
-                renderer.create_static_batches(parsed_scene)
+                self._reuse_or_create_object_buffers(parsed_scene)
+                renderer.create_static_batches(parsed_scene, self._world_vertex_cache)
 
         finally:
             self.preview_widget.doneCurrent() # << --- 在所有GL相關操作完成後才釋放上下文
