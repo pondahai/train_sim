@@ -20,6 +20,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `lrt.py` | `輕軌_紅樹林.txt`(淡海輕軌紅樹林站與高架橋)與貼圖 |
 | `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `mq.py` | `民權西路站.txt`(地下月台、地面層大廳、對向軌道出站隧道)與 `室內_*.png` 貼圖;電扶梯、閘門的數量與位置是示意 |
+| `nxb.py` | `新北投支線.txt`(高架橋、新北投站、牌樓、舊站房、道路、房屋、公園)與貼圖,資料在 `nxb.json`(OSM);部分房屋、樓高與站內設備是示意 |
 | `near.py` | `近軌_民權西路至淡水.txt`(全線直結道床、第三軌護蓋、電纜架、隔音板、電纜溝、圍籬、灌木、綠帶、號誌)與貼圖;參數 `--tex` 只重畫貼圖 |
 | `gnd.py` | `軌旁_北投至淡水.txt`(枕木、草地、行道樹、紅樹林、泥灘)與貼圖 |
 | `snd.py` | `聲音_民權西路至淡水.txt`(沿線音源) |
@@ -27,7 +28,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `ter.py` | `地形_紅樹林.txt` 與高度格檔,並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供 |
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
 
-執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `near.py`。
+執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `near.py`。
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
 `ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;這三個檔案重新產生後要再跑一次。
 `gnd.py` 會依道路與房屋的位置避讓,要用還沒抬高的檔案。

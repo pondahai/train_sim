@@ -74,7 +74,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
   const sounds = createSounds(meta.sounds, sceneBuffer, 4 + headerLength);
-  const input = bindInput(tram, view, effects, sounds, meta.stations);
+  const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track);
   const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(map => loadImage(map.image))));
   $('credit').textContent = meta.credit;
 
@@ -102,7 +102,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   function frame(now) {
     const dt = Math.min((now - previous) / 1000, 0.1);
     previous = now;
-    drive(tram, input, route.length, dt);
+    drive(tram, input, route.length, dt, meta.track.breaks);
     draw();
     // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
     sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt);
@@ -116,7 +116,12 @@ export async function start(THREE, sceneBuffer, imageBytes) {
 
 const REVERSE_SPEED = 25 / 3.6; // 倒車按鈕的最高速度(m/s);滾輪不受此限
 
-function drive(tram, input, length, dt) {
+function drive(tram, input, length, dt, breaks = []) {
+  if (tram.held) { // 停在路線終點:放開加速與倒車後再按,才駛入下一條路線
+    if (input.go || input.reverse) { tram.speed = 0; return; }
+    tram.held = false;
+  }
+  const from = tram.distance;
   const reversing = input.reverse && !input.go && !input.brake;
   if (input.go) tram.speed += TRAM.accelerate * dt;
   else if (reversing && tram.speed <= 0 && tram.speed >= -REVERSE_SPEED) {
@@ -127,6 +132,11 @@ function drive(tram, input, length, dt) {
   }
   tram.speed = clamp(tram.speed, -TRAM.max, TRAM.max);
   tram.distance += tram.speed * dt;
+  const stop = breaks.find(at => from < at - 0.02 && tram.distance >= at - 0.01 || from > at + 0.02 && tram.distance <= at + 0.01);
+  if (stop !== undefined) {
+    tram.distance = stop + (from < stop ? -0.01 : 0.01); tram.speed = 0; tram.held = true;
+    return;
+  }
   if (length <= 0 || reversing && tram.distance < 0) tram.distance = tram.speed = 0; // 按倒車退到起點就停,不繞到終點
   else if (tram.looping) tram.distance = ((tram.distance % length) + length) % length;
   else if (tram.distance < 0 || tram.distance > length) {
@@ -595,7 +605,7 @@ function createSounds(data, buffer, base) {
 }
 
 // --- 操作 ---
-function bindInput(tram, view, effects, sounds, stations) {
+function bindInput(tram, view, effects, sounds, stations, track) {
   const input = { go: false, brake: false, reverse: false };
   const held = { go: new Set(), brake: new Set(), reverse: new Set() };
   const press = (action, source, down) => {
@@ -614,6 +624,26 @@ function bindInput(tram, view, effects, sounds, stations) {
     const stop = step > 0 ? ahead[0] || stations[0] : ahead.at(-1) || stations.at(-1);
     tram.distance = stop.distance; tram.speed = 0; lookAhead();
   };
+  // 選站面板:依軌道不相接處分成數條路線,各列出經過的車站
+  const picker = $('stations'), limits = [0, ...track.breaks, track.length];
+  const titles = {};
+  limits.slice(1).forEach((end, i) => {
+    const stops = stations.filter(stop => stop.distance >= limits[i] && stop.distance < end);
+    if (stops.length < 2) return;
+    const title = document.createElement('h2'), list = document.createElement('div');
+    const text = `${stops[0].name} → ${stops.at(-1).name}`, count = titles[text] = (titles[text] || 0) + 1;
+    title.textContent = count > 1 ? `${text}(第 ${count} 條軌道)` : text;
+    for (const stop of stops) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = stop.name;
+      button.addEventListener('click', () => {
+        tram.distance = stop.distance; tram.speed = 0; lookAhead(); picker.hidden = true;
+      });
+      list.append(button);
+    }
+    picker.append(title, list);
+  });
+  const togglePicker = () => { if (picker.childElementCount) picker.hidden = !picker.hidden; };
   const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
   const keys = { KeyW: 'go', ArrowUp: 'go', KeyS: 'brake', ArrowDown: 'brake', KeyX: 'reverse' };
 
@@ -623,13 +653,14 @@ function bindInput(tram, view, effects, sounds, stations) {
     if (event.repeat) return;
     if (event.code === 'KeyV') lookAhead();
     else if (event.code === 'KeyM') toggleMap();
+    else if (event.code === 'KeyT') togglePicker();
     else if (event.code === 'KeyR') { tram.distance = tram.speed = 0; lookAhead(); }
     else if (event.code === 'KeyN') jumpStation(1);
     else if (event.code === 'KeyP') jumpStation(-1);
     else if (event.code === 'KeyF') effects.toggle();
     else if (event.code === 'KeyO') sounds.toggle();
     else if (event.code === 'KeyL') tram.looping = !tram.looping;
-    else if (event.code === 'Escape') $('help').hidden = true;
+    else if (event.code === 'Escape') $('help').hidden = picker.hidden = true;
   });
   addEventListener('keyup', event => { if (keys[event.code]) press(keys[event.code], event.code, false); });
   addEventListener('blur', releaseAll);
@@ -647,6 +678,8 @@ function bindInput(tram, view, effects, sounds, stations) {
   $('btn-prev').hidden = $('btn-next').hidden = !stations.length;
   $('btn-prev').addEventListener('click', () => jumpStation(-1));
   $('btn-next').addEventListener('click', () => jumpStation(1));
+  $('btn-pick').hidden = !picker.childElementCount;
+  $('btn-pick').addEventListener('click', togglePicker);
   $('btn-map').addEventListener('click', toggleMap);
   $('btn-fx').addEventListener('click', () => effects.toggle());
   $('btn-sound').addEventListener('click', () => sounds.toggle());

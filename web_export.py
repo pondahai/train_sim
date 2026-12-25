@@ -247,9 +247,11 @@ def _export_objects(scene, textures, geometry):
 
 def _export_track(track, geometry):
     """軌道外觀，以及行駛用的路線取樣點 [里程, x, y, z, 朝向 x, 朝向 z]。"""
-    ballast, rails, branches, path = [], [], [], []
-    distance = 0.0
+    ballast, rails, branches, path, breaks = [], [], [], [], []
+    distance, end = 0.0, None
     for segment in track.segments:
+        if end is not None and np.linalg.norm(np.asarray(segment.start_pos) - end) > 0.01:
+            breaks.append(round(float(distance), 3))
         if not segment.ballast_vertices:  # 平常在建立 OpenGL 緩衝區時才產生
             segment._generate_render_vertices()
         sources = [(segment.ballast_vertices, segment.rail_left_vertices, segment.rail_right_vertices)]
@@ -268,6 +270,7 @@ def _export_track(track, geometry):
             stations = distance + np.linspace(0.0, segment.length, len(segment.points))
             path.append(np.column_stack([stations, np.asarray(segment.points), np.asarray(segment.orientations)]))
         distance += segment.length
+        end = np.asarray(segment.points[-1]) if segment.points else end
     empty = np.zeros((0, 3), dtype=np.float32)
     return {
         "length": float(track.total_length),
@@ -275,6 +278,7 @@ def _export_track(track, geometry):
         "ballast": geometry.add(np.concatenate(ballast) if ballast else empty),
         "rails": geometry.add(np.concatenate(rails) if rails else empty),
         "branches": branches,
+        "breaks": breaks,  # 軌道不相接處的里程，把整條里程分成數條路線
         "ballastColor": list(renderer.BALLAST_COLOR),
         "railColor": list(renderer.RAIL_COLOR),
     }
@@ -381,28 +385,32 @@ def _base64_gzip(data):
 def _export_stations(scene):
     """列出路線依序經過的車站 [{"name", "distance"}],供跳站使用。
 
-    車站位置取自站名看板(貼圖檔名為「站名看板單」)的平均中心,往返各經過一次就各列一筆。
+    車站位置取自站名看板(貼圖檔名為「站名看板單」,前面可加「室內_」)的平均中心,
+    往返各經過一次就各列一筆;軌道不相接處視為另一條路線,也分開列。
     """
     signs = {}
     file_index = next(index for attr, _fn, index, _color in OBJECT_SPECS if attr == "buildings")
     for _id, data in scene.buildings:
-        found = re.fullmatch(r"(.+站)看板單", os.path.splitext(os.path.basename(data[file_index] or ""))[0])
+        found = re.fullmatch(r"(?:室內_)?(.+站)看板單", os.path.splitext(os.path.basename(data[file_index] or ""))[0])
         if found:
             signs.setdefault(found[1], []).append((data[1], data[3]))
-    samples, distance = [], 0.0
+    samples, distance, route, end = [], 0.0, 0, None
     for segment in scene.track.segments:
+        if end is not None and np.linalg.norm(np.asarray(segment.start_pos) - end) > 0.01:
+            route += 1
+        end = np.asarray(segment.points[-1]) if segment.points else end
         for offset in np.arange(0.0, segment.length, 2.0):
             position, _forward = segment.get_position_orientation(offset)
-            samples.append((distance + offset, position[0], position[2]))
+            samples.append((distance + offset, position[0], position[2], route))
         distance += segment.length
     if not samples:
         return []
     samples = np.array(samples)
     stops = []
     for name, centers in signs.items():
-        gap = np.hypot(*(samples[:, 1:] - np.mean(centers, axis=0)).T)
+        gap = np.hypot(*(samples[:, 1:3] - np.mean(centers, axis=0)).T)
         near = np.flatnonzero(gap < STATION_RADIUS)
-        for visit in np.split(near, np.flatnonzero(np.diff(samples[near, 0]) > 200.0) + 1):
+        for visit in np.split(near, np.flatnonzero((np.diff(samples[near, 0]) > 200.0) | (np.diff(samples[near, 3]) > 0)) + 1):
             if len(visit):
                 stops.append({"name": name, "distance": round(float(samples[visit[gap[visit].argmin()], 0]), 1)})
     return sorted(stops, key=lambda stop: stop["distance"])
