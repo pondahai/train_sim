@@ -37,6 +37,8 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
 #btn-fx[aria-pressed="false"] { opacity: .5; }
 #tools button { min-width: 44px; height: 44px; padding: 0 12px; }
 #lock-hint { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 4px 14px; font-size: 13px; opacity: .8; pointer-events: none; }
+/* 畫面窄時倒車放在上排,避免和左側按鈕重疊 */
+@media (max-width: 960px) { #pedals { flex-wrap: wrap; justify-content: flex-end; width: 188px; } #pedals #btn-reverse { height: 48px; } }
 @media (max-width: 640px) { #tools { flex-direction: column; } }
 #help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
   overflow: auto; padding: 18px 22px; background: rgba(18, 24, 32, .94); }
@@ -63,6 +65,7 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
 </div>
 <div id="lock-hint" class="panel" hidden>按 Esc 顯示滑鼠</div>
 <div id="pedals">
+  <button id="btn-reverse" type="button">倒車</button>
   <button id="btn-brake" type="button">煞車</button>
   <button id="btn-go" type="button">加速</button>
 </div>
@@ -71,6 +74,7 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
   <dl>
     <dt>W / ↑</dt><dd>加速(或按住「加速」)</dd>
     <dt>S / ↓</dt><dd>煞車(或按住「煞車」)</dd>
+    <dt>X</dt><dd>倒車(或按住「倒車」),行進中會先煞停</dd>
     <dt>滑鼠</dt><dd>點一下畫面鎖定,移動即可轉頭,Esc 解除</dd>
     <dt>觸控</dt><dd>拖曳畫面轉頭</dd>
     <dt>滾輪</dt><dd>微調車速,可倒車</dd>

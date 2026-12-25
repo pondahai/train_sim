@@ -113,15 +113,20 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, draw }; // 供除錯與自動測試使用
 }
 
+const REVERSE_SPEED = 25 / 3.6; // 倒車按鈕的最高速度(m/s);滾輪不受此限
+
 function drive(tram, input, length, dt) {
+  const reversing = input.reverse && !input.go && !input.brake;
   if (input.go) tram.speed += TRAM.accelerate * dt;
-  else {
-    const slowdown = (input.brake ? TRAM.brake : TRAM.friction) * dt;
+  else if (reversing && tram.speed <= 0 && tram.speed >= -REVERSE_SPEED) {
+    tram.speed = Math.max(-REVERSE_SPEED, tram.speed - TRAM.accelerate / 2 * dt);
+  } else {
+    const slowdown = (input.brake || reversing && tram.speed > 0 ? TRAM.brake : TRAM.friction) * dt;
     tram.speed = Math.sign(tram.speed) * Math.max(0, Math.abs(tram.speed) - slowdown);
   }
   tram.speed = clamp(tram.speed, -TRAM.max, TRAM.max);
   tram.distance += tram.speed * dt;
-  if (length <= 0) tram.distance = tram.speed = 0;
+  if (length <= 0 || reversing && tram.distance < 0) tram.distance = tram.speed = 0; // 按倒車退到起點就停,不繞到終點
   else if (tram.looping) tram.distance = ((tram.distance % length) + length) % length;
   else if (tram.distance < 0 || tram.distance > length) {
     tram.distance = clamp(tram.distance, 0, length);
@@ -571,15 +576,15 @@ function createSounds(data, buffer, base) {
 
 // --- 操作 ---
 function bindInput(tram, view, effects, sounds, stations) {
-  const input = { go: false, brake: false };
-  const held = { go: new Set(), brake: new Set() };
+  const input = { go: false, brake: false, reverse: false };
+  const held = { go: new Set(), brake: new Set(), reverse: new Set() };
   const press = (action, source, down) => {
     held[action][down ? 'add' : 'delete'](source);
     input[action] = held[action].size > 0;
     $(`btn-${action}`).classList.toggle('held', input[action]);
   };
   const releaseAll = () => {
-    for (const action of ['go', 'brake']) for (const source of [...held[action]]) press(action, source, false);
+    for (const action of ['go', 'brake', 'reverse']) for (const source of [...held[action]]) press(action, source, false);
   };
   const lookAhead = () => { view.yaw = view.pitch = 0; };
   // 跳到下一站(step = 1)或上一站(step = -1)的月台中央並停車,過了頭尾就繞回另一端
@@ -590,7 +595,7 @@ function bindInput(tram, view, effects, sounds, stations) {
     tram.distance = stop.distance; tram.speed = 0; lookAhead();
   };
   const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
-  const keys = { KeyW: 'go', ArrowUp: 'go', KeyS: 'brake', ArrowDown: 'brake' };
+  const keys = { KeyW: 'go', ArrowUp: 'go', KeyS: 'brake', ArrowDown: 'brake', KeyX: 'reverse' };
 
   addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -611,7 +616,7 @@ function bindInput(tram, view, effects, sounds, stations) {
   document.addEventListener('visibilitychange', releaseAll);
   addEventListener('contextmenu', event => event.preventDefault());
 
-  for (const action of ['go', 'brake']) {
+  for (const action of ['go', 'brake', 'reverse']) {
     const button = $(`btn-${action}`);
     button.addEventListener('pointerdown', event => { button.setPointerCapture(event.pointerId); press(action, 'pointer', true); });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => press(action, 'pointer', false));
