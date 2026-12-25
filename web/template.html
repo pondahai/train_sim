@@ -98,8 +98,8 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
   <button id="btn-start" type="button">開始</button>
 </div>
 <div id="loading" role="status">載入中…</div>
-<script type="text/plain" id="data-scene">%SCENE%</script>
-<script type="text/plain" id="data-images">%IMAGES%</script>
+<script type="text/plain" id="data-scene" data-src="%SCENE_SRC%">%SCENE%</script>
+<script type="text/plain" id="data-images" data-src="%IMAGES_SRC%">%IMAGES%</script>
 <script type="text/plain" id="data-three-core">%THREE_CORE%</script>
 <script type="text/plain" id="data-three">%THREE%</script>
 <script type="text/plain" id="data-viewer">%VIEWER%</script>
@@ -115,15 +115,26 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
       for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
       return bytes;
     };
+    // 發佈成網站時資料另存檔案,以 data-src 指出位置;離線單檔則直接嵌在元素內
+    const load = async id => {
+      const src = document.getElementById(id).dataset.src;
+      if (!src) return decode(id);
+      const response = await fetch(src);
+      if (!response.ok) throw new Error(`資料下載失敗(${response.status}),請重新整理。`);
+      return new Uint8Array(await response.arrayBuffer());
+    };
     const gunzip = bytes => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')));
     const source = async id => (await gunzip(decode(id))).text();
     const moduleUrl = code => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const data = Promise.all([load('data-scene'), load('data-images')]);
+    data.catch(() => {});  // 錯誤留到下方 await 時處理
     // 模組之間以 blob 網址互相引用,離線直接開啟檔案也能載入
     const coreUrl = moduleUrl(await source('data-three-core'));
     const threeUrl = moduleUrl((await source('data-three')).replaceAll('./three.core.js', coreUrl));
     const THREE = await import(threeUrl);
     const viewer = await import(moduleUrl(await source('data-viewer')));
-    await viewer.start(THREE, await (await gunzip(decode('data-scene'))).arrayBuffer(), decode('data-images'));
+    const [scene, images] = await data;
+    await viewer.start(THREE, await (await gunzip(scene)).arrayBuffer(), images);
     loading.remove();
   } catch (error) {
     console.error(error);

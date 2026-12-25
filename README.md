@@ -135,7 +135,7 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 | tools/scene_cli.py   | 場景命令列工具：查座標、檢查場景、離屏截圖            |
 | tools/make_line_textures.py | 產生沿線立面、地面、車站看板等貼圖             |
 | tools/make_sounds.py | 合成 `sounds/` 裡的音效                               |
-| tools/publish_web.py | 匯出成網站首頁，加上標題與社群分享資訊                |
+| tools/publish_web.py | 匯出成網站首頁，加上標題與社群分享資訊，場景資料另存 `data/` |
 | web/                 | 網頁版的範本、檢視器與內嵌的 Three.js (MIT)            |
 | static_batching.py   | 把靜態物件合併成少量 draw call                        |
 | shaders_inline.py    | 內嵌 GLSL Shader 程式碼 (山丘、建築等)                |

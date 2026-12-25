@@ -2,6 +2,7 @@
 
 用法: python tools/publish_web.py 網站資料夾
 網站資料夾是 tamsui-line-sim 的本機複本,分享圖為其中的 images/share.jpg。只寫檔,不提交也不推送。
+場景與貼圖資料另存在 data/;首頁太大時,臉書等網站會抓不到標題與縮圖。
 """
 import html
 import os
@@ -29,12 +30,18 @@ def main(argv):
         return 2
     sys.stdout.reconfigure(errors="replace")
     scene = scene_parser.parse_scene_file("scene.txt", load_textures=False)
-    page, missing = web_export.build_html(scene, TITLE)
+    files = {}
+    page, missing = web_export.build_html(scene, TITLE, files)
     tags = "".join(f'<meta {kind}="{key}" content="{html.escape(value)}">\n' for kind, key, value in META)
     page = page.replace("<title>", tags + "<title>", 1)
-    with open(os.path.join(argv[1], "index.html"), "w", encoding="utf-8", newline="") as f:
-        f.write(page)
-    print(f"已寫入 index.html({len(page.encode('utf-8')) / 1e6:.1f} MB),缺少的檔案: {missing or '無'}")
+    files["index.html"] = page.encode("utf-8")
+    for path, data in files.items():
+        target = os.path.join(argv[1], path)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(data)
+        print(f"已寫入 {path}({len(data) / 1e6:.2f} MB)")
+    print(f"缺少的檔案: {missing or '無'}")
     return 0
 
 

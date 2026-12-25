@@ -9,6 +9,7 @@
 """
 import base64
 import gzip
+import hashlib
 import html
 import io
 import itertools
@@ -378,8 +379,12 @@ def _read_web_file(*parts, binary=False):
         return f.read()
 
 
-def _base64_gzip(data):
-    return base64.b64encode(gzip.compress(data, 9, mtime=0)).decode("ascii")
+def _gzip(data):
+    return gzip.compress(data, 9, mtime=0)
+
+
+def _base64(data):
+    return base64.b64encode(data).decode("ascii")
 
 
 def _export_stations(scene):
@@ -435,8 +440,12 @@ def _export_sounds(scene, geometry):
     }, missing
 
 
-def build_html(scene, title):
-    """返回 (HTML 文字, 找不到的紋理與音效檔名清單)。"""
+def build_html(scene, title, external=None):
+    """返回 (HTML 文字, 找不到的紋理與音效檔名清單)。
+
+    external 為 dict 時,場景與貼圖資料不嵌入 HTML,改以 {相對路徑: 內容} 放進 external,
+    由呼叫端寫在 HTML 旁邊;這種網頁必須經由網站開啟。
+    """
     geometry, images = BinaryPack(), BinaryPack()
 
     backgrounds = [(0.0, scene.initial_background_info)] + list(scene.background_triggers)
@@ -464,15 +473,24 @@ def build_html(scene, title):
 
     header = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     header += b" " * (-len(header) % 4)
-    replacements = {
+    replacements = {}
+    for key, path, data in (
+            ("SCENE", "data/scene.bin", _gzip(struct.pack("<I", len(header)) + header + geometry.to_bytes())),
+            ("IMAGES", "data/images.bin", images.to_bytes())):  # WebP 已壓縮過
+        if external is None:
+            source, content = "", _base64(data)
+        else:
+            external[path] = data
+            # 網址帶內容雜湊,更新後瀏覽器才不會沿用舊的快取
+            source, content = f"{path}?v={hashlib.sha256(data).hexdigest()[:12]}", ""
+        replacements[f"%{key}_SRC%"], replacements[f"%{key}%"] = source, content
+    replacements.update({
         "%TITLE%": html.escape(title),
         "%THREE_LICENSE%": _read_web_file("vendor", "three.LICENSE").strip(),
-        "%SCENE%": _base64_gzip(struct.pack("<I", len(header)) + header + geometry.to_bytes()),
-        "%IMAGES%": base64.b64encode(images.to_bytes()).decode("ascii"),  # WebP 已壓縮過
-        "%THREE_CORE%": _base64_gzip(_read_web_file("vendor", "three.core.js", binary=True)),
-        "%THREE%": _base64_gzip(_read_web_file("vendor", "three.module.js", binary=True)),
-        "%VIEWER%": _base64_gzip(_read_web_file("viewer.js", binary=True)),
-    }
+        "%THREE_CORE%": _base64(_gzip(_read_web_file("vendor", "three.core.js", binary=True))),
+        "%THREE%": _base64(_gzip(_read_web_file("vendor", "three.module.js", binary=True))),
+        "%VIEWER%": _base64(_gzip(_read_web_file("viewer.js", binary=True))),
+    })
     # 逐段組合而非連續 replace，標題等內容才不會被當成佔位符
     page = _read_web_file("template.html")
     pieces = []
