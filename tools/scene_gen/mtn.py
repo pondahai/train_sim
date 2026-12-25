@@ -176,4 +176,4 @@ for A,B in((CUT[0]-6,S0-.5),(S1+.5,CUT[1]+6)):
             if y>-.2: seg(a,b,sg*(HALF+.05),.5,-.6,min(max(y+.6,.6)+.6,9))
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print('填土',nt,'挖洞貼圖',nh,'行',len(O))
 if OUT not in raw:
-    k='import 沿線_北投至淡水.txt 25.063 121.5203';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.063 121.5203'%OUT))
+    k='import 沿線_北投至淡水.txt 25.0657556 121.5181223';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.0657556 121.5181223'%OUT))

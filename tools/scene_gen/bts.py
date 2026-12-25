@@ -2,6 +2,7 @@
 
 走向依 OSM;橋墩位置與橋面寬度是示意。先跑本程式,再跑 near.py。
 """
+raise SystemExit('已由 via.py 取代:本程式依舊位置的軌道產生,不可再執行')
 import sys,os,math;sys.stdout.reconfigure(encoding='utf-8');sys.path[:0]=['tools','.']
 import numpy as np
 import scene_cli as cli

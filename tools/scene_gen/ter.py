@@ -3,7 +3,7 @@
 exec(open(__file__.replace('ter.py','sc.py'),encoding='utf-8').read())
 sys.path.insert(0,SP);import ground;from ground import G
 from scipy.spatial import cKDTree
-OUT='地形_紅樹林.txt';HF='地形_紅樹林_高度.txt';MARK='#已依山坡抬高(tools/scene_gen/ter.py)';IMP='import %s 25.063 121.5203'%OUT
+OUT='地形_紅樹林.txt';HF='地形_紅樹林_高度.txt';MARK='#已依山坡抬高(tools/scene_gen/ter.py)';IMP='import %s 25.0657556 121.5181223'%OUT
 RF,HSF,TF='道路_北投至淡水.txt','房屋_北投至淡水.txt','軌旁_北投至淡水.txt'
 rd=lambda f:open(f,encoding='utf-8').read().splitlines();rng=np.random.default_rng(21)
 def wr(f,L): open(f,'w',encoding='utf-8',newline='').write('\n'.join(L)+'\n')
@@ -114,4 +114,4 @@ for x in np.arange(ground.X[i0],ground.X[i1-1],15.):
 wr(OUT,O);print('地形',H[j0:j1,i0:i1].shape,'樹',tr)
 raw=open('scene.txt',encoding='utf-8').read()
 if IMP not in raw:
-    k='import 輕軌_紅樹林.txt 25.063 121.5203';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\n'+IMP))
+    k='import 輕軌_紅樹林.txt 25.0657556 121.5181223';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\n'+IMP))

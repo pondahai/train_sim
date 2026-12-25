@@ -321,5 +321,5 @@ for P,w,tex,kd,nm,m in RD:                              # 行道樹
 def key(tl): t,l=tl;x=l.split('沿線/')[1].split('.')[0] if '沿線/' in l else '';return ({'市區地面':0,'草地':1,'廣場磚':2}.get(x,3+('道路' not in x and '巷道' not in x and '匝道' not in x)),t,x)
 O=[l for _,l in sorted(O,key=key)]
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(['#新北投支線:高架橋、新北投站、道路、房屋、公園(tools/scene_gen/nxb.py 產生,世界座標子場景)','#線形、道路、房屋輪廓: © OpenStreetMap contributors (ODbL);站內設備與樓高為示意']+O)+'\n');print('物件',len(O),'地面',gn)
-s=open('scene.txt',encoding='utf-8',newline='').read();NL='\r\n' if '\r\n' in s else '\n';imp='import %s 25.063 121.5203'%OUT
-if imp not in s: k='import 北投機廠.txt 25.063 121.5203'+NL;assert k in s;open('scene.txt','w',encoding='utf-8',newline='').write(s.replace(k,k+imp+NL))
+s=open('scene.txt',encoding='utf-8',newline='').read();NL='\r\n' if '\r\n' in s else '\n';imp='import %s 25.0657556 121.5181223'%OUT
+if imp not in s: k='import 北投機廠.txt 25.0657556 121.5181223'+NL;assert k in s;open('scene.txt','w',encoding='utf-8',newline='').write(s.replace(k,k+imp+NL))

@@ -105,4 +105,4 @@ for P,m,tx in((C,2.2,'樹_闊葉.png'),(MG,1.5,'樹_水筆仔.png')):
         if k: O.append('tree %.1f -.45 %.1f %.1f 沿線/%s'%(*p,tx))
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print('枕木',n1,'草地',n2-n1,'樹',len(O)-n2)
 if OUT not in raw:
-    k='import 沿線_北投至淡水.txt 25.063 121.5203';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.063 121.5203'%OUT))
+    k='import 沿線_北投至淡水.txt 25.0657556 121.5181223';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.0657556 121.5181223'%OUT))

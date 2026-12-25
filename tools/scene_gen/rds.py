@@ -97,9 +97,9 @@ for m,w in enumerate(sorted(WY,key=lambda w:(w['kd'],w['id']))):
                 acc=0;C['橋柱']+=1;h=(b-a)/L;O.append('building %.2f -.6 %.2f 0 %.2f 0 %.1f 1.5 %.2f %s%s %.1f 0 0 2 .7 %.2f'%(c[0],c[1],math.degrees(math.atan2(*h)),min(hw*.5,5),my-1.35+.6,Lx,K,C['橋柱']*.3%1,my/8))
         i=jx
 print(C,len(O));open('道路_北投至淡水.txt','w',encoding='utf-8',newline='').write('\n'.join(O)+'\n')
-t_=open('scene.txt',encoding='utf-8').read();ln='import 道路_北投至淡水.txt 25.063 121.5203\n'
+t_=open('scene.txt',encoding='utf-8').read();ln='import 道路_北投至淡水.txt 25.0657556 121.5181223\n'
 if ln not in t_:
-    q='import 房屋_北投至淡水.txt 25.063 121.5203\n';assert t_.count(q)==1;open('scene.txt','w',encoding='utf-8',newline='').write(t_.replace(q,ln+q))
+    q='import 房屋_北投至淡水.txt 25.0657556 121.5181223\n';assert t_.count(q)==1;open('scene.txt','w',encoding='utf-8',newline='').write(t_.replace(q,ln+q))
 # 與站體、房屋重疊檢查
 f_=open(SP+'/fill.py',encoding='utf-8').read();i=f_.index('def cor(');exec(f_[i:f_.index('OB=[]')])
 s,_=cli.parse('scene.txt');A=[];B=[]

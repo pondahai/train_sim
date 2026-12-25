@@ -118,9 +118,9 @@ for j,(i,w,x) in enumerate(GD):
         if not 4060<r[0]<5250 or r[1]>0 and not 4150<r[0]<4900: continue
         beam(p,q,w,.4,x,rd(b-a),True,.6)
 open('關渡大橋.txt','w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print(len(O))
-t_=open('scene.txt',encoding='utf-8').read();ln='import 關渡大橋.txt 25.063 121.5203\n'
+t_=open('scene.txt',encoding='utf-8').read();ln='import 關渡大橋.txt 25.0657556 121.5181223\n'
 if ln not in t_:
-    q='import 北投機廠.txt 25.063 121.5203\n';assert t_.count(q)==1;open('scene.txt','w',encoding='utf-8',newline='').write(t_.replace(q,q+ln))
+    q='import 北投機廠.txt 25.0657556 121.5181223\n';assert t_.count(q)==1;open('scene.txt','w',encoding='utf-8',newline='').write(t_.replace(q,q+ln))
 # ---- 八里岸地面:只補 沿線_北投至淡水.txt 沒鋪到的格子
 C=50;cov=set()
 for l in open('沿線_北投至淡水.txt',encoding='utf-8'):

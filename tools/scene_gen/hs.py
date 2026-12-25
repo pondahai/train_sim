@@ -6,7 +6,7 @@ from osm_buildings import min_area_rect,polygon_area
 s_=open(SP+'/gen_line.py',encoding='utf-8').read();i=s_.index('def emit(');exec(s_[i:s_.index('for b_ in sorted(B')])
 d_=open(SP+'/depot.py',encoding='utf-8').read();i=d_.index('def rects(');exec(d_[i:d_.index("O.append('#地面(道碴)')")])
 f_=open(SP+'/fill.py',encoding='utf-8').read();i=f_.index('def cor(');exec(f_[i:f_.index('OB=[]')])
-NEW='房屋_北投至淡水.txt';sc=open('scene.txt',encoding='utf-8').read();ln='import %s 25.063 121.5203\n'%NEW
+NEW='房屋_北投至淡水.txt';sc=open('scene.txt',encoding='utf-8').read();ln='import %s 25.0657556 121.5181223\n'%NEW
 if ln in sc: sc=sc.replace(ln,'')
 open('scene.txt','w',encoding='utf-8',newline='').write(sc)
 s,_=cli.parse('scene.txt')
@@ -86,5 +86,5 @@ for a,b in((1390,1990),(2800,3230)):
             m+=d+rng.choice((1.5,3,8))
 print(C,skip[:12],len(out),len(ex))
 open(NEW,'w',encoding='utf-8',newline='').write('\n'.join(['#北投至淡水沿線房屋(世界座標子場景);輪廓來自 OSM,未標樓層者依類型與面積估計','#資料來源: © OpenStreetMap contributors (ODbL)']+out+ex)+'\n')
-k='import 北投機廠.txt 25.063 121.5203\n';assert sc.count(k)==1
+k='import 北投機廠.txt 25.0657556 121.5181223\n';assert sc.count(k)==1
 open('scene.txt','w',encoding='utf-8',newline='').write(sc.replace(k,ln+k))

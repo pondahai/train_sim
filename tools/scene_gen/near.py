@@ -7,9 +7,9 @@ import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 import scene_cli as cli
 from track import TRACK_WIDTH
-OUT='近軌_民權西路至淡水.txt';T='textures/沿線/';rng=np.random.default_rng(23)
-STN=[100,1081,2528,3549,4566,5416,5949,7158,7919,8604,10198,11632,12509,14617,16541,18657]  # 月台中央里程
-WALL=((9000,9560),(10230,10900),(13700,14350))       # 藍黃隔音牆的路段(示意)
+OUT='近軌_民權西路至淡水_校正.txt';T='textures/沿線/';rng=np.random.default_rng(23)
+STN=[100, 1120, 2632, 3726, 4834, 5703, 6303, 7572, 8391, 9155, 10764, 12198, 13075, 15183, 17107, 19223]  # 月台中央里程
+WALL=((9566,10126),(10796,11466),(14266,14916))       # 藍黃隔音牆的路段(示意)
 # ---- 貼圖
 def noise(w,h,c,a,blur=0):
     n=rng.normal(0,1,(h,w))
@@ -87,7 +87,7 @@ textures()
 if '--tex' in sys.argv: sys.exit()
 # ---- 場景與避讓
 raw=open('scene.txt',encoding='utf-8',newline='').read();NL='\r\n' if '\r\n' in raw else '\n'
-imp=f'import {OUT} 25.063 121.5203'
+imp=f'import {OUT} 25.0657556 121.5181223'
 old=open(OUT,encoding='utf-8',newline='').read() if os.path.exists(OUT) else ''
 open(OUT,'w').close()
 try: scene,_=cli.parse('scene.txt')
@@ -175,7 +175,7 @@ def road(w,a,b,lat,wd,tex):                          # 取代空照圖底板上�
         if g is None: continue
         slab(w,s,s+20.2,lat,wd,-.2,.24,tex,lambda L:'0 0 0 2 4 %.2f'%(3*L/9),g);p=at(w,s+10,lat);q=at(w,s+11,lat)[0]-p[0];BX_add.append((p[0][0],g-.2,p[0][1],math.radians(90-math.degrees(math.atan2(q[1],q[0]))),wd,20.2,.24))
 BX_add=[]
-O.append('#圓山、劍潭站旁道路(示意)');road(0,1090,1330,-13,8,'道路.png');road(0,2330,2680,-29,14,'道路_四線.png')
+O.append('#圓山、劍潭站旁道路(示意)');road(0,1129,1380,-13,8,'道路.png');road(0,2425,2790,-29,14,'道路_四線.png')
 n0=len(BX);BX=np.vstack([BX,BX_add])
 for i,(x,y,z,a,w_,d,h) in enumerate(BX_add): reg.n=n0+i;reg('b',x,z,11,11)
 cnt={};add=lambda k:cnt.__setitem__(k,cnt.get(k,0)+1)
@@ -184,7 +184,7 @@ def side(w,s):                                       # 另一條軌道在左(+1)
 for w in(0,1):
     END=RT[w][-1,5];O.append('#軌道 %d'%(w+1))
     for a,b in pieces(w,0,END):
-        mid=(a+b)/2;p,y=at(w,mid);sg,gap,oy=side(w,mid);grade=y<1.6 and mid>8700
+        mid=(a+b)/2;p,y=at(w,mid);sg,gap,oy=side(w,mid);grade=y<1.6 and mid>9266
         slept=False
         q=inside(p);slept=(np.abs(q[:,4]-2.6)<.01).any() and (np.abs(q[:,6]-.05)<.01).any() and ((np.abs(q[:,1]-y)<.6)&(np.abs(q[:,6]-.05)<.01)).any()
         if not slept: slab(w,a,b,0,2.6,.075,.05,'直結道床.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/2.8));add('直結道床')
@@ -202,7 +202,7 @@ for w in(0,1):
         nst=min(abs(mid-t) for t in STN)
         if -sg in par and nst>130 and math.sin(mid/310.)>-.1 and clear(w,a,b,(-sg*2.1,),1.,1.5): slab(w,a,b,-sg*2.1,.06,.62,.75,'金屬隔音板.png',lambda L:'0 0 0 2 %.2f 3'%L);add('隔音板')
     # 平面段:兩軌間道碴與電纜溝、外側圍籬
-    for a,b in pieces(w,8950,END,24.):
+    for a,b in pieces(w,9516,END,24.):
         mid=(a+b)/2;p,y=at(w,mid);sg,gap,oy=side(w,mid)
         if y>1.2: continue
         if w==0 and 3.3<gap<7 and abs(oy-y)<.35 and abs(side(w,a)[1]-gap)<.4 and abs(side(w,b)[1]-gap)<.4 and clear(w,a,b,(sg*gap/2,),.25,2.,.2):
@@ -220,7 +220,7 @@ for w in(0,1):
             break
     # 高架下綠帶、灌木與樹
     n=0
-    for a in np.arange(1160,END-12,12.):
+    for a in np.arange(1200,END-12,12.):
         b=a+12;mid=a+6;p,y=at(w,mid);sg,gap,oy=side(w,mid);sd=-sg;g=ground(at(w,mid,sd*3)[0])
         if g is None or y-g<3.2 or any(abs(mid-t)<90 for t in STN): continue
         for wd in(11.,8.,5.5,3.5):
@@ -243,7 +243,7 @@ for w in(0,1):
             for sd in(sg,-sg):
                 p,y=at(w,s,sd*1.86)
                 if not hit(p,y+.1,y+1.,.1) and tdist(p,y,w)>1.8: slab(w,s-.12,s+.12,sd*1.86,.24,0,.85,'號誌.png',lambda L:'0 0 0 2 4 3');add('號誌');break
-    for s in np.arange(9200,END-200,230.):
+    for s in np.arange(9766,END-200,230.):
         sg=side(w,s)[0];p,y=at(w,s,-sg*2.75);g=ground(p)
         if g is not None and y<1.2 and not hit(p,g+.2,g+1.4,.3): slab(w,s-.5,s+.5,-sg*2.75,.45,0,1.15,'素面.png',lambda L:'0 0 0 2 2 2',g);add('機箱')
 # 岔軌與支線的道床
@@ -261,4 +261,4 @@ for l in O[2:]:
 O=HD+[x for k in sorted(BY,key=lambda k:k not in('草地','道碴','道路','道路_四線')) for x in ['#'+k]+BY[k]]
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print(cnt,'共',len(O)-4)
 if imp not in raw:
-    k='import 軌旁_北投至淡水.txt 25.063 121.5203';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+NL+imp))
+    k='import 軌旁_北投至淡水.txt 25.0657556 121.5181223';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+NL+imp))

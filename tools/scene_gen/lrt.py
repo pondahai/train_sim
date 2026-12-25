@@ -115,5 +115,5 @@ from PIL import ImageDraw,ImageFont
 im=Image.new('RGB',(768,128),(206,36,52));d=ImageDraw.Draw(im);d.ellipse((26,14,126,114),fill=(255,255,255));fo_=lambda z:ImageFont.truetype('C:/Windows/Fonts/msjhbd.ttc',z)
 d.text((76,62),'V01',(206,36,52),font=fo_(40),anchor='mm');d.text((150,46),'輕軌紅樹林站',(255,255,255),font=fo_(56),anchor='lm');d.text((152,102),'LRT Hongshulin Station',(255,255,255),font=fo_(26),anchor='lm');im.save(T+'輕軌站名.png')
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print('輕軌',len(O),'橋長 %.0f'%DE,'橋墩',np_,'站台寬 %.1f'%pw)
-raw=open('scene.txt',encoding='utf-8').read();k='import 沿線_北投至淡水.txt 25.063 121.5203';assert k in raw
-if OUT not in raw: open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.063 121.5203'%OUT))
+raw=open('scene.txt',encoding='utf-8').read();k='import 沿線_北投至淡水.txt 25.0657556 121.5181223';assert k in raw
+if OUT not in raw: open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.0657556 121.5181223'%OUT))

@@ -1,9 +1,9 @@
-"""在路線上擺音源,產生 聲音_民權西路至淡水.txt。音效由 tools/make_sounds.py 合成;位置大多為示意。"""
+"""在路線上擺音源,產生 聲音_民權西路至淡水_校正.txt。音效由 tools/make_sounds.py 合成;位置大多為示意。"""
 import builtins,math,os,re,sys
 os.environ.setdefault('PYTHONIOENCODING','utf-8');sys.stdout.reconfigure(encoding='utf-8');sys.path[:0]=['.']
 import numpy as np
 import scene_parser,web_export
-OUT='聲音_民權西路至淡水.txt';IMP='import %s 25.063 121.5203'%OUT
+OUT='聲音_民權西路至淡水_校正.txt';IMP='import %s 25.0657556 121.5181223'%OUT
 raw=open('scene.txt',encoding='utf-8').read()
 p_=sys.stdout;sys.stdout=open(os.devnull,'w',encoding='utf-8')
 s=scene_parser.parse_scene_from_lines([l for l in raw.splitlines() if l!=IMP],'.','scene.txt',load_textures=False);S=web_export._export_stations(s)
@@ -43,5 +43,5 @@ for m in np.arange(700,END,40):
         O.append('sound 河水.wav %.1f -1.0 %.1f 180 0.6 loop'%(R[j,0]+cu*c+cv*n,R[j,1]-cu*n+cv*c));last=m
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n')
 if IMP not in raw:
-    k='import 輕軌_紅樹林.txt 25.063 121.5203';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\n'+IMP))
+    k='import 輕軌_紅樹林.txt 25.0657556 121.5181223';assert k in raw;open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\n'+IMP))
 from collections import Counter;print(Counter(l.split()[1] for l in O if l.startswith('sound')))
