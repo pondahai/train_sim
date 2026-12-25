@@ -1,0 +1,433 @@
+// 網頁檢視器:讀取 web_export.py 輸出的場景資料,用 Three.js 顯示並模擬行駛。
+// 光影刻意在 sRGB 數值上直接計算,以接近桌面版(renderer.py)的畫面。
+
+const EYE = { up: 2.7, forward: -0.5, left: 1.0 };          // 與 camera.py 相同
+const TRAM = { max: 60, accelerate: 2, brake: 3, friction: 0.2 }; // m/s、m/s²,與 tram.py 相同
+const LIGHT_POSITION = [100, 150, 100];
+const AMBIENT = 0.4;
+// 各類物件的環境光倍率:桌面版每種著色器的環境光不同,場景只有一個環境光,因此在材質上調整
+const AMBIENT_SCALE = { trees: 4, hills: 0.4, gableroofs: 2.2, flexroofs: 2.2, track: 2.2 };
+const FAR = 800;
+const RAIL_WIDTH = 0.08;
+const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
+const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),約為 24 位元深度的三階
+
+const $ = id => document.getElementById(id);
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+export async function start(THREE, sceneBuffer, imageBytes) {
+  THREE.ColorManagement.enabled = false;
+  const headerLength = new DataView(sceneBuffer).getUint32(0, true);
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sceneBuffer, 4, headerLength)));
+  const floats = ([offset, size]) => new Float32Array(sceneBuffer, 4 + headerLength + offset, size / 4);
+  const bytes = ([offset, size]) => new Int8Array(sceneBuffer, 4 + headerLength + offset, size);
+  const loadImage = ([offset, size]) => new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(new Blob([imageBytes.subarray(offset, offset + size)], { type: 'image/webp' }));
+    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+    image.onerror = () => reject(new Error('貼圖無法解碼'));
+    image.src = url;
+  });
+
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.sortObjects = false; // 重疊的面以先畫的為準,必須依匯出的順序繪製
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0.5, 0.7, 1.0);
+  const camera = new THREE.PerspectiveCamera(45, 2, 0.1, FAR);
+  scene.add(new THREE.AmbientLight(0xffffff, AMBIENT * Math.PI));
+  const sun = new THREE.PointLight(0xffffff, 0.8 * Math.PI, 0, 0);
+  sun.position.set(...LIGHT_POSITION);
+  scene.add(sun);
+
+  const textures = await Promise.all(meta.textures.map(async entry => {
+    const texture = new THREE.Texture(await loadImage(entry.image));
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    texture.needsUpdate = true;
+    return texture;
+  }));
+
+  const sky = createSky(THREE, meta, textures);
+  scene.add(sky.group);
+  addTrack(THREE, scene, meta.track, floats);
+  for (const object of meta.objects) scene.add(createObject(THREE, object, meta.textures, textures, floats, bytes));
+
+  const route = createRoute(meta, floats);
+  const tram = { distance: 0, speed: 0, looping: true };
+  const view = { yaw: 0, pitch: 0 };
+  const input = bindInput(tram, view);
+  const minimap = createMinimap(meta, route, meta.map && await loadImage(meta.map.image));
+  $('credit').textContent = meta.credit;
+
+  const place = new Float64Array(5);
+  function draw() {
+    resize(renderer, camera);
+    route.at(tram.distance, place);
+    const [x, y, z, forwardX, forwardZ] = place;
+    camera.position.set(x + forwardX * EYE.forward + forwardZ * EYE.left, y + EYE.up,
+                        z + forwardZ * EYE.forward - forwardX * EYE.left);
+    const yaw = Math.atan2(forwardX, forwardZ) + view.yaw;
+    camera.lookAt(camera.position.x + Math.cos(view.pitch) * Math.sin(yaw), camera.position.y + Math.sin(view.pitch),
+                  camera.position.z + Math.cos(view.pitch) * Math.cos(yaw));
+    sky.update(tram.distance, camera.position);
+    renderer.render(scene, camera);
+    minimap.draw(place);
+    $('speed').firstChild.data = `${Math.round(tram.speed * 3.6)} `;
+    $('distance').textContent = `${(tram.distance / 1000).toFixed(2)} / ${(route.length / 1000).toFixed(2)} km`;
+  }
+
+  let previous = performance.now();
+  function frame(now) {
+    const dt = Math.min((now - previous) / 1000, 0.1);
+    previous = now;
+    drive(tram, input, route.length, dt);
+    draw();
+  }
+  draw(); // 先畫一次,編譯著色器並上傳貼圖後才移除載入畫面
+  renderer.setAnimationLoop(frame);
+  $('help').hidden = false;
+  $('btn-start').focus();
+  window.trainSim = { meta, tram, view, renderer, scene, camera, draw }; // 供除錯與自動測試使用
+}
+
+function drive(tram, input, length, dt) {
+  if (input.go) tram.speed += TRAM.accelerate * dt;
+  else {
+    const slowdown = (input.brake ? TRAM.brake : TRAM.friction) * dt;
+    tram.speed = Math.sign(tram.speed) * Math.max(0, Math.abs(tram.speed) - slowdown);
+  }
+  tram.speed = clamp(tram.speed, -TRAM.max, TRAM.max);
+  tram.distance += tram.speed * dt;
+  if (length <= 0) tram.distance = tram.speed = 0;
+  else if (tram.looping) tram.distance = ((tram.distance % length) + length) % length;
+  else if (tram.distance < 0 || tram.distance > length) {
+    tram.distance = clamp(tram.distance, 0, length);
+    tram.speed = 0;
+  }
+}
+
+// --- 路線 ---
+function createRoute(meta, floats) {
+  const samples = floats(meta.track.path), count = samples.length / 6;
+  const angle = meta.start.angle * Math.PI / 180;
+  return {
+    samples, count, length: count > 1 ? meta.track.length : 0,
+    // 把里程換成 [x, y, z, 朝向 x, 朝向 z]
+    at(distance, out) {
+      if (count < 2) {
+        out.set([...meta.start.position, Math.cos(angle), Math.sin(angle)]);
+        return;
+      }
+      let low = 0, high = count - 1;
+      while (high - low > 1) {
+        const middle = (low + high) >> 1;
+        if (samples[middle * 6] <= distance) low = middle; else high = middle;
+      }
+      const a = low * 6, b = high * 6, span = samples[b] - samples[a];
+      const t = span > 0 ? clamp((distance - samples[a]) / span, 0, 1) : 0;
+      for (let i = 0; i < 5; i++) out[i] = samples[a + 1 + i] + t * (samples[b + 1 + i] - samples[a + 1 + i]);
+      const norm = Math.hypot(out[3], out[4]) || 1;
+      out[3] /= norm; out[4] /= norm;
+    },
+  };
+}
+
+// --- 場景物件 ---
+function createMaterial(THREE, options, ambientScale = 1) {
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, depthFunc: THREE.LessDepth, ...options });
+  const patchChunk = (shader, name, from, to, stage = 'fragmentShader') => {
+    const chunk = THREE.ShaderChunk[name];
+    if (!chunk.includes(from)) throw new Error(`Three.js 版本不相容:${name}`);
+    shader[stage] = shader[stage].replace(`#include <${name}>`, chunk.replace(from, to));
+  };
+  material.onBeforeCompile = shader => {
+    // 先減去攝影機位置再旋轉,離原點數公里遠時才不會因精度不足而閃爍(所有物件的頂點都已是世界座標)
+    shader.vertexShader = `attribute float level;\n${shader.vertexShader}`;
+    patchChunk(shader, 'project_vertex', 'mvPosition = modelViewMatrix * mvPosition;',
+      'mvPosition = vec4( mat3( viewMatrix ) * ( mvPosition.xyz - cameraPosition ), 1.0 );', 'vertexShader');
+    shader.vertexShader = shader.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;',
+      `gl_Position = projectionMatrix * mvPosition;\n\tgl_Position.z += level * ${LEVEL_DEPTH} * gl_Position.w;`);
+    // 場景常把方塊當成車站或隧道,從內側觀看;與桌面版相同,背面不翻轉法線
+    patchChunk(shader, 'normal_fragment_begin', 'gl_FrontFacing ? 1.0 : - 1.0', '1.0');
+    const ambient = 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );';
+    patchChunk(shader, 'lights_fragment_begin', ambient, `${ambient}\nirradiance *= ${ambientScale.toFixed(4)};`);
+  };
+  material.customProgramCacheKey = () => `ambient${ambientScale}`;
+  return material;
+}
+
+function createObject(THREE, object, entries, textures, floats, bytes) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(floats(object.position), 3));
+  const normals = new THREE.InterleavedBuffer(bytes(object.normal), 4);
+  geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(normals, 3, 0, true));
+  geometry.setAttribute('level', new THREE.InterleavedBufferAttribute(normals, 1, 3, false));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(floats(object.uv), 2));
+  const materials = [], materialOf = new Map();
+  for (const [first, count, texture] of object.groups) {
+    if (!materialOf.has(texture)) {
+      materialOf.set(texture, materials.length);
+      const color = object.kind === 'trees' ? 0.5 : 1; // 樹的漫射光減半,環境光倍率已補回
+      materials.push(createMaterial(THREE, texture < 0
+        ? { color: new THREE.Color(...object.color).multiplyScalar(color) }
+        : { map: textures[texture], color: new THREE.Color(color, color, color), alphaTest: entries[texture].alpha ? 0.5 : 0 },
+        AMBIENT_SCALE[object.kind]));
+    }
+    geometry.addGroup(first, count, materialOf.get(texture));
+  }
+  const mesh = new THREE.Mesh(geometry, materials);
+  mesh.name = object.kind;
+  mesh.frustumCulled = false; // 每類物件遍布全線
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
+function addTrack(THREE, scene, track, floats) {
+  const add = (object, name) => { object.name = name; object.frustumCulled = false; object.matrixAutoUpdate = false; scene.add(object); };
+  const withUpNormals = positions => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const normals = new Float32Array(positions.length);
+    for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    return geometry;
+  };
+  const ballast = floats(track.ballast), rails = floats(track.rails);
+  if (!ballast.length) return;
+  add(new THREE.Mesh(withUpNormals(ballast), createMaterial(THREE, { color: new THREE.Color(...track.ballastColor) }, AMBIENT_SCALE.track)), 'ballast');
+
+  // 近處是有寬度的軌條,遠處不足一個像素時由線條補上
+  const strips = new Float32Array(rails.length * 3);
+  for (let i = 0, o = 0; i < rails.length; i += 6) {
+    const dx = rails[i + 3] - rails[i], dz = rails[i + 5] - rails[i + 2], norm = Math.hypot(dx, dz) || 1;
+    const sx = -dz / norm * RAIL_WIDTH / 2, sz = dx / norm * RAIL_WIDTH / 2;
+    for (const [end, side] of [[0, 1], [3, 1], [0, -1], [0, -1], [3, 1], [3, -1]]) {
+      strips[o++] = rails[i + end] + sx * side; strips[o++] = rails[i + end + 1]; strips[o++] = rails[i + end + 2] + sz * side;
+    }
+  }
+  const railColor = new THREE.Color(...track.railColor);
+  add(new THREE.Mesh(withUpNormals(strips), createMaterial(THREE, { color: railColor }, AMBIENT_SCALE.track)), 'rails');
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute('position', new THREE.BufferAttribute(rails, 3));
+  add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: railColor })), 'rail-lines');
+}
+
+// --- 天空 ---
+function createSky(THREE, meta, textures) {
+  const group = new THREE.Group(), cache = new Map();
+  const flat = map => new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+  const build = background => {
+    const parts = background.textures.map(index => {
+      const texture = textures[index].clone();
+      texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+      return texture;
+    });
+    let mesh;
+    if (background.type === 'skydome') {
+      // 與 gluSphere(繞 X 軸 -90°)相同的貼圖方向:u=0 在 -Z,往 -X 增加
+      const across = 64, down = 32, positions = [], uvs = [], indices = [];
+      for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) {
+        const longitude = 2 * Math.PI * i / across, polar = Math.PI * j / down;
+        positions.push(-100 * Math.sin(polar) * Math.sin(longitude), 100 * Math.cos(polar), -100 * Math.sin(polar) * Math.cos(longitude));
+        uvs.push(i / across, 1 - j / down);
+        if (i < across && j < down) {
+          const a = j * (across + 1) + i, b = a + across + 1;
+          indices.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setIndex(indices);
+      mesh = new THREE.Mesh(geometry, flat(parts[0]));
+    } else {
+      // 六面天空盒,順序為 +X -X +Y -Y +Z -Z;每面的 [右, 上] 方向取自 OpenGL cube map 的規定
+      const faces = [[[1, 0, 0], [0, 0, -1], [0, -1, 0]], [[-1, 0, 0], [0, 0, 1], [0, -1, 0]],
+                     [[0, 1, 0], [1, 0, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, -1]],
+                     [[0, 0, 1], [1, 0, 0], [0, -1, 0]], [[0, 0, -1], [-1, 0, 0], [0, -1, 0]]];
+      mesh = new THREE.Group();
+      faces.forEach(([center, right, down], face) => {
+        const positions = [], uvs = [];
+        for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+          for (let k = 0; k < 3; k++) positions.push(100 * (center[k] + (2 * s - 1) * right[k] + (2 * t - 1) * down[k]));
+          uvs.push(s, 1 - t); // t 由圖片上緣往下
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        mesh.add(new THREE.Mesh(geometry, flat(parts[face])));
+      });
+    }
+    mesh.traverse(part => { part.frustumCulled = false; });
+    return mesh;
+  };
+  let active;
+  return {
+    group,
+    update(distance, position) {
+      group.position.copy(position);
+      let current = meta.backgrounds[0][1];
+      for (const [from, background] of meta.backgrounds.slice(1)) if (distance >= from) current = background;
+      if (current === active) return;
+      active = current;
+      group.clear();
+      if (!current) return;
+      const key = JSON.stringify(current);
+      if (!cache.has(key)) cache.set(key, build(current));
+      group.add(cache.get(key));
+    },
+  };
+}
+
+function resize(renderer, camera) {
+  const canvas = renderer.domElement, width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height || (canvas.userWidth === width && canvas.userHeight === height)) return;
+  canvas.userWidth = width; canvas.userHeight = height;
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  // 直式螢幕加大垂直視角,左右才不會太窄
+  const half = Math.tan(Math.PI / 8);
+  camera.fov = clamp(2 * Math.atan(half / Math.min(1, camera.aspect)) * 180 / Math.PI, 45, 75);
+  camera.updateProjectionMatrix();
+}
+
+// --- 小地圖(+X 向左、+Z 向上,與桌面版相同) ---
+function createMinimap(meta, route, image) {
+  const canvas = $('map'), context = canvas.getContext('2d');
+  const buildings = new Path2D(), main = new Path2D(), branches = new Path2D();
+  for (const outline of meta.footprints) {
+    for (let i = 0; i < outline.length; i += 2) buildings[i ? 'lineTo' : 'moveTo'](-outline[i], -outline[i + 1]);
+    buildings.closePath();
+  }
+  for (let i = 0; i < route.count; i++) main[i ? 'lineTo' : 'moveTo'](-route.samples[i * 6 + 1], -route.samples[i * 6 + 3]);
+  for (const points of meta.track.branches) points.forEach(([x, z], i) => branches[i ? 'lineTo' : 'moveTo'](-x, -z));
+  let range = 400;
+  const zoom = factor => { range = clamp(range * factor, 50, 5000); };
+  canvas.addEventListener('wheel', event => { event.preventDefault(); zoom(event.deltaY > 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+  // 滑鼠鎖定時游標移不到小地圖上,用與桌面版相同的按鍵縮放
+  addEventListener('keydown', event => {
+    if (event.code !== 'PageUp' && event.code !== 'PageDown') return;
+    event.preventDefault();
+    zoom(event.code === 'PageUp' ? 1 / 1.2 : 1.2);
+  });
+  // 觸控:點一下切換範圍
+  canvas.addEventListener('click', () => { range = range < 300 ? 400 : range < 1000 ? 1500 : range < 3000 ? 5000 : 200; });
+  return {
+    draw([x, , z, forwardX, forwardZ]) {
+      const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
+      if (!size) return;
+      if (canvas.width !== size) canvas.width = canvas.height = size;
+      const scale = size / range;
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.fillStyle = '#39424c';
+      context.fillRect(0, 0, size, size);
+      context.setTransform(scale, 0, 0, scale, size / 2 + x * scale, size / 2 + z * scale);
+      if (image) context.drawImage(image, -meta.map.leftX, -meta.map.topZ, meta.map.width, meta.map.height);
+      context.lineJoin = 'round';
+      // 只畫輪廓:當作地面使用的大方塊填色會蓋住底圖
+      context.lineWidth = size / 200 / scale;
+      context.strokeStyle = 'rgba(120, 60, 215, .8)'; context.stroke(buildings);
+      context.lineWidth = 2.5 * size / 200 / scale;
+      context.strokeStyle = '#ff8000'; context.stroke(branches);
+      context.strokeStyle = '#ff2a2a'; context.stroke(main);
+      const unit = size / 200;
+      context.setTransform(unit, 0, 0, unit, size / 2, size / 2);
+      context.rotate(Math.atan2(-forwardX, forwardZ));
+      context.beginPath();
+      context.moveTo(0, -10); context.lineTo(7, 8); context.lineTo(0, 4); context.lineTo(-7, 8); context.closePath();
+      context.fillStyle = '#ffcf4a'; context.fill();
+      context.lineWidth = 1.5; context.strokeStyle = '#1b1b1b'; context.stroke();
+    },
+  };
+}
+
+// --- 操作 ---
+function bindInput(tram, view) {
+  const input = { go: false, brake: false };
+  const held = { go: new Set(), brake: new Set() };
+  const press = (action, source, down) => {
+    held[action][down ? 'add' : 'delete'](source);
+    input[action] = held[action].size > 0;
+    $(`btn-${action}`).classList.toggle('held', input[action]);
+  };
+  const releaseAll = () => {
+    for (const action of ['go', 'brake']) for (const source of [...held[action]]) press(action, source, false);
+  };
+  const lookAhead = () => { view.yaw = view.pitch = 0; };
+  const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
+  const keys = { KeyW: 'go', ArrowUp: 'go', KeyS: 'brake', ArrowDown: 'brake' };
+
+  addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (keys[event.code]) { event.preventDefault(); press(keys[event.code], event.code, true); return; }
+    if (event.repeat) return;
+    if (event.code === 'KeyV') lookAhead();
+    else if (event.code === 'KeyM') toggleMap();
+    else if (event.code === 'KeyR') { tram.distance = tram.speed = 0; lookAhead(); }
+    else if (event.code === 'KeyL') tram.looping = !tram.looping;
+    else if (event.code === 'Escape') $('help').hidden = true;
+  });
+  addEventListener('keyup', event => { if (keys[event.code]) press(keys[event.code], event.code, false); });
+  addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', releaseAll);
+  addEventListener('contextmenu', event => event.preventDefault());
+
+  for (const action of ['go', 'brake']) {
+    const button = $(`btn-${action}`);
+    button.addEventListener('pointerdown', event => { button.setPointerCapture(event.pointerId); press(action, 'pointer', true); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => press(action, 'pointer', false));
+    button.addEventListener('keydown', event => { if (event.code === 'Space' || event.code === 'Enter') press(action, 'button', true); });
+    button.addEventListener('keyup', () => press(action, 'button', false));
+  }
+  $('btn-front').addEventListener('click', lookAhead);
+  $('btn-map').addEventListener('click', toggleMap);
+  $('btn-help').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
+  $('btn-start').addEventListener('click', event => {
+    $('help').hidden = true;
+    if (event.pointerType !== 'touch' && matchMedia('(pointer: fine)').matches) lockMouse();
+  });
+
+  // 滑鼠:點一下鎖定,移動即可轉頭,Esc 解除;觸控,或瀏覽器不允許鎖定時,改用拖曳
+  const canvas = $('view');
+  let pointer = null, lastX = 0, lastY = 0;
+  const isLocked = () => document.pointerLockElement === canvas;
+  const endDrag = () => { pointer = null; canvas.classList.remove('dragging'); };
+  const lockMouse = async () => {
+    try { await canvas.requestPointerLock(); } catch { /* 剛按 Esc 後短時間內會被拒絕,此時仍可拖曳 */ }
+  };
+  const look = (yaw, pitch) => {
+    view.yaw += yaw;
+    view.pitch = clamp(view.pitch + pitch, -1.5, 1.5);
+  };
+  document.addEventListener('pointerlockchange', () => {
+    endDrag();
+    $('lock-hint').hidden = !isLocked();
+  });
+  document.addEventListener('mousemove', event => {
+    if (isLocked()) look(-event.movementX * LOCKED_SENSITIVITY, -event.movementY * LOCKED_SENSITIVITY);
+  });
+  canvas.addEventListener('pointerdown', event => {
+    if (pointer !== null || isLocked()) return;
+    pointer = event.pointerId; lastX = event.clientX; lastY = event.clientY;
+    canvas.setPointerCapture(pointer); canvas.classList.add('dragging');
+    if (event.pointerType === 'mouse' && event.button === 0) lockMouse();
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (event.pointerId !== pointer || isLocked()) return;
+    // 抓著景物拖動:往右拖,視線轉向左
+    const perPixel = Math.PI / 2 / Math.max(400, Math.min(innerWidth, innerHeight));
+    look((event.clientX - lastX) * perPixel, (event.clientY - lastY) * perPixel);
+    lastX = event.clientX; lastY = event.clientY;
+  });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, event => {
+    if (event.pointerId === pointer) endDrag();
+  });
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault();
+    tram.speed = clamp(tram.speed - Math.sign(event.deltaY) * 0.5, -TRAM.max, TRAM.max);
+  }, { passive: false });
+  return input;
+}

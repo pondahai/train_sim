@@ -1260,6 +1260,94 @@ def draw_sphere(radius, texture_id=None, slices=16, stacks=16,
     # glEnable(GL_TEXTURE_2D) # 如果希望保持啟用
 
 
+# --- 屋頂幾何（桌面版繪製與網頁匯出共用） ---
+def _roof_face(vertices, corners, local_uvs, uv_rect, normal):
+    """加入一個面：三角形或以對角線切成兩個三角形的四邊形。"""
+    face = [[*p, *normal, *map_local_uv_to_atlas_subrect(u, v, uv_rect)] for p, (u, v) in zip(corners, local_uvs)]
+    for k in range(1, len(face) - 1):
+        vertices += [face[0], face[k], face[k + 1]]
+
+
+def _unit_or(vector, fallback):
+    length = np.linalg.norm(vector)
+    return vector / length if length > 1e-6 else np.asarray(fallback, dtype=float)
+
+
+def _finish_roof_mesh(vertices):
+    mesh = np.array(vertices, dtype=np.float32).reshape(-1, 8)
+    mesh.flags.writeable = False # 結果有快取，由呼叫者共用
+    return mesh
+
+
+def _draw_mesh_immediate(mesh):
+    glBegin(GL_TRIANGLES)
+    for x, y, z, nx, ny, nz, u, v in mesh.tolist():
+        glNormal3f(nx, ny, nz)
+        glTexCoord2f(u, v)
+        glVertex3f(x, y, z)
+    glEnd()
+
+
+@lru_cache(maxsize=1024)
+def generate_gableroof_mesh_data(base_width, base_length, ridge_height_offset, ridge_x_pos_offset,
+                                 eave_overhang_x, eave_overhang_z):
+    """人字形屋頂的三角形頂點 (n, 8) [位置, 法線, UV]，原點在屋簷高度的基底中心。"""
+    layout = DEFAULT_UV_LAYOUTS["gableroof"]
+    hw, hl = base_width / 2.0, base_length / 2.0
+    ridge_x, ridge_y = ridge_x_pos_offset, ridge_height_offset
+    left_x, right_x = -hw - eave_overhang_x, hw + eave_overhang_x
+    front_z, back_z = -hl - eave_overhang_z, hl + eave_overhang_z
+
+    # 懸挑部分沿著斜面往下延伸
+    run_left, run_right = ridge_x + hw, hw - ridge_x
+    left_y = 0.0 if math.isclose(run_left, 0) else -eave_overhang_x * ridge_y / run_left
+    right_y = 0.0 if math.isclose(run_right, 0) else -eave_overhang_x * ridge_y / run_right
+
+    front_left, back_left = (left_x, left_y, front_z), (left_x, left_y, back_z)
+    front_right, back_right = (right_x, right_y, front_z), (right_x, right_y, back_z)
+    ridge_front, ridge_back = (ridge_x, ridge_y, front_z), (ridge_x, ridge_y, back_z)
+
+    vertices = []
+    slope_uvs = [(0, 0), (0, 1), (1, 1), (1, 0)]
+    if not math.isclose(ridge_x, left_x):
+        normal = _unit_or(np.cross(np.subtract(back_left, front_left), np.subtract(ridge_front, front_left)), (0, 1, 0))
+        _roof_face(vertices, [front_left, back_left, ridge_back, ridge_front], slope_uvs, layout["left_slope"], normal)
+    if not math.isclose(ridge_x, right_x):
+        normal = _unit_or(np.cross(np.subtract(ridge_back, ridge_front), np.subtract(front_right, ridge_front)), (0, 1, 0))
+        _roof_face(vertices, [ridge_front, ridge_back, back_right, front_right], slope_uvs, layout["right_slope"], normal)
+    if base_width > 1e-6:
+        gable_uvs = [(0, 0), (1, 0), (0.5, 1)]
+        _roof_face(vertices, [(-hw, 0.0, -hl), (hw, 0.0, -hl), (ridge_x, ridge_y, -hl)], gable_uvs, layout["front_gable"], (0, 0, -1))
+        _roof_face(vertices, [(hw, 0.0, hl), (-hw, 0.0, hl), (ridge_x, ridge_y, hl)], gable_uvs, layout["back_gable"], (0, 0, 1))
+    return _finish_roof_mesh(vertices)
+
+
+@lru_cache(maxsize=1024)
+def generate_flexroof_mesh_data(base_w, base_l, top_w, top_l, height, top_off_x, top_off_z,
+                                uv_layout_key="flexroof_layout"):
+    """上下底可不同大小的屋頂的三角形頂點 (n, 8) [位置, 法線, UV]，原點在下底中心。"""
+    layout = DEFAULT_UV_LAYOUTS[uv_layout_key]
+    signs = [(-1, -1), (1, -1), (1, 1), (-1, 1)] # 西北、東北、東南、西南
+    bottom = [np.array([sx * base_w / 2.0, 0.0, sz * base_l / 2.0]) for sx, sz in signs]
+    top = [np.array([top_off_x + sx * top_w / 2.0, height, top_off_z + sz * top_l / 2.0]) for sx, sz in signs]
+
+    vertices = []
+    quad_uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    if top_w > 1e-6 and top_l > 1e-6:
+        _roof_face(vertices, [top[3], top[2], top[1], top[0]], quad_uvs, layout["top_face"], (0, 1, 0))
+    for k, (face, outward) in enumerate([("side_z_neg", (0, 0, -1)), ("side_x_pos", (1, 0, 0)),
+                                         ("side_z_pos", (0, 0, 1)), ("side_x_neg", (-1, 0, 0))]):
+        b1, b2, t1, t2 = bottom[k], bottom[(k + 1) % 4], top[k], top[(k + 1) % 4]
+        normal = np.cross(b2 - b1, t1 - b1)
+        if np.dot(normal, outward) < 0: normal = -normal
+        normal = _unit_or(normal, outward)
+        if np.linalg.norm(t1 - t2) < 1e-5: # 頂邊退化成點
+            _roof_face(vertices, [b1, b2, t1], [(0, 0), (1, 0), (0.5, 1)], layout[face], normal)
+        else:
+            _roof_face(vertices, [b1, b2, t2, t1], quad_uvs, layout[face], normal)
+    return _finish_roof_mesh(vertices)
+
+
 def draw_gableroof(
     # 核心幾何參數
     base_width,          # 屋頂基底寬度 (山牆方向)
@@ -1294,149 +1382,9 @@ def draw_gableroof(
         glColor3f(0.6, 0.2, 0.2) # 無紋理時的屋頂顏色 (例如棕紅色)
 
     # 1. 獲取此屋頂的UV佈局
-    uv_layout = DEFAULT_UV_LAYOUTS.get("gableroof")
-    if not uv_layout:
-        print("警告: 未找到 gableroof 的UV佈局！紋理可能無法正確顯示。")
-        # 可以設計一個回退的UV方案，或者直接返回
+    _draw_mesh_immediate(generate_gableroof_mesh_data(
+        base_width, base_length, ridge_height_offset, ridge_x_pos_offset, eave_overhang_x, eave_overhang_z))
 
-    # 2. 計算頂點 (在屋頂的局部座標系中)
-    # 局部座標系原點 (0,0,0) 可以視為屋頂基底矩形的中心，Y=0 在屋簷高度。
-    
-    # 屋簷Y座標在局部系統中為0
-    e_y = 0.0 
-    # 屋脊Y座標
-    r_y = ridge_height_offset 
-    # 屋脊X座標（考慮了非對稱偏移）
-    r_x = ridge_x_pos_offset 
-
-    # 基底半寬和半長
-    hw = base_width / 2.0
-    hl = base_length / 2.0
-
-    # 計算帶有懸挑的屋簷邊界
-    e_lx = -hw - eave_overhang_x  # 左懸挑邊緣X
-    e_rx =  hw + eave_overhang_x  # 右懸挑邊緣X
-    e_fz = -hl - eave_overhang_z  # 前懸挑邊緣Z (屋脊開始處)
-    e_bz =  hl + eave_overhang_z  # 後懸挑邊緣Z (屋脊結束處)
-
-    # 屋脊的Z座標範圍也受懸挑影響
-    r_fz_actual = e_fz
-    r_bz_actual = e_bz
-
-
-    # 計算懸挑後屋簷點的Y座標
-    e_y_base = 0.0 
-    e_y_overhang_left = e_y_base # 預設與基底屋簷同高
-    e_y_overhang_right = e_y_base # 預設與基底屋簷同高
-
-    # 計算左斜面的X方向坡度 (dy/dx)
-    dx_slope_left = r_x - (-hw) # 從牆體左邊緣到屋脊的X距離
-    if not math.isclose(dx_slope_left, 0):
-        slope_y_per_x_left = (r_y - e_y_base) / dx_slope_left
-        e_y_overhang_left = e_y_base - (eave_overhang_x * slope_y_per_x_left)
-    # else: 如果 dx_slope_left 為0 (屋脊在牆體左邊緣)，則左斜面是垂直的或不存在，
-    #       eave_overhang_x 對其Y座標無影響，或者說這個懸挑沒有幾何意義。
-    #       這種情況下，e_y_overhang_left 保持 e_y_base。
-
-    # 計算右斜面的X方向坡度 (dy/dx)
-    dx_slope_right = hw - r_x # 從屋脊到牆體右邊緣的X距離
-    if not math.isclose(dx_slope_right, 0):
-        slope_y_per_x_right = (r_y - e_y_base) / dx_slope_right
-        e_y_overhang_right = e_y_base - (eave_overhang_x * slope_y_per_x_right)
-    # else: 屋脊在牆體右邊緣，右斜面垂直或不存在。
-    
-    # 定義8個主要的屋頂角點
-    # 屋簷角點 (Eave Corners) - 4個
-    ec_fl = [e_lx, e_y_overhang_left, e_fz] # 前左
-    ec_fr = [e_rx, e_y_overhang_right, e_fz] # 前右
-    ec_bl = [e_lx, e_y_overhang_left, e_bz] # 後左
-    ec_br = [e_rx, e_y_overhang_right, e_bz] # 後右
-    
-    # 屋脊角點 (Ridge Corners) - 2個 (如果屋脊X偏移為0，則X為0)
-    rc_f = [r_x, r_y, r_fz_actual] # 前
-    rc_b = [r_x, r_y, r_bz_actual] # 後
-
-    # --- 開始繪製各個面 ---
-    
-    # 左斜屋頂面 (Left Slope)
-    # 頂點順序 (例如，從前下角開始，逆時針，確保法線朝外上)
-    # LS1: ec_fl (前左屋簷)
-    # LS2: ec_bl (後左屋簷)
-    # LS3: rc_b  (後屋脊)
-    # LS4: rc_f  (前屋脊)
-    if not math.isclose(r_x, e_lx): # 只有當屋脊不與左屋簷重合時才繪製
-        glBegin(GL_QUADS)
-        norm_ls = np.cross(np.subtract(ec_bl,ec_fl), np.subtract(rc_f,ec_fl))
-        norm_ls_mag = np.linalg.norm(norm_ls)
-        if norm_ls_mag > 1e-6: glNormal3fv(norm_ls / norm_ls_mag)
-        else: glNormal3f(0,1,0) # Fallback
-
-        uv_r_ls = uv_layout.get("left_slope", (0,0,1,1)) # 獲取UV子矩形，帶預設
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_r_ls)); glVertex3fv(ec_fl) # 局部UV (0,0)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,1,uv_r_ls)); glVertex3fv(ec_bl) # 局部UV (0,1)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,1,uv_r_ls)); glVertex3fv(rc_b)  # 局部UV (1,1)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_r_ls)); glVertex3fv(rc_f)  # 局部UV (1,0)
-        glEnd()
-
-    # 右斜屋頂面 (Right Slope)
-    # 頂點順序 (例如，從前屋脊開始，逆時針)
-    # RS1: rc_f  (前屋脊)
-    # RS2: rc_b  (後屋脊)
-    # RS3: ec_br (後右屋簷)
-    # RS4: ec_fr (前右屋簷)
-    if not math.isclose(r_x, e_rx): # 只有當屋脊不與右屋簷重合時才繪製
-        glBegin(GL_QUADS)
-        norm_rs = np.cross(np.subtract(rc_b,rc_f), np.subtract(ec_fr,rc_f))
-        norm_rs_mag = np.linalg.norm(norm_rs)
-        if norm_rs_mag > 1e-6: glNormal3fv(norm_rs / norm_rs_mag)
-        else: glNormal3f(0,1,0)
-
-        uv_r_rs = uv_layout.get("right_slope", (0,0,1,1))
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_r_rs)); glVertex3fv(rc_f)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,1,uv_r_rs)); glVertex3fv(rc_b)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,1,uv_r_rs)); glVertex3fv(ec_br)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_r_rs)); glVertex3fv(ec_fr)
-        glEnd()
-
-    # 山牆的繪製 (三角形)
-    # 山牆的基底是 base_width，而不是懸挑後的寬度
-    # 局部座標系中，山牆在 Z = -hl 和 Z = +hl 的平面上
-    
-    # 前山牆 (Front Gable, Z = -hl)
-    # 頂點 (逆時針，法線朝 -Z)
-    fg_v1 = [-hw, e_y, -hl]  # 左下
-    fg_v2 = [ hw, e_y, -hl]  # 右下
-    fg_v3 = [r_x, r_y, -hl]  # 頂點 (屋脊在前山牆平面上的投影)
-    if base_width > 1e-6: # 確保山牆有寬度
-        glBegin(GL_TRIANGLES)
-        norm_fg = np.array([0,0,-1.0]) # 簡化法線，實際應計算
-        # 如果要精確法線：np.cross(np.subtract(fg_v2,fg_v1), np.subtract(fg_v3,fg_v1))
-        glNormal3fv(norm_fg)
-        uv_r_fg = uv_layout.get("front_gable", (0,0,1,1))
-        # 三角形的UV映射到方形區域，這裡用簡單的映射
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_r_fg)); glVertex3fv(fg_v1) # 方形左下
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_r_fg)); glVertex3fv(fg_v2) # 方形右下
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0.5,1,uv_r_fg)); glVertex3fv(fg_v3)# 方形頂中
-        glEnd()
-
-    # 後山牆 (Back Gable, Z = +hl)
-    # 頂點 (逆時針，法線朝 +Z)
-    bg_v1 = [ hw, e_y,  hl]  # 右下 (從+Z方向看是左下)
-    bg_v2 = [-hw, e_y,  hl]  # 左下 (從+Z方向看是右下)
-    bg_v3 = [r_x, r_y,  hl]  # 頂點
-    if base_width > 1e-6:
-        glBegin(GL_TRIANGLES)
-        norm_bg = np.array([0,0,1.0]) # 簡化法線
-        glNormal3fv(norm_bg)
-        uv_r_bg = uv_layout.get("back_gable", (0,0,1,1))
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_r_bg)); glVertex3fv(bg_v1)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_r_bg)); glVertex3fv(bg_v2)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0.5,1,uv_r_bg)); glVertex3fv(bg_v3)
-        glEnd()
-
-
-
-    # 3. 恢復OpenGL狀態
     if alpha_testing_was_enabled_this_call:
         glDisable(GL_ALPHA_TEST)
     if texture_id is not None and glIsTexture(texture_id):
@@ -1484,113 +1432,9 @@ def draw_flexroof(
         glDisable(GL_BLEND)
 
     # 1. 獲取此屋頂的UV佈局 (使用內部固定的鍵名)
-    uv_layout_map = DEFAULT_UV_LAYOUTS.get(uv_layout_key_internal)
-    if not uv_layout_map:
-        print(f"警告: 未找到 flexroof 的UV佈局 (鍵: '{uv_layout_key_internal}')！紋理可能無法正確顯示。")
-        # Fallback: 創建一個空的 uv_layout_map，這樣 get 不會失敗，但紋理會是 (0,0)
-        uv_layout_map = {} 
+    _draw_mesh_immediate(generate_flexroof_mesh_data(
+        base_w, base_l, top_w, top_l, height, top_off_x, top_off_z, uv_layout_key_internal))
 
-    # 2. 計算8個頂點的局部座標
-    # 下底面中心在 (0,0,0)，Y=0
-    # 上底面中心在 (top_off_x, height, top_off_z)，Y=height
-
-    # 下底面頂點 (Y=0)
-    b_half_w, b_half_l = base_w / 2.0, base_l / 2.0
-    v_bottom_fnw = np.array([-b_half_w, 0.0, -b_half_l]) # 前西北 (Front-North-West)
-    v_bottom_fne = np.array([ b_half_w, 0.0, -b_half_l]) # 前東北
-    v_bottom_fse = np.array([ b_half_w, 0.0,  b_half_l]) # 前東南
-    v_bottom_fsw = np.array([-b_half_w, 0.0,  b_half_l]) # 前西南
-
-    # 上底面頂點 (Y=height)，相對於上底中心 (top_off_x, height, top_off_z)
-    t_half_w, t_half_l = top_w / 2.0, top_l / 2.0
-    v_top_fnw = np.array([top_off_x - t_half_w, height, top_off_z - t_half_l])
-    v_top_fne = np.array([top_off_x + t_half_w, height, top_off_z - t_half_l])
-    v_top_fse = np.array([top_off_x + t_half_w, height, top_off_z + t_half_l])
-    v_top_fsw = np.array([top_off_x - t_half_w, height, top_off_z + t_half_l])
-
-    # 3. 開始繪製各個面
-    
-
-    # 頂面 (Top Face, Y = height) - 只有當 top_w 和 top_l 都大於0時才繪製四邊形
-    if top_w > 1e-6 and top_l > 1e-6: # 使用小容差比較浮點數
-        uv_r_top = uv_layout_map.get("top_face", (0,0,0,0)) # 提供預設以防鍵缺失
-        glNormal3f(0, 1, 0) # 法線朝上
-        # 頂點順序：v_top_fsw, v_top_fse, v_top_fne, v_top_fnw (例如，從+Z邊的左點開始逆時針)
-        # 對應局部UV： (0,0), (1,0), (1,1), (0,1)
-        glBegin(GL_QUADS)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_r_top)); glVertex3fv(v_top_fsw)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_r_top)); glVertex3fv(v_top_fse)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(1,1,uv_r_top)); glVertex3fv(v_top_fne)
-        glTexCoord2f(*map_local_uv_to_atlas_subrect(0,1,uv_r_top)); glVertex3fv(v_top_fnw)
-        glEnd()
-        
-    # 底面 (Bottom Face, Y = 0) - 通常不需要渲染，但可以保留邏輯
-    # uv_r_bottom = uv_layout_map.get("bottom_face", (0,0,0,0))
-    # glNormal3f(0, -1, 0)
-    # # 順序：v_bottom_fnw, v_bottom_fne, v_bottom_fse, v_bottom_fsw (例如，從-Z邊的左點開始逆時針)
-    # glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_r_bottom)); glVertex3fv(v_bottom_fnw)
-    # glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_r_bottom)); glVertex3fv(v_bottom_fne)
-    # glTexCoord2f(*map_local_uv_to_atlas_subrect(1,1,uv_r_bottom)); glVertex3fv(v_bottom_fse)
-    # glTexCoord2f(*map_local_uv_to_atlas_subrect(0,1,uv_r_bottom)); glVertex3fv(v_bottom_fsw)
-
-
-    # 輔助函數，用於繪製一個側面 (可以是四邊形或三角形)
-    def draw_side_face(v_bottom_1, v_bottom_2, v_top_1, v_top_2, uv_rect_info, expected_normal_approx):
-        # expected_normal_approx 是一個大致的期望法線方向，用於校驗計算出的法線
-        
-        # 判斷頂部邊是否退化成一個點 (即 v_top_1 和 v_top_2 非常接近)
-        # 這裡的 v_top_1 和 v_top_2 是指構成這個特定側面頂邊的兩個上部頂點
-        is_top_edge_degenerate = np.linalg.norm(v_top_1 - v_top_2) < 1e-5 
-
-        if is_top_edge_degenerate: # 頂部退化成點 -> 側面是三角形
-            # 三角形頂點: v_bottom_1, v_bottom_2, v_top_1 (或 v_top_2，它們是同一個點)
-            p_apex_side = v_top_1 
-            normal_calc = np.cross(v_bottom_2 - v_bottom_1, p_apex_side - v_bottom_1)
-            # 進行法線方向校驗和標準化
-            if np.dot(normal_calc, expected_normal_approx) < 0: normal_calc = -normal_calc
-            norm_val = np.linalg.norm(normal_calc)
-            if norm_val > 1e-6: glNormal3fv(normal_calc / norm_val)
-            else: glNormal3fv(expected_normal_approx) # Fallback
-
-            glBegin(GL_TRIANGLES)
-            glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_rect_info)); glVertex3fv(v_bottom_1)
-            glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_rect_info)); glVertex3fv(v_bottom_2)
-            glTexCoord2f(*map_local_uv_to_atlas_subrect(0.5,1,uv_rect_info)); glVertex3fv(p_apex_side)
-            glEnd()
-        else: # 側面是四邊形
-            # 四邊形頂點: v_bottom_1, v_bottom_2, v_top_2, v_top_1 (確保順序)
-            normal_calc = np.cross(v_bottom_2 - v_bottom_1, v_top_1 - v_bottom_1) # 用 p0,p1,p3
-             # 進行法線方向校驗和標準化
-            if np.dot(normal_calc, expected_normal_approx) < 0: normal_calc = -normal_calc
-            norm_val = np.linalg.norm(normal_calc)
-            if norm_val > 1e-6: glNormal3fv(normal_calc / norm_val)
-            else: glNormal3fv(expected_normal_approx)
-
-            glBegin(GL_QUADS)
-            glTexCoord2f(*map_local_uv_to_atlas_subrect(0,0,uv_rect_info)); glVertex3fv(v_bottom_1)
-            glTexCoord2f(*map_local_uv_to_atlas_subrect(1,0,uv_rect_info)); glVertex3fv(v_bottom_2)
-            glTexCoord2f(*map_local_uv_to_atlas_subrect(1,1,uv_rect_info)); glVertex3fv(v_top_2)
-            glTexCoord2f(*map_local_uv_to_atlas_subrect(0,1,uv_rect_info)); glVertex3fv(v_top_1)
-            glEnd()
-
-    # 四個側面
-    
-    # -Z 面
-    draw_side_face(v_bottom_fnw, v_bottom_fne, v_top_fnw, v_top_fne, 
-                   uv_layout_map.get("side_z_neg", (0,0,0,0)), np.array([0,0,-1.0]))
-    # +X 面
-    draw_side_face(v_bottom_fne, v_bottom_fse, v_top_fne, v_top_fse, 
-                   uv_layout_map.get("side_x_pos", (0,0,0,0)), np.array([1.0,0,0]))
-    # +Z 面
-    draw_side_face(v_bottom_fse, v_bottom_fsw, v_top_fse, v_top_fsw, 
-                   uv_layout_map.get("side_z_pos", (0,0,0,0)), np.array([0,0,1.0]))
-    # -X 面
-    draw_side_face(v_bottom_fsw, v_bottom_fnw, v_top_fsw, v_top_fnw, 
-                   uv_layout_map.get("side_x_neg", (0,0,0,0)), np.array([-1.0,0,0]))
-    
-
-
-    # 4. 恢復OpenGL狀態
     if alpha_testing_was_enabled_this_call:
         glDisable(GL_ALPHA_TEST)
     
@@ -2267,10 +2111,8 @@ def _mesh_to_world(mesh, x, y, z, rotation, uv):
     return np.hstack([position, normal, uv])
 
 
-def _building_batch_item(data):
-    """返回 (材質, 世界座標頂點)；UV 變換與 BUILDING_VERTEX_SHADER 相同。無法繪製的物件返回 None。"""
-    if len(data) < 23 or data[20] is None or data[22] == 0:
-        return None
+# 以下函數把場景物件轉成世界座標頂點，UV 已套用與著色器相同的變換；不需要 OpenGL，網頁匯出也會用到。
+def building_world_vertices(data):
     mesh = generate_cube_mesh_data(data[7], data[8], data[9])[0].reshape(-1, 8)
     scale = [s if abs(s) >= 0.0001 else (-0.0001 if s < 0.0 else 0.0001) for s in data[14:16]]
     uv = mesh[:, 6:8].astype(np.float64) * scale
@@ -2281,39 +2123,64 @@ def _building_batch_item(data):
         uv = np.column_stack([c * u + s * v + 0.5, -s * u + c * v + 0.5])
     uv = uv + (data[10], data[11])
     rotation = get_yxz_intrinsic_composite_rotation_4x4(data[4], data[5], data[6])
-    material = (data[17] or None, bool(data[18]))
-    return material, _mesh_to_world(mesh, data[1], data[2], data[3], rotation, uv)
+    return _mesh_to_world(mesh, data[1], data[2], data[3], rotation, uv)
 
 
-def _cylinder_batch_item(data):
-    """同 _building_batch_item；UV 變換與逐物件繪製加上 CYLINDER_VERTEX_SHADER 相同。"""
-    if len(data) < 22 or data[19] is None or data[21] == 0:
-        return None
+def _repeat_length_to_scale(lengths):
+    """uv_mode 0 的 uscale/vscale 是每次重複的長度，取倒數得到 UV 倍率。"""
+    return [1.0 / (s if abs(s) > 1e-6 else 1e-6) for s in lengths]
+
+
+def cylinder_world_vertices(data):
     mesh = generate_cylinder_mesh_data(data[7], data[8])[0].reshape(-1, 8)
-    scale = data[13:15]
-    if data[12] == 0: # uv_mode 0：scale 是每次重複的長度，取倒數
-        scale = [1.0 / (s if abs(s) > 1e-6 else 1e-6) for s in scale]
+    scale = _repeat_length_to_scale(data[13:15]) if data[12] == 0 else data[13:15]
     scale = [s if abs(s) >= 0.0001 else 0.0001 for s in scale]
     uv = mesh[:, 6:8].astype(np.float64) * scale + (data[9], data[10])
     rotation = get_yzx_intrinsic_composite_rotation_4x4(data[4], data[5], data[6])
-    material = (data[16] or None, bool(data[17]))
-    return material, _mesh_to_world(mesh, data[1], data[2], data[3], rotation, uv)
+    return _mesh_to_world(mesh, data[1], data[2], data[3], rotation, uv)
 
 
-def _tree_batch_item(data):
-    """同 _building_batch_item；樹只有平移，頂點為 [位置, UV]，一律做 alpha 測試。"""
-    if len(data) < 11 or data[8] is None or data[10] == 0:
-        return None
+def tree_world_vertices(data):
+    """樹只有平移，頂點為 [位置, UV]。"""
     vertices = generate_tree_mesh_data(data[4])[0].reshape(-1, 5).astype(np.float64)
     vertices[:, :3] += data[1:4]
-    return (data[5] or None, True), vertices
+    return vertices
 
 
-# (scene 屬性, 轉換函數, 各頂點屬性的分量數)
+def sphere_world_vertices(data):
+    mesh = generate_sphere_mesh_data(data[7])[0].reshape(-1, 8)
+    scale = _repeat_length_to_scale(data[13:15]) if data[12] == 0 else (1.0, 1.0)
+    uv = mesh[:, 6:8].astype(np.float64) * scale + (data[9], data[10])
+    rotation = get_yxz_intrinsic_composite_rotation_4x4(data[4], data[5], data[6])
+    return _mesh_to_world(mesh, data[1], data[2], data[3], rotation, uv)
+
+
+def hill_world_vertices(data):
+    """把三角形條帶拆成獨立三角形，並略過列與列之間的銜接三角形。"""
+    resolution = 20
+    strip = generate_hill_mesh_data(*data[1:10], resolution=resolution)[0].reshape(-1, 8)
+    rows = strip.reshape(resolution, -1, 8)
+    return np.concatenate([rows[:, k:k + 3] for k in range(rows.shape[1] - 2)], axis=1).reshape(-1, 8)
+
+
+def gableroof_world_vertices(data):
+    mesh = generate_gableroof_mesh_data(*data[7:13])
+    rotation = get_yxz_intrinsic_composite_rotation_4x4(data[4], data[5], data[6])
+    return _mesh_to_world(mesh, data[1], data[2], data[3], rotation, mesh[:, 6:8])
+
+
+def flexroof_world_vertices(data):
+    mesh = generate_flexroof_mesh_data(*data[7:14])
+    rotation = get_yxz_intrinsic_composite_rotation_4x4(data[4], data[5], data[6])
+    return _mesh_to_world(mesh, data[1], data[2], data[3], rotation, mesh[:, 6:8])
+
+
+# (scene 屬性, 頂點函數, 各頂點屬性的分量數, VAO 索引, 紋理 ID 索引, alpha 旗標索引或 None 表示一律有 alpha)
+# 頂點數固定放在 VAO 索引 + 2
 _STATIC_BATCH_SPECS = [
-    ('buildings', _building_batch_item, (3, 3, 2)),
-    ('cylinders', _cylinder_batch_item, (3, 3, 2)),
-    ('trees',     _tree_batch_item,     (3, 2)),
+    ('buildings', building_world_vertices, (3, 3, 2), 20, 17, 18),
+    ('cylinders', cylinder_world_vertices, (3, 3, 2), 19, 16, 17),
+    ('trees',     tree_world_vertices,     (3, 2),     8,  5, None),
 ]
 
 
@@ -2323,12 +2190,15 @@ def create_static_batches(scene):
     須在各物件自己的緩衝區建立之後呼叫；沒有批次的類別會退回逐物件繪製。
     """
     cleanup_static_batches(scene)
-    for attr, to_batch_item, attribute_sizes in _STATIC_BATCH_SPECS:
+    for attr, world_vertices, attribute_sizes, vao_index, texture_index, alpha_index in _STATIC_BATCH_SPECS:
         try:
-            items = [to_batch_item(data) for _line_id, data in getattr(scene, attr)]
-            items = [item for item in items if item is not None]
-            if items:
-                materials, vertex_arrays = zip(*items)
+            # 沒有自己緩衝區的物件在逐物件繪製時也不會出現
+            drawable = [data for _line_id, data in getattr(scene, attr)
+                        if len(data) > vao_index + 2 and data[vao_index] is not None and data[vao_index + 2]]
+            if drawable:
+                materials = [(data[texture_index] or None, alpha_index is None or bool(data[alpha_index]))
+                             for data in drawable]
+                vertex_arrays = [world_vertices(data) for data in drawable]
                 scene.static_batches[attr] = StaticBatches(materials, vertex_arrays, attribute_sizes)
         except Exception as e:
             print(f"警告: 合併 {attr} 失敗，改用逐物件繪製: {e}")

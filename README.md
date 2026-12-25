@@ -105,6 +105,8 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 | scene_editor.py      | PyQt5 GUI 場景編輯器，可視化修改 scene.txt            |
 | texture_loader.py    | 紋理圖片載入與 OpenGL 快取管理                        |
 | frustum_culling.py   | 視錐體剔除邏輯，判斷物件是否在視野內                  |
+| web_export.py        | 把場景匯出成可離線開啟的單一 HTML                     |
+| web/                 | 網頁版的範本、檢視器與內嵌的 Three.js (MIT)            |
 | static_batching.py   | 把靜態物件合併成少量 draw call                        |
 | shaders_inline.py    | 內嵌 GLSL Shader 程式碼 (山丘、建築等)                |
 
@@ -156,6 +158,14 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 ### frustum_culling.py
 - 實作 `Frustum` 類別，從 OpenGL 矩陣提取視錐體平面。
 - 提供 `is_point_visible` 與 `is_sphere_visible` 方法，用於剔除視野外的物件。
+
+### web_export.py 與 web/
+- 編輯器 `File` → `匯出成網頁`，或命令列 `python web_export.py scene.txt [輸出.html]`。
+- 產生的 HTML 已包含幾何、貼圖與 Three.js，不需安裝或連網，用瀏覽器開啟即可開車，支援觸控。
+- 這是單向匯出，無法再匯入編輯器；原稿仍是場景 `.txt`。
+- `web_export.py` 只負責輸出場景資料，顯示與操作都在 `web/viewer.js`；修改網頁效果只需改後者再重新匯出。
+- 不含駕駛艙。需要支援 WebGL 2 與 `DecompressionStream` 的瀏覽器（Chrome 80、Safari 16.4、Firefox 113 以上）。
+- 公開分享前，請自行確認貼圖與底圖的授權。
 
 ### static_batching.py
 - 把建築、圓柱、樹的頂點轉成世界座標，依材質合併成批次，載入場景時建立一次。

@@ -3,6 +3,7 @@ import sys
 import os
 import time # 用於計算 dt
 import json # <--- 新增导入
+from concurrent.futures import ThreadPoolExecutor
 # --- 新增：導入剪貼簿 ---
 from PyQt5 import QtWidgets
 from PyQt5.QtWidgets import (
@@ -12,10 +13,10 @@ from PyQt5.QtWidgets import (
     QDockWidget, QFileDialog  # 用於可停靠視窗
 )
 # --- 新增：導入 KeySequence ---
-from PyQt5.QtCore import Qt, pyqtSignal, QPoint, QTimer, QStandardPaths, pyqtSlot # QTimer 用於預覽更新
+from PyQt5.QtCore import Qt, pyqtSignal, QPoint, QTimer, QStandardPaths, QUrl, pyqtSlot # QTimer 用於預覽更新
 from PyQt5.QtOpenGL import QGLWidget
 # --- 新增：導入 Clipboard 和 KeySequence ---
-from PyQt5.QtGui import QFont, QFontMetrics, QCursor, QKeySequence, QClipboard # QCursor 用於滑鼠鎖定
+from PyQt5.QtGui import QDesktopServices, QFont, QFontMetrics, QCursor, QKeySequence, QClipboard # QCursor 用於滑鼠鎖定
 from OpenGL.GL import *
 from OpenGL.GLU import *
 import pygame
@@ -28,6 +29,7 @@ import scene_parser
 import renderer
 import minimap_renderer
 import texture_loader
+import web_export
 from scene_parser import Scene
 from camera import Camera # 用於 3D 預覽攝影機
 
@@ -2189,6 +2191,13 @@ class SceneEditorWindow(QMainWindow):
 
         file_menu.addSeparator()
 
+        export_web_action = QAction('匯出成網頁(&W)...', self)
+        export_web_action.setStatusTip('把目前編輯的路線打包成單一 HTML，不需安裝即可在瀏覽器開車')
+        export_web_action.triggered.connect(self.export_web_dialog)
+        file_menu.addAction(export_web_action)
+
+        file_menu.addSeparator()
+
         exit_action = QAction('&Exit', self)
         exit_action.setShortcut(QKeySequence.Quit) # Use standard shortcut (Ctrl+Q)
         exit_action.setStatusTip('Exit application')
@@ -2223,6 +2232,54 @@ class SceneEditorWindow(QMainWindow):
         view_menu.addAction(self.table_dock.toggleViewAction())
         view_menu.addAction(self.minimap_dock.toggleViewAction())
         view_menu.addAction(self.preview_dock.toggleViewAction())
+
+    # --- 匯出成單一 HTML（File 選單） ---
+    def export_web_dialog(self):
+        scene_path = self._current_scene_filepath or self.table_widget.get_current_filepath() or SCENE_FILE
+        scene_path = os.path.abspath(scene_path)
+        output_path, _ = QFileDialog.getSaveFileName(
+            self, "匯出成網頁", os.path.splitext(scene_path)[0] + ".html", "網頁 (*.html)")
+        if not output_path:
+            return
+        try:
+            size, missing = self._export_web(scene_path, output_path)
+        except (web_export.ExportError, OSError) as e:
+            QMessageBox.warning(self, "匯出成網頁", f"匯出失敗：{e}")
+            return
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            QMessageBox.critical(self, "匯出成網頁", f"匯出時發生未預期的錯誤：{e}")
+            return
+        message = f"已匯出 {os.path.basename(output_path)}（{size / 1e6:.1f} MB）。"
+        if missing:
+            message += "\n\n找不到以下紋理，已用單色代替：\n" + "、".join(missing)
+        answer = QMessageBox.question(self, "匯出成網頁", message + "\n\n要現在用瀏覽器開啟嗎？")
+        if answer == QMessageBox.Yes:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(output_path))
+
+    def _export_web(self, scene_path, output_path):
+        """匯出表格目前的內容（含未存檔的修改），返回 (檔案大小, 找不到的紋理)。"""
+        # 另外解析一份不含 OpenGL 資源的場景，才能在背景執行緒處理
+        scene = scene_parser.parse_scene_from_lines(
+            self.table_widget.get_scene_lines(), os.path.dirname(scene_path),
+            os.path.basename(scene_path), load_textures=False)
+        title = os.path.splitext(os.path.basename(output_path))[0]
+        progress = QtWidgets.QProgressDialog("正在匯出，請稍候…", None, 0, 0, self)
+        progress.setWindowTitle("匯出成網頁")
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setWindowFlag(Qt.WindowCloseButtonHint, False)
+        progress.setMinimumDuration(0)
+        progress.show()
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                task = pool.submit(web_export.export_scene, scene, output_path, title)
+                while not task.done():
+                    QApplication.processEvents()
+                    time.sleep(0.02)
+                return task.result()
+        finally:
+            progress.reset()
 
     # --- OSM 自動生成沿線建物（Tools 選單） ---
     def open_osm_import_dialog(self):

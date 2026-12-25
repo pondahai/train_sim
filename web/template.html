@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>%TITLE%</title>
+<!--
+Three.js
+%THREE_LICENSE%
+-->
+<style>
+:root { --panel: rgba(18, 24, 32, .72); --line: rgba(255, 255, 255, .22); --accent: #ffcf4a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #80b3ff; color: #fff;
+  font: 15px/1.5 system-ui, "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#view.dragging { cursor: grabbing; }
+.panel { position: fixed; background: var(--panel); border-radius: 12px; }
+#dash { left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); padding: 8px 14px; }
+#speed { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#speed small { font-size: 14px; font-weight: 400; }
+#distance { font-variant-numeric: tabular-nums; }
+#mapbox { right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); padding: 6px; }
+#map { display: block; margin: 0 auto; width: clamp(130px, 26vmin, 240px); aspect-ratio: 1; border-radius: 8px; touch-action: none; }
+#credit { font-size: 10px; text-align: center; opacity: .85; }
+button { font: inherit; color: #fff; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  cursor: pointer; touch-action: none; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:active, button.held { background: var(--accent); color: #1b1b1b; }
+#pedals { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex; gap: 12px; }
+#pedals button { width: 88px; height: 64px; font-size: 18px; font-weight: 600; }
+#tools { position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex; gap: 8px; }
+#tools button { min-width: 44px; height: 44px; padding: 0 12px; }
+#lock-hint { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 4px 14px; font-size: 13px; opacity: .8; pointer-events: none; }
+@media (max-width: 480px) { #tools { flex-direction: column; } }
+#help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  overflow: auto; padding: 18px 22px; background: rgba(18, 24, 32, .94); }
+#help h1 { margin: 0 0 8px; font-size: 20px; overflow-wrap: anywhere; }
+#help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 16px; }
+#help dt { font-weight: 600; } #help dd { margin: 0; }
+#help button { width: 100%; height: 44px; background: var(--accent); color: #1b1b1b; font-weight: 600; }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; background: #16202b; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D 場景"></canvas>
+<div id="dash" class="panel"><div id="speed">0 <small>km/h</small></div><div id="distance"></div></div>
+<div id="mapbox" class="panel"><canvas id="map" aria-label="小地圖"></canvas><div id="credit"></div></div>
+<div id="tools">
+  <button id="btn-help" type="button" aria-label="操作說明">?</button>
+  <button id="btn-map" type="button">地圖</button>
+  <button id="btn-front" type="button">看前方</button>
+</div>
+<div id="lock-hint" class="panel" hidden>按 Esc 顯示滑鼠</div>
+<div id="pedals">
+  <button id="btn-brake" type="button">煞車</button>
+  <button id="btn-go" type="button">加速</button>
+</div>
+<div id="help" class="panel" role="dialog" aria-labelledby="help-title" hidden>
+  <h1 id="help-title">%TITLE%</h1>
+  <dl>
+    <dt>W / ↑</dt><dd>加速(或按住「加速」)</dd>
+    <dt>S / ↓</dt><dd>煞車(或按住「煞車」)</dd>
+    <dt>滑鼠</dt><dd>點一下畫面鎖定,移動即可轉頭,Esc 解除</dd>
+    <dt>觸控</dt><dd>拖曳畫面轉頭</dd>
+    <dt>滾輪</dt><dd>微調車速,可倒車</dd>
+    <dt>V</dt><dd>看前方</dd>
+    <dt>M</dt><dd>開關小地圖</dd>
+    <dt>PgUp / PgDn</dt><dd>縮放小地圖</dd>
+    <dt>R</dt><dd>回到起點</dd>
+    <dt>L</dt><dd>到終點後是否從頭繼續</dd>
+  </dl>
+  <button id="btn-start" type="button">開始</button>
+</div>
+<div id="loading" role="status">載入中…</div>
+<script type="text/plain" id="data-scene">%SCENE%</script>
+<script type="text/plain" id="data-images">%IMAGES%</script>
+<script type="text/plain" id="data-three-core">%THREE_CORE%</script>
+<script type="text/plain" id="data-three">%THREE%</script>
+<script type="text/plain" id="data-viewer">%VIEWER%</script>
+<script>
+(async () => {
+  const loading = document.getElementById('loading');
+  try {
+    if (!window.DecompressionStream) throw new Error('這個瀏覽器太舊,請更新瀏覽器後再開啟。');
+    const decode = id => {
+      const element = document.getElementById(id), text = atob(element.textContent);
+      element.remove();
+      const bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      return bytes;
+    };
+    const gunzip = bytes => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')));
+    const source = async id => (await gunzip(decode(id))).text();
+    const moduleUrl = code => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    // 模組之間以 blob 網址互相引用,離線直接開啟檔案也能載入
+    const coreUrl = moduleUrl(await source('data-three-core'));
+    const threeUrl = moduleUrl((await source('data-three')).replaceAll('./three.core.js', coreUrl));
+    const THREE = await import(threeUrl);
+    const viewer = await import(moduleUrl(await source('data-viewer')));
+    await viewer.start(THREE, await (await gunzip(decode('data-scene'))).arrayBuffer(), decode('data-images'));
+    loading.remove();
+  } catch (error) {
+    console.error(error);
+    loading.textContent = '無法開啟:' + (error && error.message || error);
+  }
+})();
+</script>
+</body>
+</html>
