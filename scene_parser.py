@@ -654,6 +654,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                      print(f"警告: (文件: {current_filename_for_display} 行 {line_num_in_file}) '{command}' 參數無效。"); continue
                 
                 if segment:
+                    segment.turnout_sound = scene_to_populate.turnout_sound
                     scene_to_populate.track.add_segment(segment)
                     scene_to_populate.current_parse_pos = segment.end_pos # 更新 scene 的狀態
                     scene_to_populate.current_parse_angle_rad = segment.end_angle_rad

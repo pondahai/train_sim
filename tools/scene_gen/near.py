@@ -253,7 +253,7 @@ for ne,e in enumerate(EX[2:]):
     for a,b in pieces(w,0,s[-1]):
         p,y=at(w,(a+b)/2);q=inside(p)
         if ((np.abs(q[:,1]-y)<.6)&(np.abs(q[:,6]-.05)<.01)).any(): continue
-        slab(w,a,b,0,2.6,.068-.006*(ne%2) if len(e)<400 else .075,.05,'道碴枕木.png' if y<1.6 else '直結道床.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/2.8));add('支線道床')
+        slab(w,a,b,0,2.6,.068-.006*(ne%2 if len(e)<200 else 0),.05,'道碴枕木.png' if y<1.6 else '直結道床.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/2.8));add('支線道床')
 # 同貼圖排在一起:相鄰物件互相接觸,交錯排列會讓桌面版無法合併繪製
 HD=O[:2];BY={}
 for l in O[2:]:

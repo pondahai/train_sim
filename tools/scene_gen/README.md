@@ -27,8 +27,9 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`;遠山輪廓依 `horizon2.json`、`horizon3.json` |
 | `ter.py` | `地形_紅樹林.txt` 與高度格檔,並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供 |
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
+| `bts.py` | `北投站南側高架.txt`(往新北投軌道南段的高架橋、往淡水軌下坡段的橋面);橋墩位置與橋寬是示意 |
 
-執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `near.py`。
+執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `bts.py` → `near.py`。
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
 `ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;這三個檔案重新產生後要再跑一次。
 `gnd.py` 會依道路與房屋的位置避讓,要用還沒抬高的檔案。

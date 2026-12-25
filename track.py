@@ -675,27 +675,41 @@ class Track:
         self.total_length += segment.length
 
     def find_turnout_joints(self):
-        """由 vbranch 找出車輪壓過岔軌會出聲的位置,返回依里程排序的 [(里程, 強度, 音效檔名), ...]。
+        """由 vbranch 與接在其他軌道上的路線端點,找出車輪壓過岔軌會出聲的位置,返回依里程排序的 [(里程, 強度, 音效檔名), ...]。
 
         尖軌(分岔起點)強度 0.5,岔心(支線內側軌條與本線軌條相交處)強度 1,再乘上 turnoutsound 指令的音量。
         """
-        lines, distance = [], 0.0
+        lines, distance, end = [], 0.0, None
+        routes = []  # 每條路線(軌道連續相接的部分)的 [(折線, 音效), ...]
         for segment in self.segments:
+            if end is None or np.linalg.norm(segment.start_pos - end) > 0.01:
+                routes.append([])
+            if len(segment.points):
+                end = np.array(segment.points[-1], dtype=float)
+                routes[-1].append((np.array(segment.points, dtype=float), getattr(segment, "turnout_sound", None)))
             if len(segment.points) >= 2 and segment.length > 0:
                 points = np.array(segment.points, dtype=float)
-                lines.append((points, distance + np.linspace(0.0, segment.length, len(points))))
+                lines.append((points, distance + np.linspace(0.0, segment.length, len(points)), len(routes) - 1))
             distance += segment.length
         joints = []
-        for branch in (b for segment in self.segments for b in segment.visual_branches):
-            path = np.array(branch["points"], dtype=float)
-            sound, volume = branch["sound"]
+        branches = [(np.array(b["points"], dtype=float), b["sound"], None)
+                    for segment in self.segments for b in segment.visual_branches]
+        for index, pieces in enumerate(routes):
+            for ordered in (pieces, [(points[::-1], sound) for points, sound in reversed(pieces)]):
+                if ordered and ordered[0][1]:
+                    branches.append((self._route_head(ordered), ordered[0][1], index))
+        for path, (sound, volume), own_route in branches:
             along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(path[:, [0, 2]], axis=0).T))])
             steps = np.linspace(0.0, along[-1], max(2, int(along[-1] * 2) + 1))
             path = np.column_stack([np.interp(steps, along, path[:, i]) for i in range(3)])
-            for points, stations in lines:
-                if (points.max(axis=0) + 2.0 < path.min(axis=0)).any() or (points.min(axis=0) - 2.0 > path.max(axis=0)).any():
+            projected = []
+            for points, stations, route in lines:
+                if route == own_route or (points.max(axis=0) + 2.0 < path.min(axis=0)).any() or (points.min(axis=0) - 2.0 > path.max(axis=0)).any():
                     continue
-                gap, station = self._project(path, points, stations)
+                projected.append(self._project(path, points, stations))
+            if own_route is not None and not any(gap[0] < 0.1 for gap, _station in projected):
+                continue  # 這個端點沒有接在其他軌道上
+            for gap, station in projected:
                 touching = gap < 0.1
                 if touching.any():
                     joints.append((float(station[touching].min() if station[gap.argmin()] <= station[np.where(np.isfinite(gap), gap, -1.0).argmax()]
@@ -709,6 +723,15 @@ class Track:
             else:
                 merged.append(joint)
         return merged
+
+    @staticmethod
+    def _route_head(pieces, length=60.0):
+        """路線端點起算約 length 公尺的折線。"""
+        points = np.concatenate([part for part, _sound in pieces[:8]])
+        along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(points[:, [0, 2]], axis=0).T))])
+        keep = along < length
+        tail = [np.interp(length, along, points[:, i]) for i in range(3)] if along[-1] > length else points[-1]
+        return np.vstack([points[keep], tail])
 
     @staticmethod
     def _project(path, points, stations):

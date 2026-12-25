@@ -30,7 +30,7 @@
 - **聲音系統：**
     - 用 `sound` 指令在路線上放置音源（月台、車流、鳥鳴等），越近越大聲，並分左右聲道。
     - 列車的滾動、馬達與煞車聲依車速變化；馬達起步時會唱出音階，仿西門子 GTO 變頻器。
-    - 車輪壓過岔軌時有「喀噠」聲，位置由 `vbranch` 自動算出，音檔可用 `turnoutsound` 指定。
+    - 車輪壓過岔軌時有「喀噠」聲，位置由 `vbranch` 和接在其他軌道上的路線端點自動算出，音檔可用 `turnoutsound` 指定。
     - 列車聲音的音檔、音量與 VVVF 音階可用 `vehiclesound`、`vvvfnotes`、`vvvfmodes` 指定。
     - 音效全部由 `tools/make_sounds.py` 合成，沒有錄音。
 - **背景系統：**
@@ -535,11 +535,12 @@ sound <file> <rel_x> <rel_y> <rel_z> [<radius>] [<volume>] [loop|once]
 #   <volume> ：最大音量 0~1 (預設 1)。
 #   loop/once：loop 在範圍內反覆播放 (預設)；once 每次進入範圍播放一次。
 
-# 13b. 岔軌音效 (狀態指令：寫在 vbranch 前面，對之後的 vbranch 有效)
+# 13b. 岔軌音效 (狀態指令：對之後的 vbranch 與軌道段有效)
 turnoutsound <file> [<volume>]
 # 參數說明：
 #   <file>   ：車輪壓過岔軌時播放的音效。沒有此指令時使用 行駛_岔軌.wav。
-#   <volume> ：音量 0~1 (預設 1)。尖軌處以一半音量播放，岔心處以全音量播放；車速越快越大聲。
+#   <volume> ：音量 0~1 (預設 1)。路線的起點或終點若接在另一條軌道上，也會當成岔軌。
+#              尖軌處以一半音量播放，岔心處以全音量播放；車速越快越大聲。
 
 # 13c. 列車行駛聲 (全線設定，沒寫的項目用預設值)
 vehiclesound <motor|roll|brake> <file> [<volume>] [<motor_hz>]
