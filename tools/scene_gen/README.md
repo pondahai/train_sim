@@ -26,6 +26,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `snd.py` | `聲音_民權西路至淡水.txt`(沿線音源) |
 | `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`;遠山輪廓依 `horizon2.json`、`horizon3.json` |
 | `ter.py` | `地形_紅樹林.txt` 與高度格檔,並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供 |
+| `park.py` | `圓山摩天輪.txt`、`圓山旋轉木馬.txt`(各自獨立,可單獨開啟)、`圓山兒童樂園_草地.txt` 與 `樂園_*.png` 貼圖;平面大小取自 OSM,高度依照片估算,樹是示意;參數 `--tex` 只重畫貼圖 |
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
 | `bts.py` | `北投站南側高架.txt`(往新北投軌道南段的高架橋、往淡水軌下坡段的橋面);橋墩位置與橋寬是示意 |
 
