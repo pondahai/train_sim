@@ -13,6 +13,7 @@ from functools import lru_cache
 from numba import jit, njit # Keep numba imports
 
 import shaders_inline 
+import terrain
 from frustum_culling import Frustum 
 from static_batching import StaticBatches
 
@@ -1644,11 +1645,15 @@ def create_hill_buffers(hill_entry):
     _tex_file, _tex_id, _tex_alpha, _parent_ry = hill_data[:14] # Get first 14 elements
 
     # Generate mesh data
-    vertex_data, vertex_count = generate_hill_mesh_data(
-        cx, base_y, cz, radius, peak_h_off,
-        uscale, vscale, u_off, v_off,
-        resolution=20 # Or make resolution a parameter from scene_parser if needed
-    )
+    if obj_type == "terrain":
+        vertex_data = terrain.tile_vertices(hill_data)
+        vertex_count = len(vertex_data)
+    else:
+        vertex_data, vertex_count = generate_hill_mesh_data(
+            cx, base_y, cz, radius, peak_h_off,
+            uscale, vscale, u_off, v_off,
+            resolution=20 # Or make resolution a parameter from scene_parser if needed
+        )
 
     if vertex_count == 0:
         print(f"警告: 山丘 (行: {line_id}) 未生成頂點數據，無法創建緩衝區。")
@@ -2162,6 +2167,8 @@ def sphere_world_vertices(data):
 
 def hill_world_vertices(data):
     """把三角形條帶拆成獨立三角形，並略過列與列之間的銜接三角形。"""
+    if data[0] == "terrain":
+        return terrain.tile_vertices(data)
     resolution = 20
     strip = generate_hill_mesh_data(*data[1:10], resolution=resolution)[0].reshape(-1, 8)
     rows = strip.reshape(resolution, -1, 8)
@@ -2801,7 +2808,7 @@ def draw_scene_objects(scene):
                 try:
                     if len(hill_data_tuple) < 17: continue
                     obj_type_str = hill_data_tuple[0]
-                    if obj_type_str != "hill": continue
+                    if obj_type_str not in ("hill", "terrain"): continue
 
                     # --- Frustum Culling for Hills ---
                     # hill_data_tuple: 1:cx, 2:base_y, 3:cz, 4:radius, 5:peak_h
@@ -2862,7 +2869,7 @@ def draw_scene_objects(scene):
 
                 # 綁定VAO並繪製
                 glBindVertexArray(vao_id)
-                glDrawArrays(GL_TRIANGLE_STRIP, 0, vertex_count)
+                glDrawArrays(GL_TRIANGLES if obj_type_str == "terrain" else GL_TRIANGLE_STRIP, 0, vertex_count)
                 # glBindVertexArray(0) # 可以在循環結束後統一解綁，或者每次都解綁
 
             # 循環結束後解綁

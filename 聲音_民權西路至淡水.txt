@@ -1,0 +1,145 @@
+#沿線音源(世界座標子場景),由 tools/scene_gen/snd.py 產生
+#sound 檔名 x y z 半徑 音量 loop/once
+#民權西路站
+sound 月台.wav 17.7 -4.2 51.3 95 0.55 loop
+sound 月台.wav 50.0 -4.2 135.4 95 0.55 loop
+sound 到站鈴.wav 19.5 -3.7 56.0 60 0.9 once
+#圓山站
+sound 月台.wav -14.3 8.8 1012.3 95 0.55 loop
+sound 月台.wav -26.9 8.8 1101.4 95 0.55 loop
+sound 到站鈴.wav -15.0 9.3 1017.3 60 0.9 once
+#劍潭站
+sound 月台.wav -475.7 8.8 2374.4 95 0.55 loop
+sound 月台.wav -495.2 8.8 2462.3 95 0.55 loop
+sound 到站鈴.wav -476.8 9.3 2379.3 60 0.9 once
+#士林站
+sound 月台.wav -611.5 8.8 3331.6 95 0.55 loop
+sound 月台.wav -585.3 8.8 3417.7 95 0.55 loop
+sound 到站鈴.wav -610.0 9.3 3336.4 60 0.9 once
+#芝山站
+sound 月台.wav -263.6 8.8 4282.9 95 0.55 loop
+sound 月台.wav -250.1 8.8 4371.9 95 0.55 loop
+sound 到站鈴.wav -262.8 9.3 4287.9 60 0.9 once
+#明德站
+sound 月台.wav 87.9 8.8 5040.5 95 0.55 loop
+sound 月台.wav 135.8 8.8 5116.7 95 0.55 loop
+sound 到站鈴.wav 90.6 9.3 5044.8 60 0.9 once
+#石牌站
+sound 月台.wav 369.4 8.8 5495.7 95 0.55 loop
+sound 月台.wav 417.1 8.8 5572.1 95 0.55 loop
+sound 到站鈴.wav 372.1 9.3 5500.0 60 0.9 once
+#唭哩岸站
+sound 月台.wav 1261.4 8.8 6190.4 95 0.55 loop
+sound 月台.wav 1349.6 8.8 6208.6 95 0.55 loop
+sound 到站鈴.wav 1266.3 9.3 6191.4 60 0.9 once
+#奇岩站
+sound 月台.wav 1739.5 8.8 6650.6 95 0.55 loop
+sound 月台.wav 1750.9 8.8 6739.9 95 0.55 loop
+sound 到站鈴.wav 1740.1 9.3 6655.6 60 0.9 once
+#北投站
+sound 月台.wav 1961.4 8.8 7283.6 95 0.55 loop
+sound 月台.wav 2014.7 8.8 7356.1 95 0.55 loop
+sound 到站鈴.wav 1964.3 9.3 7287.6 60 0.9 once
+#復興崗站
+sound 月台.wav 3257.6 2.5 7939.0 95 0.55 loop
+sound 月台.wav 3346.0 2.5 7921.7 95 0.55 loop
+sound 到站鈴.wav 3262.6 3.0 7938.0 60 0.9 once
+#忠義站
+sound 月台.wav 4478.1 2.5 7236.7 95 0.55 loop
+sound 月台.wav 4546.6 2.5 7177.0 95 0.55 loop
+sound 到站鈴.wav 4481.9 3.0 7233.4 60 0.9 once
+#關渡站
+sound 月台.wav 5126.2 2.5 6647.8 95 0.55 loop
+sound 月台.wav 5175.7 2.5 6572.6 95 0.55 loop
+sound 到站鈴.wav 5129.0 3.0 6643.7 60 0.9 once
+#竹圍站
+sound 月台.wav 5906.3 2.5 7822.7 95 0.55 loop
+sound 月台.wav 5907.1 2.5 7912.7 95 0.55 loop
+sound 到站鈴.wav 5906.3 3.0 7827.7 60 0.9 once
+#紅樹林站
+sound 月台.wav 5970.3 2.5 9746.5 95 0.55 loop
+sound 月台.wav 5976.3 2.5 9837.5 95 0.55 loop
+sound 到站鈴.wav 5970.7 3.0 9751.5 60 0.9 once
+#淡水站
+sound 月台.wav 7274.6 8.8 11255.8 95 0.55 loop
+sound 月台.wav 7343.8 8.8 11313.3 95 0.55 loop
+sound 到站鈴.wav 7278.4 9.3 11259.0 60 0.9 once
+#地下段
+sound 隧道.wav 69.7 -4.7 186.7 120 0.6 loop
+sound 隧道.wav 90.6 -2.4 272.1 120 0.6 loop
+#市區車流、郊外鳥鳴
+sound 車流.wav 6.2 2.7 675.4 170 0.45 loop
+sound 車流.wav -70.6 3.3 1394.0 170 0.45 loop
+sound 車流.wav -222.3 3.3 1589.3 170 0.45 loop
+sound 車流.wav -275.9 3.3 1831.6 170 0.45 loop
+sound 車流.wav -414.2 3.3 2035.1 170 0.45 loop
+sound 車流.wav -585.2 3.3 2738.5 170 0.45 loop
+sound 車流.wav -725.4 3.3 2937.2 170 0.45 loop
+sound 車流.wav -628.3 3.3 3167.8 170 0.45 loop
+sound 車流.wav -485.3 3.3 3622.5 170 0.45 loop
+sound 車流.wav -452.6 3.3 3864.5 170 0.45 loop
+sound 車流.wav -298.7 3.3 4057.0 170 0.45 loop
+sound 車流.wav -187.7 3.3 4527.8 170 0.45 loop
+sound 車流.wav -118.3 3.3 4758.4 170 0.45 loop
+sound 車流.wav 55.6 3.3 4935.9 170 0.45 loop
+sound 車流.wav 309.7 3.3 5342.1 170 0.45 loop
+sound 車流.wav 560.6 3.3 5745.9 170 0.45 loop
+sound 車流.wav 644.0 3.3 5978.8 170 0.45 loop
+sound 車流.wav 868.3 3.3 6075.1 170 0.45 loop
+sound 車流.wav 1088.9 3.3 6179.5 170 0.45 loop
+sound 車流.wav 1547.7 3.3 6285.0 170 0.45 loop
+sound 車流.wav 1739.1 3.3 6430.2 170 0.45 loop
+sound 車流.wav 1809.8 0.7 6904.3 170 0.45 loop
+sound 車流.wav 1830.1 3.2 7156.2 170 0.45 loop
+sound 車流.wav 2116.4 3.3 7541.9 170 0.45 loop
+sound 車流.wav 2316.7 1.4 7680.5 170 0.45 loop
+sound 車流.wav 2469.1 0.0 7880.2 170 0.45 loop
+sound 車流.wav 2707.3 0.0 7940.2 170 0.45 loop
+sound 車流.wav 2932.2 0.0 8022.2 170 0.45 loop
+sound 鳥鳴.wav 3623.5 4.0 7816.5 170 0.5 loop
+sound 鳥鳴.wav 3856.2 4.0 7747.6 170 0.5 loop
+sound 鳥鳴.wav 4041.4 4.0 7594.5 170 0.5 loop
+sound 鳥鳴.wav 4245.8 4.0 7463.7 170 0.5 loop
+sound 車流.wav 4769.5 0.0 6967.4 170 0.45 loop
+sound 車流.wav 4985.9 0.0 6855.6 170 0.45 loop
+sound 車流.wav 5287.3 0.0 6489.2 170 0.45 loop
+sound 車流.wav 5503.5 0.0 6387.6 170 0.45 loop
+sound 鳥鳴.wav 5680.0 4.0 6552.2 170 0.5 loop
+sound 車流.wav 5832.3 0.0 6744.6 170 0.45 loop
+sound 鳥鳴.wav 5900.4 4.0 6979.3 170 0.5 loop
+sound 車流.wav 6048.5 0.0 7169.9 170 0.45 loop
+sound 鳥鳴.wav 6012.8 4.0 7409.1 170 0.5 loop
+sound 車流.wav 5952.3 0.0 7642.3 170 0.45 loop
+sound 車流.wav 5937.0 0.0 8112.4 170 0.45 loop
+sound 鳥鳴.wav 5893.2 4.0 8352.8 170 0.5 loop
+sound 鳥鳴.wav 5931.5 4.0 8592.5 170 0.5 loop
+sound 車流.wav 5887.7 0.0 8832.9 170 0.45 loop
+sound 鳥鳴.wav 5936.0 4.0 9071.0 170 0.5 loop
+sound 車流.wav 5899.5 0.0 9313.7 170 0.45 loop
+sound 鳥鳴.wav 5966.8 4.0 9547.1 170 0.5 loop
+sound 車流.wav 6021.4 0.0 10019.5 170 0.45 loop
+sound 鳥鳴.wav 6114.2 4.0 10237.8 170 0.5 loop
+sound 車流.wav 6351.8 0.0 10302.8 170 0.45 loop
+sound 車流.wav 6526.8 0.0 10464.5 170 0.45 loop
+sound 車流.wav 6674.3 0.0 10651.8 170 0.45 loop
+sound 車流.wav 6774.5 0.0 10871.5 170 0.45 loop
+sound 鳥鳴.wav 6983.8 7.6 10991.1 170 0.5 loop
+sound 車流.wav 7141.3 3.3 11181.6 170 0.45 loop
+#河水:基隆河與淡水河岸
+sound 河水.wav -213.5 -1.0 1612.6 180 0.6 loop
+sound 河水.wav -242.7 -1.0 1714.4 180 0.6 loop
+sound 河水.wav -384.3 -1.0 3942.7 180 0.6 loop
+sound 河水.wav -353.3 -1.0 4007.7 180 0.6 loop
+sound 河水.wav -96.3 -1.0 4672.0 180 0.6 loop
+sound 河水.wav -123.8 -1.0 4779.0 180 0.6 loop
+sound 河水.wav 1750.9 -1.0 6402.9 180 0.6 loop
+sound 河水.wav 1692.3 -1.0 6476.4 180 0.6 loop
+sound 河水.wav 5800.0 -1.0 6550.0 180 0.6 loop
+sound 河水.wav 5850.0 -1.0 6700.0 180 0.6 loop
+sound 河水.wav 5950.0 -1.0 6935.5 180 0.6 loop
+sound 河水.wav 6000.0 -1.0 7100.0 180 0.6 loop
+sound 河水.wav 6100.0 -1.0 7297.5 180 0.6 loop
+sound 河水.wav 6000.0 -1.0 9300.0 180 0.6 loop
+sound 河水.wav 6150.0 -1.0 10167.8 180 0.6 loop
+sound 河水.wav 6200.0 -1.0 10200.0 180 0.6 loop
+sound 河水.wav 6400.0 -1.0 10300.0 180 0.6 loop

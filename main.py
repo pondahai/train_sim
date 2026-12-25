@@ -17,6 +17,7 @@ import renderer           # Keep for 3D rendering functions
 import minimap_renderer # *** NEW: Import the minimap module ***
 from camera import Camera
 from tram import Tram
+from sound_system import SoundSystem
 
 import tkinter as tk
 from tkinter import filedialog
@@ -273,6 +274,8 @@ def main():
         tram_instance.distance_on_track = 0.0
 
     camera_instance = Camera()
+    sound_system = SoundSystem()
+    sound_scene = None  # 場景重新載入後要換掉音源
 
     # --- Game State (Keep) ---
     running = True
@@ -364,6 +367,7 @@ def main():
                         tram_instance.track = scene.track if scene else None
                         minimap_renderer.bake_static_map_elements(scene)
 
+                elif event.key == pygame.K_o: sound_system.set_enabled(not sound_system.enabled); print(f"聲音: {'開啟' if sound_system.enabled else '關閉'}")
                 elif event.key == pygame.K_c: show_cab = not show_cab
                 elif event.key == pygame.K_m: show_minimap = not show_minimap; print(f"小地圖: {'開啟' if show_minimap else '關閉'}")
                 elif event.key == pygame.K_i: show_hud_info = not show_hud_info; print(f"資訊顯示: {'開啟' if show_hud_info else '關閉'}")
@@ -488,6 +492,14 @@ def main():
         tram_instance.update(dt)
         camera_instance.update_position_orientation(tram_instance.position, tram_instance.forward_vector_xz)
 
+        # --- 聲音 ---
+        if scene is not sound_scene:
+            sound_scene = scene
+            sound_system.set_scene(scene)
+        # 左右聲道依視線方向,轉頭時跟著改變
+        view_yaw = math.arctan2(tram_instance.forward_vector_xz[0], tram_instance.forward_vector_xz[1]) + math.radians(camera_instance.yaw)
+        sound_system.update(tram_instance.position, (math.sin(view_yaw), math.cos(view_yaw)), tram_instance.current_speed, dt)
+
         # --- NEW: Update Active Background based on Tram Distance ---
         if scene and scene.background_triggers:
             current_dist = tram_instance.distance_on_track
@@ -584,6 +596,7 @@ def main():
 
     # --- Cleanup ---
     print("正在退出...")
+    sound_system.stop()
     if scene:
         if scene.track:
          scene.track.clear()

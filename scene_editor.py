@@ -31,6 +31,7 @@ import minimap_renderer
 import texture_loader
 import web_export
 from scene_parser import Scene
+from sound_system import SoundSystem
 from camera import Camera # 用於 3D 預覽攝影機
 
 # ## Keep profiler if used
@@ -438,6 +439,8 @@ class MinimapGLWidget(QGLWidget):
     
 # --- PreviewGLWidget ---
 class PreviewGLWidget(QGLWidget):
+    sound_system = None  # 開啟聲音後由 SceneEditorWindow 建立
+
     """用於互動式 3D 場景預覽的 OpenGL Widget"""
     glInitialized = pyqtSignal()
 
@@ -593,6 +596,10 @@ class PreviewGLWidget(QGLWidget):
 
         # 处理键盘移动
         self._update_camera_position(dt)
+
+        if self.sound_system:
+            yaw = math.radians(self._camera.yaw)
+            self.sound_system.update(self._camera.base_position, (math.sin(yaw), math.cos(yaw)))
 
         # 检查位置是否变化
         if not np.allclose(old_pos, self._camera.base_position, atol=1e-6):
@@ -2236,6 +2243,17 @@ class SceneEditorWindow(QMainWindow):
         view_menu.addAction(self.table_dock.toggleViewAction())
         view_menu.addAction(self.minimap_dock.toggleViewAction())
         view_menu.addAction(self.preview_dock.toggleViewAction())
+        view_menu.addSeparator()
+        self.sound_action = QAction('播放場景聲音(&S)', self)
+        self.sound_action.setCheckable(True)
+        self.sound_action.setStatusTip('以 3D 預覽的攝影機位置播放 sound 指令的聲音')
+        self.sound_action.toggled.connect(self._on_sound_toggled)
+        view_menu.addAction(self.sound_action)
+        audition_action = QAction('試聽選取的聲音(&A)', self)
+        audition_action.setShortcut('F6')
+        audition_action.setStatusTip('播放目前這一行 sound 指令的檔案')
+        audition_action.triggered.connect(self.audition_selected_sound)
+        view_menu.addAction(audition_action)
 
     # --- 匯出成單一 HTML（File 選單） ---
     def export_web_dialog(self):
@@ -2650,6 +2668,29 @@ class SceneEditorWindow(QMainWindow):
                 for data in unused:
                     cleanup((None, data))
 
+    def _sound_system(self):
+        """第一次用到聲音時才建立。"""
+        if self.preview_widget.sound_system is None:
+            self.preview_widget.sound_system = SoundSystem(vehicle=False, enabled=False)
+        return self.preview_widget.sound_system
+
+    def _on_sound_toggled(self, checked):
+        sounds = self._sound_system()
+        sounds.set_enabled(checked)
+        sounds.set_scene(self.preview_widget._scene_data)
+        count = len(self.preview_widget._scene_data.sounds) if self.preview_widget._scene_data else 0
+        self.statusBar.showMessage(f"場景聲音已開啟,共 {count} 個音源。" if checked else "場景聲音已關閉。", 3000)
+
+    def audition_selected_sound(self):
+        row = self.table_widget.currentRow()
+        lines = self.table_widget.get_scene_lines()
+        parts = lines[row].split() if 0 <= row < len(lines) else []
+        if len(parts) < 2 or parts[0].lower() != "sound":
+            self.statusBar.showMessage("請先選取一行 sound 指令。", 3000)
+            return
+        played = self._sound_system().audition(parts[1])
+        self.statusBar.showMessage(f"試聽 {parts[1]}" if played else f"無法播放 {parts[1]},請確認檔案在 sounds 資料夾。", 4000)
+
     def _perform_preview_update_logic(self):
         self._preview_update_pending = False
         # print("Updating editor previews...") #減少訊息
@@ -2783,6 +2824,8 @@ class SceneEditorWindow(QMainWindow):
             # PreviewGLWidget.update_scene 現在只負責更新其內部數據指針和觸發重繪
             # 它不再負責清理舊資源或創建新資源，這些已在上面完成。
             self.preview_widget.update_scene(parsed_scene, background_info_for_preview)
+            if self.preview_widget.sound_system:
+                self.preview_widget.sound_system.set_scene(parsed_scene)
         except Exception as e:
             print(f"Error updating 3D preview widget: {e}")
             import traceback
@@ -2862,6 +2905,8 @@ class SceneEditorWindow(QMainWindow):
         # ... (其餘 cleanup 邏輯保持不變) ...
         if event.isAccepted(): # 確保事件沒有被忽略
             print("Cleaning up editor resources...")
+            if self.preview_widget.sound_system:
+                self.preview_widget.sound_system.stop()
             if hasattr(self, 'preview_widget') and self.preview_widget._timer.isActive():
                 self.preview_widget.makeCurrent() # <--- 獲取GL上下文
                 try:

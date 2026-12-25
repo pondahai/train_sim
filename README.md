@@ -27,6 +27,10 @@
     - 支援軌道坡度。
     - 可放置建築物（立方體）、圓柱體、**球體**、**山丘** 和樹木 (**使用 Billboard 方式渲染**) 等靜態物件。
     - 支援物件紋理貼圖（需放置於 `textures` 資料夾）。
+- **聲音系統：**
+    - 用 `sound` 指令在路線上放置音源（月台、車流、鳥鳴等），越近越大聲，並分左右聲道。
+    - 列車的滾動、馬達與煞車聲依車速變化；馬達起步時會唱出音階，仿西門子 GTO 變頻器。
+    - 音效全部由 `tools/make_sounds.py` 合成，沒有錄音。
 - **背景系統：**
     - 支援 **天空盒 (Skybox)** 和 **天空圓頂 (Skydome)** 作為背景。
     - 可根據電車行駛里程 **觸發背景切換**。
@@ -106,6 +110,7 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 - 資料流是單向的：場景 `.txt` → Python 版編輯與試玩 → 匯出 HTML → 網頁版行駛。場景 `.txt` 是唯一的原稿。
 - 新的畫面效果只改 `web/`，桌面版的 `renderer.py` 維持簡單。
 - 新增物件種類或場景指令時，要同時修改解析（`scene_parser.py`）、桌面版繪製與 `web_export.py`。
+- 音量、左右聲道與馬達音階的算法在 `sound_system.py` 和 `web/viewer.js` 各有一份，要一起改。
 - 網頁版目前仍缺駕駛艙，行駛物理也與桌面版同樣簡單，是之後要補強的部分。
 
 ---
@@ -125,8 +130,12 @@ This project doesn't have a grand vision—it's simply a result of my curiosity 
 | texture_loader.py    | 紋理圖片載入與 OpenGL 快取管理                        |
 | frustum_culling.py   | 視錐體剔除邏輯，判斷物件是否在視野內                  |
 | web_export.py        | 把場景匯出成可離線開啟的單一 HTML                     |
+| sound_system.py      | 桌面版與編輯器的聲音：場景音源與列車行駛聲            |
+| terrain.py           | 讀取高度格檔，產生地形面（`terrain` 指令）            |
 | tools/scene_cli.py   | 場景命令列工具：查座標、檢查場景、離屏截圖            |
 | tools/make_line_textures.py | 產生沿線立面、地面、車站看板等貼圖             |
+| tools/make_sounds.py | 合成 `sounds/` 裡的音效                               |
+| tools/publish_web.py | 匯出成網站首頁，加上標題與社群分享資訊                |
 | web/                 | 網頁版的範本、檢視器與內嵌的 Three.js (MIT)            |
 | static_batching.py   | 把靜態物件合併成少量 draw call                        |
 | shaders_inline.py    | 內嵌 GLSL Shader 程式碼 (山丘、建築等)                |
@@ -270,6 +279,7 @@ pip install -r requirements.txt
 - **M**：切換小地圖顯示/隱藏
 - **I**：切換左上角座標/資訊顯示
 - **C**：切換顯示駕駛室
+- **O**：開關聲音
 
 ### 小地圖縮放
 - **Page Up**：放大（Zoom In）小地圖
@@ -305,6 +315,8 @@ pip install -r requirements.txt
     - **Edit > Copy Rows (Ctrl+C)：** 複製選中行。
     - **Edit > Paste Rows (Ctrl+V)：** 貼上行。
     - **View > ...：** 顯示/隱藏各個面板（表格、小地圖、3D預覽）。
+    - **View > 播放場景聲音：** 以 3D 預覽的攝影機位置播放 `sound` 音源，預設關閉。
+    - **View > 試聽選取的聲音 (F6)：** 播放目前這一行 `sound` 指令的檔案。
 
 ---
 
@@ -336,7 +348,7 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 
 ## 匯出成網頁
 
-把路線打包成一個 HTML 檔，可以直接傳給別人，用瀏覽器打開就能開車。貼圖與 3D 函式庫都已包在檔案裡，**不需安裝 Python，也不用連網**。以 `scene.txt` 為例，檔案約 6 MB。
+把路線打包成一個 HTML 檔，可以直接傳給別人，用瀏覽器打開就能開車。貼圖與 3D 函式庫都已包在檔案裡，**不需安裝 Python，也不用連網**。以 `scene.txt` 為例，檔案約 23 MB。
 
 網頁版有桌面版沒有的 **太陽陰影** 與 **遠景霧**，可隨時開關。
 
@@ -366,6 +378,7 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 | M                 | 開關小地圖                             |
 | Page Up / Down    | 放大 / 縮小小地圖                      |
 | F                 | 開關光影（陰影與霧），或按「光影」     |
+| O                 | 開關聲音，或按「聲音」                 |
 | R                 | 回到起點                               |
 | L                 | 切換到終點後是否從頭繼續               |
 
@@ -376,7 +389,8 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 - **跑不順時：** 按 F 或「光影」關閉陰影與霧。
 - **瀏覽器版本：** 需要 Chrome 80、Safari 16.4、Firefox 113 或更新的版本，並支援 WebGL 2。
 - **手機：** 介面支援觸控，但尚未在實機上完整測試。請用瀏覽器開啟，通訊軟體或檔案 App 的內建預覽可能無法執行。
-- **找不到的貼圖** 會以單色代替，匯出完成時會列出檔名。
+- **找不到的貼圖** 會以單色代替，匯出完成時會列出檔名；找不到的音效則不播放。
+- **聲音：** 瀏覽器規定使用者操作過頁面後才能出聲，按「開始」後就會有聲音。
 - **授權：** 公開分享前，請確認貼圖與底圖可以散布。使用 OpenStreetMap 資料的場景會在小地圖下方自動標示來源。
 
 ---
@@ -473,6 +487,23 @@ hill <cx> <height> <cz> <radius> [<tex>] [<uSc>] [<vSc>]
 #   <radius>    ：山丘基底的半徑。
 #   <tex>       ：應用於山坡的貼圖檔名 (預設 "grass.png")。
 #   <uSc/vSc>   ：貼圖重複比例 (預設 10.0)。
+
+# 12. 地形面 (連續的山坡，讀取高度格檔)
+terrain <file> <rel_x> <rel_y> <rel_z> [<tex>] [<size>]
+# 參數說明：
+#   <file>  ：高度格檔，與場景檔放在同一資料夾。第一行是格距（公尺），之後每行一列高度，沿 x 遞增；列與列沿 z 遞增。
+#             高度寫成 - 的點不畫，# 開頭的行是註解。
+#   <rel_x/y/z> ：格子左下角相對於當前原點的座標。
+#   <tex>   ：貼圖檔名 (預設 "grass.png")。
+#   <size>  ：貼圖重複一次的邊長，單位公尺 (預設 20)。
+
+# 13. 音源
+sound <file> <rel_x> <rel_y> <rel_z> [<radius>] [<volume>] [loop|once]
+# 參數說明：
+#   <file>   ：音效檔名，放置於 sounds 資料夾 (WAV)。
+#   <radius> ：聽得到的距離 (預設 80)，越近越大聲。
+#   <volume> ：最大音量 0~1 (預設 1)。
+#   loop/once：loop 在範圍內反覆播放 (預設)；once 每次進入範圍播放一次。
 
 # 備註：
 # - `skybox` 或 `skydome` 指令會設定其後的軌道段開始時的背景。第一個出現的背景指令也會作為初始背景。

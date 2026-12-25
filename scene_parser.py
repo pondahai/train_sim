@@ -6,6 +6,7 @@ import numpy as math # Keep consistent
 # import math # Original import removed
 from track import StraightTrack, CurveTrack, Track, TrackSegment, INTERPOLATION_STEPS 
 import renderer
+import terrain
 
 # --- Texture loading dependency ---
 texture_loader = None
@@ -33,7 +34,9 @@ COMMAND_HINTS = {
     "building": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "w", "d", "h", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "cylinder": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "rad", "h", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "tree": ["    cmd    ", "rel_x", "rel_y", "rel_z", "height", "tex?"],
+    "sound": ["    cmd    ", "file", "rel_x", "rel_y", "rel_z", "radius?", "volume?", "loop/once?"],
     "sphere": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "radius", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
+    "terrain": ["    cmd    ", "height_file", "rel_x", "rel_y", "rel_z", "tex?", "tex_size?"],
     "hill": ["    cmd    ", "cx", "base_y", "cz", "radius", "peak_h_off", "tex?", "uSc?", "vSc?", "uOf?", "vOf?"], # <--- 新增這一行
     "import": ["    cmd    ", "filepath", "x?/lat°", "y?/lon°", "rel_z?", "rel_angle°?"], # 檔名後恰兩個數=經緯度形式(需母場景 latlon 錨點)
     # Add other commands if they exist
@@ -76,6 +79,7 @@ class Scene:
         #  u_offset, v_offset, tex_angle_deg, uv_mode, uscale, vscale, tex_file) <-- Added tex_file
         self.cylinders = []
         self.spheres = []
+        self.sounds = []    # [(line_num, ("sound", 世界 x, y, z, 半徑, 音量, "loop"/"once", 檔名, 父原點角度)), ...]
         self.hills = [] # [(line_num, (center_x, peak_height, center_z, base_radius, tex_id, uscale, vscale, tex_file)), ...]
         # Store the explicit start position/angle if provided
         self.start_position = np.array([0.0, 0.0, 0.0], dtype=float)
@@ -149,6 +153,7 @@ class Scene:
         self.trees = []
         self.cylinders = []
         self.spheres = [] # Ensure spheres are cleared
+        self.sounds = []
         self.hills = []
         self.start_position = np.array([0.0, 0.0, 0.0], dtype=float)
         self.start_angle_deg = 0.0
@@ -181,6 +186,7 @@ class Scene:
         self.trees = []
         self.cylinders = []
         self.spheres = []
+        self.sounds = []
         self.hills = []
         self.gableroofs = []
         self.flexroofs = []
@@ -869,6 +875,26 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                     )
                 scene_to_populate.cylinders.append((line_identifier_for_object, obj_data_tuple))
 
+            elif command == "sound":
+                # sound 檔名 x y z [半徑] [音量] [loop/once]:聽者進入半徑內播放,越近越大聲
+                try:
+                    sound_file = parts[1]
+                    rel_x, rel_y, rel_z = map(float, parts[2:5])
+                    radius = float(parts[5]) if len(parts) > 5 else 80.0
+                    volume = float(parts[6]) if len(parts) > 6 else 1.0
+                    mode = parts[7].lower() if len(parts) > 7 else "loop"
+                    if radius <= 0 or not 0 <= volume <= 1 or mode not in ("loop", "once"):
+                        raise ValueError
+                except (IndexError, ValueError):
+                    print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'sound' 參數無效(檔名 x y z [半徑>0] [音量 0~1] [loop/once])。")
+                    continue
+                origin_angle = scene_to_populate.current_relative_origin_angle_rad; cos_a = math.cos(origin_angle); sin_a = math.sin(origin_angle)
+                origin = scene_to_populate.current_relative_origin_pos
+                scene_to_populate.sounds.append((line_identifier_for_object, (
+                    "sound", float(origin[0] + rel_z * cos_a + rel_x * sin_a), float(origin[1] + rel_y),
+                    float(origin[2] + rel_z * sin_a - rel_x * cos_a),
+                    radius, volume, mode, sound_file, math.degrees(origin_angle))))
+
             elif command == "tree":
                 # ... (tree 解析邏輯) ...
                 if len(parts) < 5:
@@ -921,6 +947,29 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                     math.degrees(origin_angle) # <--- 新增：存儲父原點的Y旋轉角度 (度)
                     )
                 scene_to_populate.spheres.append((line_identifier_for_object, obj_data_tuple))
+
+            elif command == "terrain":
+                # terrain 高度格檔 x y z [貼圖] [貼圖邊長]:x z 為格子左下角;分塊後與山丘放在同一個列表
+                try:
+                    rel_x, rel_y, rel_z = map(float, parts[2:5])
+                    tex_file = parts[5] if len(parts) > 5 else "grass.png"
+                    texture_size = float(parts[6]) if len(parts) > 6 else 20.0
+                    if texture_size <= 0:
+                        raise ValueError("貼圖邊長必須為正")
+                    cell, heights = terrain.load_grid(os.path.join(current_file_directory, parts[1]))
+                except (IndexError, ValueError, OSError) as e:
+                    print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'terrain' 無法使用: {e}")
+                    continue
+                origin_angle = scene_to_populate.current_relative_origin_angle_rad; cos_a = math.cos(origin_angle); sin_a = math.sin(origin_angle)
+                origin = scene_to_populate.current_relative_origin_pos
+                corner = (origin[0] + rel_z * cos_a + rel_x * sin_a, origin[1] + rel_y, origin[2] + rel_z * sin_a - rel_x * cos_a)
+                tex_info = texture_loader.load_texture(tex_file) if load_textures and texture_loader else None
+                for cx, low, cz, radius, height, mesh in terrain.build_tiles(cell, heights, corner, origin_angle, texture_size):
+                    # 前 17 項與 hill 相同,第 17 項是頂點
+                    scene_to_populate.hills.append((line_identifier_for_object, (
+                        "terrain", cx, low, cz, radius, height, 1.0, 1.0, 0.0, 0.0, tex_file,
+                        tex_info.get("id") if tex_info else None, tex_info.get("has_alpha", False) if tex_info else False,
+                        math.degrees(origin_angle), None, None, 0, mesh)))
 
             elif command == "hill":
                 # ... (hill 解析邏輯，使用新的參數)

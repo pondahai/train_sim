@@ -26,6 +26,7 @@ from PIL import Image
 import minimap_renderer
 import renderer
 import scene_parser
+from sound_system import SOUND_DIR, VEHICLE_FILES
 from static_batching import plan_batches
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -291,6 +292,8 @@ def _footprints(scene):
         world_vertices = next(spec[1] for spec in OBJECT_SPECS if spec[0] == attr)
         file_index = next(spec[2] for spec in OBJECT_SPECS if spec[0] == attr)
         for _line_id, data in getattr(scene, attr):
+            if data[0] == "terrain":
+                continue  # 地形面的外框會蓋住整片地圖
             if any(word in (data[file_index] or "") for word in MINIMAP_SKIP_TEXTURES):
                 continue
             try:
@@ -391,8 +394,27 @@ def _export_stations(scene):
     return sorted(stops, key=lambda stop: stop["distance"])
 
 
+def _export_sounds(scene, geometry):
+    """返回 (網頁用的聲音資料, 找不到的音效檔名清單)。沒有任何 sound 指令時仍附上列車行駛聲。"""
+    names = sorted({data[7] for _id, data in scene.sounds})
+    files, missing, index = [], [], {}
+    for name in names + list(VEHICLE_FILES.values()):
+        try:
+            with open(os.path.join(SOUND_DIR, name), "rb") as f:
+                index[name] = len(files)
+                files.append(geometry.add(f.read()))
+        except OSError:
+            missing.append(name)
+    return {
+        "files": files,
+        "sources": [[index[data[7]], *(round(v, 2) for v in data[1:6]), data[6] == "loop"]
+                    for _id, data in scene.sounds if data[7] in index],
+        "vehicle": {key: index[name] for key, name in VEHICLE_FILES.items() if name in index},
+    }, missing
+
+
 def build_html(scene, title):
-    """返回 (HTML 文字, 找不到的紋理檔名清單)。"""
+    """返回 (HTML 文字, 找不到的紋理與音效檔名清單)。"""
     geometry, images = BinaryPack(), BinaryPack()
 
     backgrounds = [(0.0, scene.initial_background_info)] + list(scene.background_triggers)
@@ -401,12 +423,14 @@ def build_html(scene, title):
         filenames += _background_files(info)
     textures = TextureSet(filenames, images)
 
+    sounds, missing_sounds = _export_sounds(scene, geometry)
     meta = {
         "title": title,
         "start": {"position": [float(v) for v in scene.start_position], "angle": float(scene.start_angle_deg)},
         "objects": _export_objects(scene, textures, geometry),
         "track": _export_track(scene.track, geometry),
         "stations": _export_stations(scene),
+        "sounds": sounds,
         "textures": textures.entries,
         "backgrounds": [[float(d), _export_background(info, textures)] for d, info in backgrounds],
         "maps": _export_maps(scene, images),
@@ -438,7 +462,7 @@ def build_html(scene, title):
         position, key = found
         pieces += [page[:position], replacements[key]]
         page = page[position + len(key):]
-    return "".join(pieces), textures.missing
+    return "".join(pieces), textures.missing + missing_sounds
 
 
 def export_scene(scene, output_path, title):

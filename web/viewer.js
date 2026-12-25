@@ -72,7 +72,8 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const route = createRoute(meta, floats);
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
-  const input = bindInput(tram, view, effects, meta.stations);
+  const sounds = createSounds(meta.sounds, sceneBuffer, 4 + headerLength);
+  const input = bindInput(tram, view, effects, sounds, meta.stations);
   const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(map => loadImage(map.image))));
   $('credit').textContent = meta.credit;
 
@@ -102,12 +103,14 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     previous = now;
     drive(tram, input, route.length, dt);
     draw();
+    // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
+    sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt);
   }
   draw(); // 先畫一次,編譯著色器並上傳貼圖後才移除載入畫面
   renderer.setAnimationLoop(frame);
   $('help').hidden = false;
   $('btn-start').focus();
-  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, draw }; // 供除錯與自動測試使用
+  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, draw }; // 供除錯與自動測試使用
 }
 
 function drive(tram, input, length, dt) {
@@ -455,8 +458,119 @@ function createMinimap(meta, route, images) {
   };
 }
 
+// --- 聲音 ---
+// 音量、左右聲道與行駛聲的算法與 sound_system.py 相同,修改時兩邊要一起改
+const MAX_SOURCES = 12;
+// 仿西門子 GTO 變頻器的起步音階(半音,從 F3 起算),每升 VVVF_STEP m/s 換一個音,唱完後停在最後一音
+const VVVF_NOTES = [0, 2, 3, 5, 7, 8, 10, 12], VVVF_STEP = 0.7;
+// 之後改成隨車速滑升,每換一次脈衝模式就降下來再升:[起始車速, 結束車速, 起始音, 結束音]
+const VVVF_MODES = [[9, 14, 10, 17], [14, 21, 8, 15], [21, 60, 7, 19]];
+const VVVF_BASE = 174.61 / 220; // F3 對馬達音檔基頻的倍率
+
+function motorNote(speed) {
+  const mode = [...VVVF_MODES].reverse().find(([start]) => speed >= start);
+  if (mode) return mode[2] + (mode[3] - mode[2]) * Math.min(1, (speed - mode[0]) / (mode[1] - mode[0]));
+  return VVVF_NOTES[Math.min(Math.floor(speed / VVVF_STEP), VVVF_NOTES.length - 1)];
+}
+
+function createSounds(data, buffer, base) {
+  const buffers = [], playing = new Map(), armed = new Set(), vehicle = {};
+  let context = null, master = null, lastSpeed = 0, acceleration = 0;
+  const sounds = {
+    enabled: true, playing,
+    get state() { return context ? context.state : 'none'; },
+    toggle() {
+      sounds.enabled = !sounds.enabled;
+      $('btn-sound').setAttribute('aria-pressed', sounds.enabled);
+      unlock();
+      if (master) master.gain.setTargetAtTime(sounds.enabled ? 1 : 0, context.currentTime, 0.05);
+    },
+    update,
+  };
+  data.sources.forEach((source, i) => { if (!source[6]) armed.add(i); });
+
+  // 瀏覽器規定使用者操作過頁面後才能出聲
+  function unlock() {
+    if (!context) {
+      context = new AudioContext();
+      master = context.createGain();
+      master.gain.value = sounds.enabled ? 1 : 0;
+      master.connect(context.destination);
+      data.files.forEach(([offset, size], i) => {
+        context.decodeAudioData(buffer.slice(base + offset, base + offset + size))
+          .then(decoded => { buffers[i] = decoded; }, error => console.warn('音效無法解碼', error));
+      });
+    }
+    if (context.state === 'suspended' && !document.hidden) context.resume();
+  }
+  for (const type of ['pointerup', 'keydown', 'touchend']) addEventListener(type, unlock);
+  // 切到其他分頁時畫面停止更新,聲音也一起停
+  document.addEventListener('visibilitychange', () => { if (context) document.hidden ? context.suspend() : context.resume(); });
+
+  function play(file, loop) {
+    const node = context.createBufferSource(), gain = context.createGain(), pan = context.createStereoPanner();
+    node.buffer = buffers[file]; node.loop = loop; gain.gain.value = 0;
+    node.connect(gain).connect(pan).connect(master);
+    node.start();
+    return { node, gain: gain.gain, pan: pan.pan, rate: node.playbackRate, ended: false };
+  }
+  const glide = (param, value) => param.setTargetAtTime(value, context.currentTime, 0.04);
+
+  function update(place, yaw, speed, dt) {
+    if (!context || context.state !== 'running') return;
+    const forwardX = Math.sin(yaw), forwardZ = Math.cos(yaw), heard = [];
+    data.sources.forEach(([, x, y, z, radius, volume, loop], i) => {
+      const dx = x - place[0], dy = y - place[1], dz = z - place[2], distance = Math.hypot(dx, dy, dz);
+      if (distance >= radius) { if (!loop) armed.add(i); return; }
+      const side = forwardX * dz - forwardZ * dx; // 朝向的右側為 (-z, x)
+      heard.push([i, volume * (1 - distance / radius) ** 2, 0.7 * side / Math.max(distance, 5)]);
+    });
+    heard.sort((a, b) => b[1] - a[1]).length = Math.min(heard.length, MAX_SOURCES);
+    const audible = new Set(heard.map(([i]) => i));
+    for (const [i, voice] of playing) {
+      if (voice.ended) playing.delete(i);
+      else if (!audible.has(i) && data.sources[i][6]) {
+        glide(voice.gain, 0); voice.node.stop(context.currentTime + 0.3); playing.delete(i);
+      }
+    }
+    for (const [i, level, pan] of heard) {
+      const [file, , , , , , loop] = data.sources[i];
+      let voice = playing.get(i);
+      if (!voice) {
+        if (!buffers[file] || !loop && !armed.delete(i)) continue;
+        voice = play(file, loop);
+        voice.node.onended = () => { voice.ended = true; };
+        playing.set(i, voice);
+      }
+      glide(voice.gain, level); glide(voice.pan, clamp(pan, -1, 1));
+    }
+    updateVehicle(Math.abs(speed), dt);
+  }
+
+  function updateVehicle(speed, dt) {
+    if (dt > 0) acceleration += (clamp((speed - lastSpeed) / dt, -4, 4) - acceleration) * Math.min(1, dt * 6);
+    lastSpeed = speed;
+    const effort = Math.min(1, Math.abs(acceleration) / 2);
+    const levels = {
+      roll: 0.75 * Math.min(1, speed / 25) ** 0.8,
+      motor: Math.min(1, speed / 0.15) * (0.03 + 0.4 * effort) * Math.max(0.3, 1 - speed / 40),
+      brake: 0.22 * clamp(-acceleration - 1.5, 0, 1) * Math.min(1, speed) * Math.max(0, 1 - speed / 14),
+    };
+    for (const [name, level] of Object.entries(levels)) {
+      const file = data.vehicle[name];
+      if (file === undefined || !buffers[file]) continue;
+      const voice = vehicle[name] = vehicle[name] || play(file, true);
+      glide(voice.gain, level);
+      if (name === 'motor') voice.rate.setTargetAtTime(VVVF_BASE * 2 ** (motorNote(speed) / 12), context.currentTime, 0.012);
+    }
+    sounds.levels = levels;
+    sounds.note = motorNote(speed);
+  }
+  return sounds;
+}
+
 // --- 操作 ---
-function bindInput(tram, view, effects, stations) {
+function bindInput(tram, view, effects, sounds, stations) {
   const input = { go: false, brake: false };
   const held = { go: new Set(), brake: new Set() };
   const press = (action, source, down) => {
@@ -488,6 +602,7 @@ function bindInput(tram, view, effects, stations) {
     else if (event.code === 'KeyN') jumpStation(1);
     else if (event.code === 'KeyP') jumpStation(-1);
     else if (event.code === 'KeyF') effects.toggle();
+    else if (event.code === 'KeyO') sounds.toggle();
     else if (event.code === 'KeyL') tram.looping = !tram.looping;
     else if (event.code === 'Escape') $('help').hidden = true;
   });
@@ -509,6 +624,7 @@ function bindInput(tram, view, effects, stations) {
   $('btn-next').addEventListener('click', () => jumpStation(1));
   $('btn-map').addEventListener('click', toggleMap);
   $('btn-fx').addEventListener('click', () => effects.toggle());
+  $('btn-sound').addEventListener('click', () => sounds.toggle());
   $('btn-help').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
   $('btn-start').addEventListener('click', event => {
     $('help').hidden = true;

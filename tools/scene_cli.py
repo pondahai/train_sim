@@ -189,6 +189,14 @@ def cmd_check(args):
             print(f"缺少貼圖: {name}(用了 {len(lines)} 次,首見於 {lines[0]})")
             problems += 1
 
+    silent = {}
+    for line_id, data in scene.sounds:
+        silent.setdefault(data[7], []).append(line_id)
+    for name, lines in sorted(silent.items()):
+        if not os.path.isfile(os.path.join(ROOT, "sounds", name)):
+            print(f"缺少音效: {name}(用了 {len(lines)} 次,首見於 {lines[0]})")
+            problems += 1
+
     for line_id, kind, distance in find_clearance_hits(scene):
         print(f"侵入軌道淨空: {kind}(行 {line_id})於里程 {distance:.0f}")
         problems += 1

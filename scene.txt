@@ -1,4 +1,4 @@
-#EDITOR_SCENE_SETTINGS_JSON: {"minimap": {"center_x": -619.4230862990153, "center_z": 3409.443149195856, "range": 918.9945972714517}, "preview_camera": {"position": [-664.9635091906966, 15.269301582400347, 3207.6715969011852], "yaw": 5.80000000000127, "pitch": -6.899999999999974}}
+#EDITOR_SCENE_SETTINGS_JSON: {"minimap": {"center_x": 5035.928281525302, "center_z": 6620.34330079611, "range": 918.9945972714517}, "preview_camera": {"position": [5152.6562110302575, 12.7726165673493, 6610.519266330302], "yaw": 148.8000000000004, "pitch": -3.399999999999935}}
 map map.png 1580 4328 .640
 #北投到淡水的底圖(OSM,1 公尺/像素,編輯器與網頁小地圖使用);接點是往淡水軌的 (2177.5, 7577.7) = 25.1343073, 121.4965158
 addmap map_北投至淡水.png 4778.8 8746.2 1
@@ -92,6 +92,8 @@ import 沿線_劍潭至北投.txt 25.063 121.5203
 import 路基_北投至淡水.txt 25.063 121.5203
 import 沿線_北投至淡水.txt 25.063 121.5203
 import 輕軌_紅樹林.txt 25.063 121.5203
+import 地形_紅樹林.txt 25.063 121.5203
+import 聲音_民權西路至淡水.txt 25.063 121.5203
 import 山_關渡.txt 25.063 121.5203
 import 軌旁_北投至淡水.txt 25.063 121.5203
 import 道路_北投至淡水.txt 25.063 121.5203
@@ -963,6 +965,8 @@ straight 108.2
 straight 60 28
 curve 285.6 -27.06 6.23
 curve 4266.7 1.88
+#北投站起換成關渡平原的天空
+skydome 天空_關渡平原.png
 straight 390
 #北投站(月台中心在這段起點後 53 公尺)
 import 北投站.txt 0 0 -52
@@ -1021,6 +1025,8 @@ straight 163.98
 #關渡站
 import 關渡站.txt
 curve 306.9 39.077
+#關渡隧道內切換天空
+skydome 天空_淡水河.png
 curve 300.9 80.551
 straight 660.30
 curve 316.8 54
@@ -1080,8 +1086,10 @@ import 淡水站.txt
 ######################################
 #上行軌
 start 16 -6.7 0 69
+skydome skydome.png
 straight 113 0
 curve 1755 3.03
+skydome sky_dome.png
 curve 255 28 28
 straight 222 38
 curve 190 -2.9 25
@@ -1238,6 +1246,7 @@ curve 238 -12.54 -13.6
 curve 324 -19.7 -6.33
 curve 3042 2.39
 #北投站
+skydome 天空_關渡平原.png
 straight 399.5
 
 #北投到淡水(往象山側):從往淡水線上方跨過,再下坡到地面
@@ -1279,7 +1288,10 @@ curve 4301.7 -0.534333
 curve 4301.7 -0.534333
 curve 410.4 -13.785
 straight 192.60
-curve 304.4 71.679
+curve 304.4 48
+#關渡隧道內切換天空
+skydome 天空_淡水河.png
+curve 304.4 23.679
 curve 314.4 48.133
 straight 655.50
 curve 320.0 53.85
@@ -1333,6 +1345,7 @@ straight 414.10
 ##############################
 #石牌口袋軌
 start 476.8 6.3 5655 58
+skydome sky_dome.png
 straight 0
 vbranch curve 80 -12 0 backward
 vbranch curve 80 12 0 backward
@@ -1344,6 +1357,7 @@ vbranch curve 80 12
 ##############################
 #新北投支線(往新北投側)
 start 1824.41 6.67 7104.69 63.72
+skydome 天空_關渡平原.png
 curve 765 -5.99 -5.25
 curve 1252 -4.04
 straight 38.6
@@ -1354,6 +1368,7 @@ straight 30
 ##############################
 #新北投支線(往北投側)
 start 1839.72 6.45 7137.63 56.66
+skydome 天空_關渡平原.png
 curve 271 6.57 -6.45
 curve 525 -9.53
 straight 52.7

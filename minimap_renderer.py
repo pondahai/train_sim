@@ -960,6 +960,8 @@ def _render_static_elements_to_fbo(scene: Scene):
         except ValueError:
              # print(f"警告: 解包 hill 數據 (FBO烘焙) 時出錯 (來源行: {line_num})") # 可選警告
              continue
+        if obj_type == "terrain":
+            continue  # 地形面分成許多塊,畫圓圈只會蓋住地圖
 
         # 計算中心點和半徑在 FBO 像素座標系的值
         center_fbo_x, center_fbo_y = _world_to_fbo_coords(cx, cz, world_cx, world_cz, world_w, world_h, fbo_w, fbo_h)
@@ -1284,10 +1286,12 @@ def draw_editor_preview(scene: Scene, view_center_x, view_center_z, view_range, 
                 elif obj_type == "sphere":
                     # (type, wx,wy,wz, rx,ry,rz, cr, texID,uO,vO,tA,uvM,uS,vS, texF,texAlpha)
                     return obj_data_tuple[1], obj_data_tuple[3] # wx, wz
-                elif obj_type == "hill": # Hill 的 data_tuple 結構不同
+                elif obj_type in ("hill", "terrain"): # Hill 的 data_tuple 結構不同
                     # (cx, base_y, cz, radius, peak_h_offset, texID, uS,vS, texF, texAlpha)
                     # Hill 的中心是 cx, cz
                     return obj_data_tuple[1], obj_data_tuple[3] # cx, cz
+                elif obj_type == "sound":
+                    return obj_data_tuple[1], obj_data_tuple[3] # wx, wz
                 elif obj_type == "tree": # Tree 的 data_tuple 結構也不同
                     # (wx, wy, wz, height, tex_id, tex_file)
                     return obj_data_tuple[1], obj_data_tuple[3] # wx, wz
@@ -1305,6 +1309,7 @@ def draw_editor_preview(scene: Scene, view_center_x, view_center_z, view_range, 
         if hasattr(scene, 'spheres'): all_object_lists.append(scene.spheres)
         if hasattr(scene, 'hills'): all_object_lists.append(scene.hills)
         if hasattr(scene, 'trees'): all_object_lists.append(scene.trees)
+        if hasattr(scene, 'sounds'): all_object_lists.append(scene.sounds)
         # 如果軌道段 TrackSegment 的 source_line_number 也是你 line_to_focus_on 的目標，
         # 則也需要遍歷 scene.track.segments
 
@@ -1943,6 +1948,27 @@ def draw_editor_preview(scene: Scene, view_center_x, view_center_z, view_range, 
                     pass # 忽略繪製標籤錯誤
 
 
+        # --- 音源:圓點加上可聽範圍的圓圈,選取的那一行加粗 ---
+        for line_num, sound in getattr(scene, 'sounds', []):
+            _type, sx, _sy, sz, radius = sound[:5]
+            map_x, map_y = _world_to_map_coords_adapted(sx, sz, view_center_x, view_center_z, widget_center_x_screen, widget_center_y_screen, scale)
+            radius_map = radius * scale
+            if not (-radius_map <= map_x <= widget_width + radius_map and -radius_map <= map_y <= widget_height + radius_map):
+                continue
+            selected = line_num in highlight_line_nums
+            glColor3f(*((1.0, 0.45, 0.0) if selected else (0.0, 0.55, 0.65)))
+            glLineWidth(3.0 if selected else 1.0)
+            glBegin(GL_LINE_LOOP)
+            for step in range(48):
+                angle = 2 * math.pi * step / 48
+                glVertex2f(map_x + radius_map * math.cos(angle), map_y + radius_map * math.sin(angle))
+            glEnd()
+            glPointSize(8.0 if selected else 5.0)
+            glBegin(GL_POINTS)
+            glVertex2f(map_x, map_y)
+            glEnd()
+        glLineWidth(1.0)
+
         # --- 繪製高亮的樹 ---
         if highlight_line_nums: # 只有當有需要高亮的行時才執行
 
@@ -2111,6 +2137,8 @@ def draw_editor_preview(scene: Scene, view_center_x, view_center_z, view_range, 
         hill_center_point_size = 6.0 # 中心點標記大小
         for item in scene.hills:
             line_identifier, hill_data = item
+            if hill_data[0] == "terrain" and line_identifier not in highlight_line_nums:
+                continue  # 地形面分成許多塊,只有選取時才標示
 #             print(hill_data)
             try:
                 # 解包數據 (需要中心, 高度, 半徑)；[:14] 容忍 VBO 擴充後的長度
