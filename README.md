@@ -396,7 +396,7 @@ map <file> <cx> <cz> <scale>
 #   <cz>     ：地圖中心點在世界座標系中的 Z 座標。
 #   <scale>  ：地圖縮放比例 (世界單位 / 像素)。例如 0.5 表示 1 像素代表 0.5 世界單位。
 
-# 1b. 額外底圖 (只在編輯器顯示，可多行，疊在 map 上，圖中透明處露出下層；遊戲與網頁的小地圖不使用)
+# 1b. 額外底圖 (在編輯器與網頁小地圖顯示，可多行，疊在 map 上，圖中透明處露出下層；桌面版遊戲的小地圖不使用)
 addmap <file> <cx> <cz> <scale>
 # 參數同 map。北投至淡水的底圖由 tools/osm_drawmap.py 以 OpenStreetMap 資料繪製，
 # 資料 © OpenStreetMap contributors (ODbL)。

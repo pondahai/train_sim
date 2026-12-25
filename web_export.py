@@ -295,27 +295,35 @@ def _footprints(scene):
     return outlines
 
 
-def _export_map_image(scene, images):
+def _export_maps(scene, images):
+    """主底圖與 addmap 額外底圖，依疊放順序。"""
+    if not scene.track.segments:
+        return []
+    entries = list(scene.extra_maps)
+    if scene.map_filename and scene.map_world_scale > 1e-6:
+        entries.insert(0, (scene.map_filename, scene.map_world_center_x, scene.map_world_center_z, scene.map_world_scale))
+    exported = [_export_map_image(scene, images, *entry) for entry in entries]
+    return [entry for entry in exported if entry]
+
+
+def _export_map_image(scene, images, filename, center_x, center_z, scale):
     """裁切並縮小底圖；小地圖以 +X 向左、+Z 向上顯示，與底圖方向一致。"""
-    if not scene.map_filename or scene.map_world_scale <= 1e-6 or not scene.track.segments:
-        return None
-    path = os.path.join(TEXTURE_DIR, scene.map_filename)
+    path = os.path.join(TEXTURE_DIR, filename)
     if not os.path.isfile(path):
         print(f"警告: 找不到小地圖底圖 '{path}'。")
         return None
     points = np.concatenate([np.asarray(s.points, dtype=float) for s in scene.track.segments if s.points])
-    scale = scene.map_world_scale
     try:
         with Image.open(path) as image:
-            left_x = scene.map_world_center_x + image.width * scale / 2.0
-            top_z = scene.map_world_center_z + image.height * scale / 2.0
+            left_x = center_x + image.width * scale / 2.0
+            top_z = center_z + image.height * scale / 2.0
             box = (max(0, int((left_x - points[:, 0].max() - MINIMAP_MARGIN) / scale)),
                    max(0, int((top_z - points[:, 2].max() - MINIMAP_MARGIN) / scale)),
                    min(image.width, math.ceil((left_x - points[:, 0].min() + MINIMAP_MARGIN) / scale)),
                    min(image.height, math.ceil((top_z - points[:, 2].min() + MINIMAP_MARGIN) / scale)))
             if box[0] >= box[2] or box[1] >= box[3]:
                 return None  # 路線在底圖範圍外
-            cropped = image.crop(box).convert("RGB")
+            cropped = image.crop(box).convert("RGBA")
     except Exception as e:
         print(f"警告: 無法讀取小地圖底圖 '{path}': {e}")
         return None
@@ -326,7 +334,7 @@ def _export_map_image(scene, images):
 
 
 def _uses_osm(scene):
-    if scene.geo_anchor is not None:
+    if scene.geo_anchor is not None or scene.extra_maps:
         return True
     return any("osm" in str(line_id).lower() for line_id, _data in scene.buildings)
 
@@ -362,7 +370,7 @@ def build_html(scene, title):
         "track": _export_track(scene.track, geometry),
         "textures": textures.entries,
         "backgrounds": [[float(d), _export_background(info, textures)] for d, info in backgrounds],
-        "map": _export_map_image(scene, images),
+        "maps": _export_maps(scene, images),
         "footprints": _footprints(scene),
         "credit": "© OpenStreetMap contributors" if _uses_osm(scene) else "",
     }

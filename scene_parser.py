@@ -22,7 +22,7 @@ def set_texture_loader(loader):
 # Used by the editor to display parameter names
 COMMAND_HINTS = {
     "map": ["    cmd    ", "file", "cx", "cz", "scale"],
-    "addmap": ["    cmd    ", "file", "cx", "cz", "scale"], # 額外底圖,只在編輯器顯示
+    "addmap": ["    cmd    ", "file", "cx", "cz", "scale"], # 額外底圖,編輯器與網頁小地圖使用
     "latlon": ["    cmd    ", "lat°", "lon°"],
     "start": ["    cmd    ", "x", "y", "z", "angle°"],
     "skybox": ["    cmd    ", "base_name"], 
@@ -86,7 +86,7 @@ class Scene:
         self.map_world_center_x = 0.0     # World X coordinate corresponding to the image center
         self.map_world_center_z = 0.0     # World Z coordinate corresponding to the image center
         self.map_world_scale = 1.0        # World units per pixel of the map image (positive value)
-        self.extra_maps = []              # addmap: (檔名, 中心 X, 中心 Z, 公尺/像素),疊在 map 上,只在編輯器顯示
+        self.extra_maps = []              # addmap: (檔名, 中心 X, 中心 Z, 公尺/像素),疊在 map 上,編輯器與網頁小地圖使用
 
         # --- NEW: Background (Skybox/Skydome) Info ---
         # Stores the info dictionary defined by the *first* skybox/skydome command

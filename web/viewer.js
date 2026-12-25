@@ -72,7 +72,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
   const input = bindInput(tram, view, effects);
-  const minimap = createMinimap(meta, route, meta.map && await loadImage(meta.map.image));
+  const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(map => loadImage(map.image))));
   $('credit').textContent = meta.credit;
 
   const place = new Float64Array(5);
@@ -396,7 +396,7 @@ function resize(renderer, camera) {
 }
 
 // --- 小地圖(+X 向左、+Z 向上,與桌面版相同) ---
-function createMinimap(meta, route, image) {
+function createMinimap(meta, route, images) {
   const canvas = $('map'), context = canvas.getContext('2d');
   const buildings = new Path2D(), main = new Path2D(), branches = new Path2D();
   for (const outline of meta.footprints) {
@@ -430,7 +430,10 @@ function createMinimap(meta, route, image) {
       context.fillStyle = '#39424c';
       context.fillRect(0, 0, size, size);
       context.setTransform(scale, 0, 0, scale, size / 2 + x * scale, size / 2 + z * scale);
-      if (image) context.drawImage(image, -meta.map.leftX, -meta.map.topZ, meta.map.width, meta.map.height);
+      images.forEach((image, i) => {
+        const map = meta.maps[i];
+        context.drawImage(image, -map.leftX, -map.topZ, map.width, map.height);
+      });
       context.lineJoin = 'round';
       // 只畫輪廓:當作地面使用的大方塊填色會蓋住底圖
       context.lineWidth = size / 200 / scale;
