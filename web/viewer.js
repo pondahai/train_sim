@@ -22,6 +22,8 @@ const SHADOW = {
 const RAIL_WIDTH = 0.08, RAIL_HEIGHT = 0.15; // 軌頭寬、軌條高(公尺)
 const RAIL_RUST = [0.36, 0.24, 0.18];     // 軌腰的鏽色
 const STATION_RANGE = 90; // 離月台中央多近時顯示站名
+const BAKE_SPAN = 3;      // 小地圖烘焙範圍是顯示範圍的幾倍
+const FOOTPRINT_BLOCK = 250; // 小地圖輪廓分塊的邊長(公尺)
 const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
 const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),約為 24 位元深度的三階
 
@@ -75,7 +77,8 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const view = { yaw: 0, pitch: 0 };
   const sounds = createSounds(meta.sounds, sceneBuffer, 4 + headerLength);
   const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track);
-  const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(map => loadImage(map.image))));
+  // 先解碼成 ImageBitmap,烘焙時才不會臨時解碼大張底圖而停頓
+  const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(async map => createImageBitmap(await loadImage(map.image)))));
   $('credit').textContent = meta.credit;
 
   const place = new Float64Array(5);
@@ -439,10 +442,20 @@ function resize(renderer, camera) {
 // --- 小地圖(+X 向左、+Z 向上,與桌面版相同) ---
 function createMinimap(meta, route, images) {
   const canvas = $('map'), context = canvas.getContext('2d');
-  const buildings = new Path2D(), main = new Path2D(), branches = new Path2D();
+  const main = new Path2D(), branches = new Path2D();
+  // 輪廓依位置分塊:全線有數萬個,放進同一條 Path2D 時建立很慢,每次也得全部描邊
+  const blocks = new Map();
   for (const outline of meta.footprints) {
-    for (let i = 0; i < outline.length; i += 2) buildings[i ? 'lineTo' : 'moveTo'](-outline[i], -outline[i + 1]);
-    buildings.closePath();
+    const key = `${Math.floor(outline[0] / FOOTPRINT_BLOCK)},${Math.floor(outline[1] / FOOTPRINT_BLOCK)}`;
+    if (!blocks.has(key)) blocks.set(key, { path: new Path2D(), minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
+    const block = blocks.get(key);
+    for (let i = 0; i < outline.length; i += 2) {
+      const x = outline[i], z = outline[i + 1];
+      block.path[i ? 'lineTo' : 'moveTo'](-x, -z);
+      block.minX = Math.min(block.minX, x); block.maxX = Math.max(block.maxX, x);
+      block.minZ = Math.min(block.minZ, z); block.maxZ = Math.max(block.maxZ, z);
+    }
+    block.path.closePath();
   }
   // 場景可有多條路線(多個 start),行駛時首尾相接,但地圖上不連線:位置跳動超過里程差就另起一筆
   for (let i = 0; i < route.count; i++) {
@@ -461,27 +474,45 @@ function createMinimap(meta, route, images) {
   });
   // 觸控:點一下切換範圍
   canvas.addEventListener('click', () => { range = range < 300 ? 400 : range < 1000 ? 1500 : range < 3000 ? 5000 : 200; });
+  // 烘焙:底圖、輪廓與路線先畫到比畫面大的 layer,每格只貼上;快開出範圍或縮放時才重畫
+  const layer = document.createElement('canvas'), layerContext = layer.getContext('2d');
+  const baked = { x: 0, z: 0, size: 0, range: 0 };
+  function bake(x, z, size) {
+    Object.assign(baked, { x, z, size, range });
+    if (layer.width !== size * BAKE_SPAN) layer.width = layer.height = size * BAKE_SPAN;
+    const scale = size / range, middle = layer.width / 2;
+    layerContext.setTransform(1, 0, 0, 1, 0, 0);
+    layerContext.fillStyle = '#39424c';
+    layerContext.fillRect(0, 0, layer.width, layer.height);
+    layerContext.setTransform(scale, 0, 0, scale, middle + x * scale, middle + z * scale);
+    images.forEach((image, i) => {
+      const map = meta.maps[i];
+      layerContext.drawImage(image, -map.leftX, -map.topZ, map.width, map.height);
+    });
+    layerContext.lineJoin = 'round';
+    // 只畫輪廓:當作地面使用的大方塊填色會蓋住底圖
+    layerContext.lineWidth = size / 200 / scale;
+    layerContext.strokeStyle = 'rgba(120, 60, 215, .8)';
+    const reach = range * BAKE_SPAN / 2 + layerContext.lineWidth;
+    for (const { path, minX, maxX, minZ, maxZ } of blocks.values()) {
+      if (maxX > x - reach && minX < x + reach && maxZ > z - reach && minZ < z + reach) layerContext.stroke(path);
+    }
+    layerContext.lineWidth = 2.5 * size / 200 / scale;
+    layerContext.strokeStyle = '#ff8000'; layerContext.stroke(branches);
+    layerContext.strokeStyle = '#ff2a2a'; layerContext.stroke(main);
+  }
   return {
     draw([x, , z, forwardX, forwardZ]) {
       const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
       if (!size) return;
       if (canvas.width !== size) canvas.width = canvas.height = size;
-      const scale = size / range;
+      const margin = range * (BAKE_SPAN - 1) / 2;
+      if (baked.size !== size || baked.range !== range
+          || Math.max(Math.abs(x - baked.x), Math.abs(z - baked.z)) > margin * 0.98) bake(x, z, size);
+      const scale = size / range, corner = (size - layer.width) / 2;
       context.setTransform(1, 0, 0, 1, 0, 0);
-      context.fillStyle = '#39424c';
-      context.fillRect(0, 0, size, size);
-      context.setTransform(scale, 0, 0, scale, size / 2 + x * scale, size / 2 + z * scale);
-      images.forEach((image, i) => {
-        const map = meta.maps[i];
-        context.drawImage(image, -map.leftX, -map.topZ, map.width, map.height);
-      });
-      context.lineJoin = 'round';
-      // 只畫輪廓:當作地面使用的大方塊填色會蓋住底圖
-      context.lineWidth = size / 200 / scale;
-      context.strokeStyle = 'rgba(120, 60, 215, .8)'; context.stroke(buildings);
-      context.lineWidth = 2.5 * size / 200 / scale;
-      context.strokeStyle = '#ff8000'; context.stroke(branches);
-      context.strokeStyle = '#ff2a2a'; context.stroke(main);
+      // 對齊整數像素,底圖才不會變模糊
+      context.drawImage(layer, Math.round(corner + (x - baked.x) * scale), Math.round(corner + (z - baked.z) * scale));
       const unit = size / 200;
       context.setTransform(unit, 0, 0, unit, size / 2, size / 2);
       context.rotate(Math.atan2(-forwardX, forwardZ));
