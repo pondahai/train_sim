@@ -49,8 +49,25 @@ road=cover_test([b for b in BX if re.search('道路|柏油',b[7]) and b[1]<4]);r
 RAIL=lambda L:'0 0 0 2 %d 3'%(4*max(1,round(L/3.6)))
 S0=next(d-RT[0][0][0]+g.length for d,g in RT[0] if d-RT[0][0][0]+g.length>345)     # 隧道段終點
 ramp=lambda n,i:T[n][i,1]<2.6
+isdeck=lambda b:3.5<=b[4]<=5 and b[6]<=1.2 and b[5]>=3.5
+low=cover_test([b for b in BX if (STA.match(b[8]) or b[8].isdigit()) and not isdeck(b) and b[4]*b[5]<2500])     # 月台、站房、階梯、步道
+def sta_rail(n,i,j):    # 車站橋面(車站檔自帶)兩側的護欄:遇月台、站房、階梯、步道或鄰軌就斷開
+    t=T[n]
+    for s in(-1,1):
+        def free(q):
+            y=t[q,1]
+            if any(l*s>0 and abs(l)<6.4 and abs(dy)<.9 and abs(l)<4.45 for l,dy,k in near(n,q)) or any(abs(dy)<4 and abs(l-s*2.1)<1.8 for l,dy,k in near(n,q)): return False
+            if any(len(low(*[at(t,q,s*l,0)[c] for c in(0,2)],y+.1,y+1.)) for l in(1.95,2.1,2.25)): return False
+            return not any(len(low(*[at(t,q,s*l,0)[c] for c in(0,2)],y-.7,y+1.)) for l in(2.6,3.,3.5,4.))
+        ok=[free(q) for q in range(i,j+1)];a=0
+        while a<len(ok):
+            if not ok[a]: a+=1;continue
+            b=a
+            while b+1<len(ok) and ok[b+1]: b+=1
+            if b-a>=2: beam(at(t,i+a,s*2.1,.75),at(t,i+b,s*2.1,.75),.2,1.75,'高架護欄.png',RAIL(b-a),.12);cnt['車站護欄']+=1
+            a=b+1
 hd=lambda t:np.unwrap(np.arctan2(t[:,4],t[:,3]))
-cnt=dict(橋面=0,護欄=0,橋墩=0,坡道=0,略過橋墩=0)
+cnt=dict(橋面=0,護欄=0,車站護欄=0,橋墩=0,坡道=0,略過橋墩=0)
 start={0:S0,1:None};d,j=KD[1].query(T[0][int(S0),[0,2]]);start[1]=T[1][j,5]
 for n,t in enumerate(T):
     a0=int(start.get(n,0) or 0);h=hd(t);i=a0;last=-9;pier=8
@@ -69,7 +86,7 @@ for n,t in enumerate(T):
         m=(i+j)//2;y=t[m,1];pq=[]
         full=deck(*t[m,[0,2]],y-1.3,y+.1)
         cov=len(full)>0 and len(deck(*t[i,[0,2]],y-1.3,y+.1))>0 and len(deck(*t[j,[0,2]],y-1.3,y+.1))>0
-        if cov: i=j;continue
+        if cov: sta_rail(n,i,j);i=j;continue
         ed=[]                                         # 兩端各自的左右邊緣
         for q in(i,j):
             e=[-2.2,2.2]
