@@ -1,0 +1,3 @@
+# 需要標示作者的音效,一行一個,欄位以 | 分隔。網頁版的操作說明會列出場景用到的項目。
+# 檔名 | 原作標題 | 作者 | 來源網址 | 授權 | 授權網址 | 修改說明
+行駛_岔軌_電車.wav | Train, Accelerating Away, Clip Clop, A.wav | InspectorJ | https://freesound.org/people/InspectorJ/sounds/410738/ | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/ | 剪出單一次車輪撞擊,轉為單聲道並調整音量

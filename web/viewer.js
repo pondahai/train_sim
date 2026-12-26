@@ -80,6 +80,12 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   // 先解碼成 ImageBitmap,烘焙時才不會臨時解碼大張底圖而停頓
   const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(async map => createImageBitmap(await loadImage(map.image)))));
   $('credit').textContent = meta.credit;
+  const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
+  for (const [title, author, source, license, licenseUrl, changes] of meta.sounds.credits) {
+    const line = document.createElement('div');
+    line.append('音效:', link(`「${title}」`, source), ` ${author},`, link(license, licenseUrl), `(${changes})`);
+    $('sound-credits').append(line);
+  }
 
   const place = new Float64Array(5);
   function draw() {

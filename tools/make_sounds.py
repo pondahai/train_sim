@@ -69,14 +69,26 @@ def brake():
 
 
 def turnout():
-    # 車輪壓過岔心:低沉的撞擊,加上鋼軌的短促金屬聲
-    t = np.arange(int(.32 * RATE)) / RATE
+    # 車輪壓過岔心:先落進軌條缺口、再撞上岔心尖端的兩下硬撞擊。
+    # 每一下由很短的寬頻衝擊激發許多不成倍數的共振(枕木與道床悶響、鋼軌、車輪),並帶一點鬆動的碎響
+    t = np.arange(int(.38 * RATE)) / RATE
     rng = np.random.default_rng(21)
-    thump = 1.1 * np.sin(2 * np.pi * (62 * t + 3.2 * (1 - np.exp(-t * 28)))) * np.exp(-t * 17)
-    ring = sum(level * np.sin(2 * np.pi * f * t + f) * np.exp(-t * decay)
-               for f, level, decay in ((415, .34, 30), (930, .26, 42), (1710, .2, 60), (2860, .12, 85)))
-    knock = .5 * rng.normal(size=len(t)) * np.exp(-t * 130)
-    return (thump + ring + knock) * np.minimum(1, t / .001) * np.minimum(1, (t[-1] - t) / .03)
+
+    def hit(brightness):
+        signal = np.zeros(len(t))
+        for low, high, count, level, decay in ((75, 210, 9, 1., 34), (260, 900, 22, .5, 55),
+                                               (900, 2200, 26, .13 * brightness, 130)):
+            for f in np.exp(rng.uniform(np.log(low), np.log(high), count)):
+                signal += level / np.sqrt(count) * rng.normal() * np.sin(2 * np.pi * f * t) * np.exp(-t * decay * rng.uniform(.75, 1.4))
+        crack = np.convolve(rng.normal(size=len(t)) * np.exp(-t * 420), np.hanning(27) / 13, "same")
+        return signal + .5 * brightness * crack
+
+    signal = .6 * hit(.75)
+    gap = int(.021 * RATE)
+    signal[gap:] += hit(1.)[:-gap]
+    rattle = noise(len(t) / RATE, band(200, 700), 22)[:len(t)] * np.exp(-t * 16) * np.minimum(1, t / .03)
+    signal += .07 * rattle
+    return signal * np.minimum(1, (t[-1] - t) / .05)
 
 
 def platform():

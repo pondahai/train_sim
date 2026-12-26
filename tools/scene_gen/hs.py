@@ -24,6 +24,7 @@ def clear(x,z,w,d,ry,extra=(),m=.3):
     if any(sat(A,q) for q in extra): return False
     r=math.radians(ry);u=S[:,0]-x;v=S[:,1]-z;a=u*math.cos(r)-v*math.sin(r);b=u*math.sin(r)+v*math.cos(r)
     return not ((abs(a)<w/2+4.5)&(abs(b)<d/2+4.5)).any()
+LANDMARK={291266260,291266300,291266480,291266517,291266560,292265326}   # 已由 shell.py 做成獨立場景(淡水殼牌倉庫.txt)
 D=json.load(open(SP+'/north.json',encoding='utf-8'))['elements'];out=[];done=[];C=dict(棟=0,樓層有標=0,樓層估計=0,衝突略過=0,示意=0);skip=[]
 def low(x,z,w,d,ry,n,tex): 
     H=n*3.4+.4;c=f'{x:.1f} %.2f {z:.1f} 0 {ry%360:.1f} 0 %.1f %.1f %.2f 沿線/%s'
@@ -31,6 +32,7 @@ def low(x,z,w,d,ry,n,tex):
 for e in D:
     t=e.get('tags',{});k=t.get('building')
     if not k or k in('train_station','depot','roof','carport','construction'): continue
+    if e['id'] in LANDMARK: continue
     G=[e['geometry']] if e.get('geometry') else [m['geometry'] for m in e.get('members',[]) if m.get('role')=='outer' and m.get('geometry')]
     for g in G:
         P=np.array([W(o['lat'],o['lon']) for o in g if o])

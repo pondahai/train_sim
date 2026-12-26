@@ -421,6 +421,16 @@ def _export_stations(scene):
     return sorted(stops, key=lambda stop: stop["distance"])
 
 
+def _sound_credits(names):
+    """返回 sounds/標示.txt 中 names 用到的項目:[標題, 作者, 來源網址, 授權, 授權網址, 修改說明]。"""
+    try:
+        with open(os.path.join(SOUND_DIR, "標示.txt"), encoding="utf-8") as f:
+            rows = [[part.strip() for part in line.split("|")] for line in f if not line.startswith("#")]
+    except OSError:
+        return []
+    return [row[1:] for row in rows if len(row) == 7 and row[0] in names]
+
+
 def _export_sounds(scene, geometry):
     """返回 (網頁用的聲音資料, 找不到的音效檔名清單)。沒有任何 sound 指令時仍附上列車行駛聲。"""
     names = sorted({data[7] for _id, data in scene.sounds})
@@ -438,6 +448,7 @@ def _export_sounds(scene, geometry):
             missing.append(name)
     return {
         "files": files,
+        "credits": _sound_credits(index),
         "sources": [[index[data[7]], *(round(v, 2) for v in data[1:6]), data[6] == "loop"]
                     for _id, data in scene.sounds if data[7] in index],
         "joints": [[round(station, 2), round(level, 3), index[sound]] for station, level, sound in joints if sound in index],  # 岔軌

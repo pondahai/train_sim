@@ -399,7 +399,8 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 - **手機：** 介面支援觸控，但尚未在實機上完整測試。請用瀏覽器開啟，通訊軟體或檔案 App 的內建預覽可能無法執行。
 - **找不到的貼圖** 會以單色代替，匯出完成時會列出檔名；找不到的音效則不播放。
 - **聲音：** 瀏覽器規定使用者操作過頁面後才能出聲，按「開始」後就會有聲音。
-- **授權：** 公開分享前，請確認貼圖與底圖可以散布。使用 OpenStreetMap 資料的場景會在小地圖下方自動標示來源。
+- **授權：** 公開分享前，請確認貼圖與底圖可以散布。使用 OpenStreetMap 資料的場景會在小地圖下方自動標示來源。需要標示作者的音效寫在 `sounds/標示.txt`，場景用到的項目會列在網頁的操作說明裡。
+- **音效來源：** `行駛_岔軌_電車.wav` 剪自 InspectorJ 的 [Train, Accelerating Away, Clip Clop, A.wav](https://freesound.org/people/InspectorJ/sounds/410738/)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已剪成單一次撞擊、轉為單聲道並調整音量。其餘音效由 `tools/make_sounds.py` 合成。
 
 ---
 

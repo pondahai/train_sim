@@ -92,7 +92,7 @@ for a,b in sorted(yard,key=lambda s:-math.hypot(*(s[1]-s[0]))):
     k+=1;used+=pos
     for p in pos: O.append(box(p-d*11.4,p+d*11.4,3.1,.55,3.1,'列車.png','0 0 0 2 1 1'));O.append(box(p-d*9,p+d*9,2.4,-.25,.8,'混凝土長面.jpg','0 0 0 2 .5 .3'))
 print('列車',k)
-O.append('#圍牆')
+O.append('#圍牆(鐵柵,看得到關渡平原)')
 bl=[P for P in SH]
 for p,q in zip(land,np.roll(land,-1,0)):
     L=math.hypot(*(q-p));N=max(1,round(L/12))
@@ -100,5 +100,5 @@ for p,q in zip(land,np.roll(land,-1,0)):
         c=p+(q-p)*(a+b)/2;s,l=rel(c)
         if near(c)<9 or near(p+(q-p)*a)<6 or near(p+(q-p)*b)<6 or 1170<s<1340 and abs(l)<26 or 2620<s: continue
         if any(ins(S,*c) for S in SH) or any(abs(np.cross((y-x)/np.hypot(*(y-x)),c-x))<3 and 0<(c-x)@(y-x)/((y-x)@(y-x))<1 for x,y in yard): continue
-        O.append(box(p+(q-p)*a,p+(q-p)*b,.25,-.5,2.4,'混凝土長面.jpg','%.1f 0 0 2 2 .3'%rng.random()))
+        O.append(box(p+(q-p)*a,p+(q-p)*b,.04,-.5,2.4,'鐵柵.png','0 0 0 2 %.2f 3'%(L/N)))
 open('北投機廠.txt','w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print(len(O))
