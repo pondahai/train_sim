@@ -127,7 +127,7 @@ while i<iS-6:
         if not 3<k<iS: continue
         p,n,g=pair(k);c=p+n*g/2;w=max(2.2,g*.34)
         if within(c,ROADS+OLDR,1.4) or dM(c)<4.2: continue
-        ry=math.degrees(math.atan2(SA[k,3],SA[k,4]));box(c[0],-.8,c[1],w,Y-2.7,1.7,'月台柱',rp(w,3.5,4,4),0,ry);beam(deck(k-1,g/2,Y-1.9),deck(k+1,g/2,Y-1.9),g+3.4,1.,K,ext=.2);np_+=1;break
+        ry=math.degrees(math.atan2(SA[k,3],SA[k,4]));box(c[0],-.8,c[1],w,Y-2.,1.7,'月台柱',rp(w,3.5,4,4),0,ry);beam(deck(k-1,g/2,Y-1.9),deck(k+1,g/2,Y-1.9),g+3.4,1.,K,ext=.2);np_+=1;break
     i+=28
 print('橋墩',np_)
 # 第三軌:營運軌、備用軌各走外側

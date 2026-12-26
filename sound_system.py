@@ -46,7 +46,7 @@ def joint_hits(joints, before, after, speed):
     if before is None or before == after or abs(after - before) > MAX_STEP:
         return []
     low, high = sorted((before, after))
-    strength = 0.25 + 0.75 * min(1.0, abs(speed) / 20.0)
+    strength = 0.55 + 0.45 * min(1.0, abs(speed) / 20.0)
     return [(level * axle_level * strength, sound) for offset, axle_level in AXLES
             for station, level, sound in joints if low < station + offset <= high]
 

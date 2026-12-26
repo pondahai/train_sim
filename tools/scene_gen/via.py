@@ -22,9 +22,10 @@ for r in RT:
             q=rs(b['points'])
             if q[0,2]<ZN: T.append(q)
 KD=[cKDTree(t[:,[0,2]]) for t in T]
-O=[];B=lambda s:O.append(s)
+O=[];DK=[];B=lambda s:O.append(s)
 def beam(P,Q,w,h,tex,uv=None,ext=.3):
     P,Q=np.array(P,float),np.array(Q,float);d=Q-P;H=math.hypot(d[0],d[2]);L=np.linalg.norm(d);c=(P+Q)/2-np.array([0,h,0])
+    if h==1. and tex==K: DK.append((*c,math.atan2(d[0],d[2]),w,L+ext,h))
     uv=uv or '%.2f 0 0 2 %.2f %.2f'%(len(O)%7/7,4*w/6,3*L/8);B('building %.2f %.3f %.2f %.2f %.2f 0 %.2f %.2f %.2f %s%s %s'%(*c,math.degrees(math.atan2(d[1],H)),math.degrees(math.atan2(d[0],d[2])),w,L+ext,h,Lx,tex,uv))
 at=lambda t,i,l,y:(t[i,0]+l*t[i,4],t[i,1]+y,t[i,2]-l*t[i,3])
 def near(n,i):    # 其他軌道相對第 n 條第 i 點:(側移, 高差, 編號)
@@ -135,6 +136,24 @@ for n,t in enumerate(T):
             r=1.1 if w<5 else 1.3;B('cylinder %.2f %g %.2f 0 0 0 %g %.2f'%(x,bot,z,r,y-1.6-bot));a,b=max(0,q-1),q+1;P,Q=at(t,q,l-w/2,-1.),at(t,q,l+w/2,-1.);beam(P,Q,2.4,.9,K,None,0);cnt['橋墩']+=1;ok=True;break
         if ok is False: cnt['略過橋墩']+=1
         i+=25
+# 補洞:岔軌剛分開處、車站橋面邊緣等沒有橋面托住的道碴,下面補一塊
+stn=cover_test([b for b in BX if b[4]*b[5]>1 and math.hypot(b[4],b[5])<170 and 2<b[1]+b[6]<12]+DK);cnt['補洞']=0
+LS=(-1.75,-1.2,-.6,0,.6,1.2,1.75)
+for n,t in enumerate(T):
+    U=[]
+    for i in range(len(t)):
+        y=t[i,1];u=set()
+        if t[i,2]<ZN and y>=2.6 and not(n==0 and i<S0):
+            u={l for l in LS if not (lambda a:len(a) and (a[:,1]+a[:,6]>y-.45).any())(stn(*[at(t,i,l,0)[c] for c in(0,2)],y-3,y+.1))}
+            if u and any(-4.9<dy<-.3 and abs(l)<4.05 for l,dy,k in near(n,i)): u=set()
+        U.append(u)
+    i=0
+    while i<len(t):
+        if not U[i]: i+=1;continue
+        j=i;u=set(U[i])
+        while j+1<len(t) and j-i<6 and (U[j+1] or j+2<len(t) and U[j+2]): j+=1;u|=U[j]
+        lo,hi=(max(-2.05,min(u)-.7),min(2.05,max(u)+.7));a,b=max(0,i-1),min(len(t)-1,j+1);l=(lo+hi)/2
+        beam(at(t,a,l,-.06),at(t,b,l,-.06),hi-lo,.95,K);cnt['補洞']+=1;i=j+1
 # 北投站以北:原檔照用
 rd=lambda f:open(f,encoding='utf-8-sig').read().split('\n')
 for f in('高架橋_劍潭至北投.txt','北投站南側高架.txt'):

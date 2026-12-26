@@ -677,7 +677,7 @@ class Track:
     def find_turnout_joints(self):
         """由 vbranch 與接在其他軌道上的路線端點,找出車輪壓過岔軌會出聲的位置,返回依里程排序的 [(里程, 強度, 音效檔名), ...]。
 
-        尖軌(分岔起點)強度 0.5,岔心(支線內側軌條與本線軌條相交處)強度 1,再乘上 turnoutsound 指令的音量。
+        尖軌(分岔起點)強度 0.8,岔心(支線內側軌條與本線軌條相交處)強度 1,再乘上 turnoutsound 指令的音量。
         """
         lines, distance, end = [], 0.0, None
         routes = []  # 每條路線(軌道連續相接的部分)的 [(折線, 音效), ...]
@@ -713,7 +713,7 @@ class Track:
                 touching = gap < 0.1
                 if touching.any():
                     joints.append((float(station[touching].min() if station[gap.argmin()] <= station[np.where(np.isfinite(gap), gap, -1.0).argmax()]
-                                         else station[touching].max()), 0.5 * volume, sound))
+                                         else station[touching].max()), 0.8 * volume, sound))
                 crossing = np.flatnonzero((np.diff((gap < TRACK_WIDTH).astype(int)) != 0) & np.isfinite(gap[1:]) & np.isfinite(gap[:-1]))
                 joints.extend((float(station[i]), volume, sound) for i in crossing)
         merged = []

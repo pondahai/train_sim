@@ -623,7 +623,7 @@ function createSounds(data, buffer, base) {
   // 車輪壓過岔軌的尖軌與岔心
   function playJoints(before, after, speed) {
     if (before === null || before === after || Math.abs(after - before) > MAX_STEP) return;
-    const low = Math.min(before, after), high = Math.max(before, after), strength = 0.25 + 0.75 * Math.min(1, speed / 20);
+    const low = Math.min(before, after), high = Math.max(before, after), strength = 0.55 + 0.45 * Math.min(1, speed / 20);
     for (const [offset, axleLevel] of AXLES) for (const [station, level, file] of data.joints) {
       if (!buffers[file] || station + offset <= low || station + offset > high) continue;
       const voice = play(file, false);
