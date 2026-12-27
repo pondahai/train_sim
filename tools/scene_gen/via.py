@@ -133,7 +133,7 @@ for n,t in enumerate(T):
             if len(road(x,z,m=1.2)) or len(solid(x,z,-3,y-2.5,1.)): continue
             if any(KD[k].query((x,z))[0]<3.6 and T[k][KD[k].query((x,z))[1],1]<y-1.5 for k in range(NM)): continue
             bot=-18.5 if len(riv(x,z)) else -.8
-            r=1.1 if w<5 else 1.3;B('cylinder %.2f %g %.2f 0 0 0 %g %.2f'%(x,bot,z,r,y-1.6-bot));a,b=max(0,q-1),q+1;P,Q=at(t,q,l-w/2,-1.),at(t,q,l+w/2,-1.);beam(P,Q,2.4,.9,K,None,0);cnt['橋墩']+=1;ok=True;break
+            r=1.1 if w<5 else 1.3;B('cylinder %.2f %g %.2f 0 0 0 %g %.2f 沿線/素面.png 0 0 0 2 8 6'%(x,bot,z,r,y-1.6-bot));a,b=max(0,q-1),q+1;P,Q=at(t,q,l-w/2,-1.),at(t,q,l+w/2,-1.);beam(P,Q,2.4,.9,K,None,0);cnt['橋墩']+=1;ok=True;break
         if ok is False: cnt['略過橋墩']+=1
         i+=25
 # 補洞:岔軌剛分開處、車站橋面邊緣等沒有橋面托住的道碴,下面補一塊
