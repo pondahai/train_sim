@@ -30,11 +30,12 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `shell.py` | `淡水殼牌倉庫.txt`(獨立場景:兩座紅磚倉庫、製罐工廠、油槽遺址、支線遺址)與 `殼牌_*.png` 貼圖;平面取自 OSM,高度、門窗與樹是示意;參數 `--tex` 只重畫貼圖 |
 | `jt.py` | `劍潭站.txt`(懸吊屋頂、塔柱、鋼纜、月台、南北兩段站房、劍潭路與站前鋪面)與 `劍潭_*.png` 等貼圖;屋頂與塔柱讀自捷運技術第 53 期論文的設計圖,月台、出入口、道路位置取自 OSM,樓梯與站房內部是示意;橋面與橋墩由 `via.py` 產生;參數 `--tex` 只重畫貼圖 |
 | `yh.py` | `房屋_圓山站.txt`(圓山站周邊 OSM 房屋,連同地面與道路;與既有物件重疊的略過),資料在 `yh.json`(OSM);未標樓層者為估計 |
+| `gdp.py` | `關渡平原.txt`(北投站到關渡站之間平原側的樹林、溪溝、池塘)與 `樹_平原*.png` 貼圖;範圍在 `gdp.json`(OSM),只做在現有地面以內;樹種、樹高與溝寬是示意;參數 `--tex` 只重畫貼圖 |
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
 | `via.py` | `高架橋_民權西路至北投_校正.txt`(出土段坡道、橋面、護欄(含車站段)、橋墩,依 `scene.txt` 的軌道產生;北投站以北取自 `高架橋_劍潭至北投.txt`);軌道改了就重跑,再跑 `near.py` |
 | `bts.py` | (已由 `via.py` 取代,不可再執行)`北投站南側高架.txt`(往新北投軌道南段的高架橋、往淡水軌下坡段的橋面);橋墩位置與橋寬是示意 |
 
-執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `yh.py` → `jt.py` → `via.py` → `near.py`。
+執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `yh.py` → `jt.py` → `via.py` → `near.py` → `gdp.py`。
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
 `ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;這三個檔案重新產生後要再跑一次。
 `gnd.py` 會依道路與房屋的位置避讓,要用還沒抬高的檔案。
@@ -52,6 +53,6 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 `lay.py` 會依房屋分布決定地面是市區還是草地,`hs.py` 改了之後要再跑一次 `lay.py`。
 
-`north.json`、`stq.json`、`dep.json`、`lrt.json`、`yh.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
+`north.json`、`stq.json`、`dep.json`、`lrt.json`、`yh.json`、`gdp.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
 `guandu_dem.json`、`hongshulin_dem.json` 是 50 公尺格的高程,`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
