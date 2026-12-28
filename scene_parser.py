@@ -27,7 +27,7 @@ COMMAND_HINTS = {
     "map": ["    cmd    ", "file", "cx", "cz", "scale"],
     "addmap": ["    cmd    ", "file", "cx", "cz", "scale"], # 額外底圖,編輯器與網頁小地圖使用
     "latlon": ["    cmd    ", "lat°", "lon°"],
-    "start": ["    cmd    ", "x", "y", "z", "angle°"],
+    "start": ["    cmd    ", "x", "y", "z", "angle°", "reverse?"],
     "skybox": ["    cmd    ", "base_name"], 
     "skydome": ["    cmd    ", "texture_file"], 
     "straight": ["    cmd    ", "length", "grad‰"],
@@ -132,6 +132,7 @@ class Scene:
         self.spheres = []
         self.sounds = []    # [(line_num, ("sound", 世界 x, y, z, 半徑, 音量, "loop"/"once", 檔名, 父原點角度)), ...]
         self.turnout_sound = DEFAULT_TURNOUT_SOUND  # 之後的 vbranch 使用的 (音效檔名, 音量)
+        self.route_reversed = False  # 目前的 start 是否標了 reverse
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)  # 列車行駛聲的設定
         self.hills = [] # [(line_num, (center_x, peak_height, center_z, base_radius, tex_id, uscale, vscale, tex_file)), ...]
         # Store the explicit start position/angle if provided
@@ -208,6 +209,7 @@ class Scene:
         self.spheres = [] # Ensure spheres are cleared
         self.sounds = []
         self.turnout_sound = DEFAULT_TURNOUT_SOUND
+        self.route_reversed = False
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
         self.start_position = np.array([0.0, 0.0, 0.0], dtype=float)
@@ -243,6 +245,7 @@ class Scene:
         self.spheres = []
         self.sounds = []
         self.turnout_sound = DEFAULT_TURNOUT_SOUND
+        self.route_reversed = False
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
         self.gableroofs = []
@@ -513,6 +516,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 old_parse_angle_rad = scene_to_populate.current_parse_angle_rad
                 old_last_background_info = scene_to_populate.last_background_info
                 old_turnout_sound = scene_to_populate.turnout_sound
+                old_route_reversed = scene_to_populate.route_reversed
                 old_map_offset = getattr(scene_to_populate, 'current_map_offset', (0.0, 0.0))
 
                 # --- 計算新的臨時原點 (累加方式) ---
@@ -583,6 +587,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 scene_to_populate.current_parse_angle_rad = old_parse_angle_rad
                 scene_to_populate.last_background_info = old_last_background_info # 恢復背景觸發器狀態
                 scene_to_populate.turnout_sound = old_turnout_sound
+                scene_to_populate.route_reversed = old_route_reversed
                 scene_to_populate.current_map_offset = old_map_offset
                 print(f"信息: 导入 '{import_filename_param}' 完成後，恢复原点至 ({old_relative_origin_pos[0]:.1f}, {old_relative_origin_pos[1]:.1f}, {old_relative_origin_pos[2]:.1f}) 角度 {math.degrees(old_relative_origin_angle_rad):.1f}°")
                 ### --- END OF MODIFICATION FOR IMPORT PARAMS (State Restore) ---
@@ -598,6 +603,11 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 try: x, y, z = map(float, parts[1:4]); angle_deg = float(parts[4])
                 except ValueError: print(f"警告: (文件: {os.path.basename(current_file_directory)} 行 {line_num_in_file}) 'start' 參數無效。"); continue
                 angle_rad = math.radians(angle_deg)
+                # reverse 只標記行車方向(網頁版由終點開往起點),不影響任何位置計算
+                option = parts[5].lower() if len(parts) > 5 else ""
+                if option not in ("", "reverse"):
+                    print(f"警告: (文件: {current_filename_for_display} 行 {line_num_in_file}) 'start' 的第 5 個參數只能是 reverse，已忽略 '{parts[5]}'。用法: start <x> <y> <z> <angle°> [reverse]")
+                scene_to_populate.route_reversed = option == "reverse"
                 
                 # --- 更新 Scene 物件的內部狀態 ---
                 scene_to_populate.start_position = np.array([x, y, z], dtype=float)
@@ -655,6 +665,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 
                 if segment:
                     segment.turnout_sound = scene_to_populate.turnout_sound
+                    segment.route_reversed = scene_to_populate.route_reversed
                     scene_to_populate.track.add_segment(segment)
                     scene_to_populate.current_parse_pos = segment.end_pos # 更新 scene 的狀態
                     scene_to_populate.current_parse_angle_rad = segment.end_angle_rad

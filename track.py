@@ -42,6 +42,7 @@ class TrackSegment:
         self.rail_right_vao = None
         # ---------------------------
         self.source_line_number = -1 # 初始化為無效值
+        self.route_reversed = False # 所屬路線是否由終點開往起點(start 的 reverse 參數,網頁版使用)
 
         # --- START OF MODIFICATION ---
         # 新增：用於存儲視覺分岔的定義和資源
