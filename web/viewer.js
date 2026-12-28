@@ -23,6 +23,9 @@ const RAIL_WIDTH = 0.08, RAIL_HEIGHT = 0.15; // 軌頭寬、軌條高(公尺)
 const RAIL_RUST = [0.36, 0.24, 0.18];     // 軌腰的鏽色
 const STATION_RANGE = 90; // 離月台中央多近時顯示站名
 const BAKE_SPAN = 3;      // 小地圖烘焙範圍是顯示範圍的幾倍
+const BAKE_EARLY = 0.5;   // 離烘焙中心超過可移動範圍的這個比例時,開始準備下一張
+const MAP_TILE = 512, MAP_OVERLAP = 16; // 小地圖底圖每塊的像素與重疊
+const ROUTE_CHUNK = 200;  // 小地圖路線每段的點數
 const FOOTPRINT_BLOCK = 250; // 小地圖輪廓分塊的邊長(公尺)
 const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
 const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),約為 24 位元深度的三階
@@ -77,8 +80,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const view = { yaw: 0, pitch: 0 };
   const sounds = createSounds(meta.sounds, sceneBuffer, 4 + headerLength);
   const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track);
-  // 先解碼成 ImageBitmap,烘焙時才不會臨時解碼大張底圖而停頓
-  const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(async map => createImageBitmap(await loadImage(map.image)))));
+  const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(async map => cutMap(await loadImage(map.image), map))));
   $('credit').textContent = meta.credit;
   const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
   for (const [title, author, source, license, licenseUrl, changes] of meta.sounds.credits) {
@@ -107,6 +109,21 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     $('distance').textContent = `${(tram.distance / 1000).toFixed(2)} / ${(route.length / 1000).toFixed(2)} km`;
   }
 
+  // 開場就把全部貼圖與頂點送進顯示卡;留到行駛中第一次看到時才送,每次會停頓約 0.1 秒
+  async function preload() {
+    const all = [...textures, ...sky.prepare()];
+    for (let i = 0; i < all.length; i++) {
+      renderer.initTexture(all[i]);
+      if (i % 8 === 7) await new Promise(resolve => setTimeout(resolve)); // 讓瀏覽器喘息,頁面才不會沒有回應
+    }
+    const culled = [];
+    scene.traverse(part => { if (part.frustumCulled) { culled.push(part); part.frustumCulled = false; } });
+    draw(); // 不剔除,全線畫一次:編譯著色器並上傳所有頂點
+    for (const part of culled) part.frustumCulled = true;
+    draw();
+    previous = performance.now();
+  }
+
   let previous = performance.now();
   function frame(now) {
     const dt = Math.min((now - previous) / 1000, 0.1);
@@ -116,7 +133,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
     sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt, tram.distance);
   }
-  draw(); // 先畫一次,編譯著色器並上傳貼圖後才移除載入畫面
+  await preload();
   renderer.setAnimationLoop(frame);
   $('help').hidden = false;
   $('btn-start').focus();
@@ -414,9 +431,20 @@ function createSky(THREE, meta, textures, onHorizon) {
     mesh.traverse(part => { part.frustumCulled = false; });
     return mesh;
   };
+  const get = background => {
+    const key = JSON.stringify(background);
+    if (!cache.has(key)) cache.set(key, build(background));
+    return cache.get(key);
+  };
   let active;
   return {
     group,
+    // 建好全線的天空,返回用到的貼圖
+    prepare() {
+      const maps = [];
+      for (const [, background] of meta.backgrounds) if (background) get(background).traverse(part => { if (part.material) maps.push(part.material.map); });
+      return maps;
+    },
     update(distance, position) {
       group.position.copy(position);
       let current = meta.backgrounds[0][1];
@@ -426,9 +454,7 @@ function createSky(THREE, meta, textures, onHorizon) {
       group.clear();
       onHorizon(current && horizonColor(current));
       if (!current) return;
-      const key = JSON.stringify(current);
-      if (!cache.has(key)) cache.set(key, build(current));
-      group.add(cache.get(key));
+      group.add(get(current));
     },
   };
 }
@@ -446,9 +472,25 @@ function resize(renderer, camera) {
 }
 
 // --- 小地圖(+X 向左、+Z 向上,與桌面版相同) ---
-function createMinimap(meta, route, images) {
+// 底圖切成小塊並先解碼,烘焙時只用到附近幾塊;整張底圖一次送進顯示卡會停頓
+async function cutMap(image, { leftX, topZ, width, height }) {
+  const whole = await createImageBitmap(image), tiles = [];
+  const unitX = width / whole.width, unitZ = height / whole.height;
+  for (let top = 0; top < whole.height; top += MAP_TILE) for (let left = 0; left < whole.width; left += MAP_TILE) {
+    // 往右、往下多切一些,與下一塊重疊,接縫才不會透出底色
+    const w = Math.min(MAP_TILE + MAP_OVERLAP, whole.width - left), h = Math.min(MAP_TILE + MAP_OVERLAP, whole.height - top);
+    const x = leftX - left * unitX, z = topZ - top * unitZ;
+    tiles.push(createImageBitmap(whole, left, top, w, h)
+      .then(bitmap => ({ bitmap, minX: x - w * unitX, maxX: x, minZ: z - h * unitZ, maxZ: z })));
+  }
+  const result = await Promise.all(tiles);
+  whole.close();
+  return result;
+}
+
+function createMinimap(meta, route, maps) {
   const canvas = $('map'), context = canvas.getContext('2d');
-  const main = new Path2D(), branches = new Path2D();
+  const branches = new Path2D(), mains = [];
   // 輪廓依位置分塊:全線有數萬個,放進同一條 Path2D 時建立很慢,每次也得全部描邊
   const blocks = new Map();
   for (const outline of meta.footprints) {
@@ -463,10 +505,17 @@ function createMinimap(meta, route, images) {
     }
     block.path.closePath();
   }
+  // 路線每 ROUTE_CHUNK 點一段,只畫附近的;相鄰兩段共用端點才會相連
   // 場景可有多條路線(多個 start),行駛時首尾相接,但地圖上不連線:位置跳動超過里程差就另起一筆
-  for (let i = 0; i < route.count; i++) {
-    const [d, x, , z] = route.samples.subarray(i * 6), [d0, x0, , z0] = route.samples.subarray(Math.max(i - 1, 0) * 6);
-    main[i && Math.hypot(x - x0, z - z0) < d - d0 + 1 ? 'lineTo' : 'moveTo'](-x, -z);
+  for (let start = 0; start < route.count - 1; start += ROUTE_CHUNK) {
+    const part = { path: new Path2D(), minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    for (let i = start; i <= Math.min(start + ROUTE_CHUNK, route.count - 1); i++) {
+      const [d, x, , z] = route.samples.subarray(i * 6), [d0, x0, , z0] = route.samples.subarray(Math.max(i - 1, 0) * 6);
+      part.path[i > start && Math.hypot(x - x0, z - z0) < d - d0 + 1 ? 'lineTo' : 'moveTo'](-x, -z);
+      part.minX = Math.min(part.minX, x); part.maxX = Math.max(part.maxX, x);
+      part.minZ = Math.min(part.minZ, z); part.maxZ = Math.max(part.maxZ, z);
+    }
+    mains.push(part);
   }
   for (const points of meta.track.branches) points.forEach(([x, z], i) => branches[i ? 'lineTo' : 'moveTo'](-x, -z));
   let range = 400;
@@ -480,42 +529,55 @@ function createMinimap(meta, route, images) {
   });
   // 觸控:點一下切換範圍
   canvas.addEventListener('click', () => { range = range < 300 ? 400 : range < 1000 ? 1500 : range < 3000 ? 5000 : 200; });
-  // 烘焙:底圖、輪廓與路線先畫到比畫面大的 layer,每格只貼上;快開出範圍或縮放時才重畫
-  const layer = document.createElement('canvas'), layerContext = layer.getContext('2d');
-  const baked = { x: 0, z: 0, size: 0, range: 0 };
+  // 烘焙:底圖、輪廓與路線先畫到比畫面大的圖層,每格只貼上
+  // 快開出範圍前就開始畫下一張,一格只畫一小步,畫完才換上;一次畫完會停頓約 0.1 秒
+  const createLayer = () => {
+    const image = document.createElement('canvas');
+    return { image, context: image.getContext('2d'), x: 0, z: 0, size: 0, range: 0, steps: [] };
+  };
+  let baked = createLayer(), next = createLayer();
+  function plan(layer, x, z, size) {
+    const { image, context: target } = layer, width = size * BAKE_SPAN, scale = size / range;
+    const line = (path, color, thickness) => () => {
+      target.lineJoin = 'round'; target.lineWidth = thickness * size / 200 / scale; target.strokeStyle = color; target.stroke(path);
+    };
+    const reach = range * BAKE_SPAN / 2 + 3 * size / 200 / scale;
+    const near = ({ minX, maxX, minZ, maxZ }) => maxX > x - reach && minX < x + reach && maxZ > z - reach && minZ < z + reach;
+    Object.assign(layer, { x, z, size, range });
+    layer.steps = [
+      () => {
+        if (image.width !== width) image.width = image.height = width;
+        target.setTransform(1, 0, 0, 1, 0, 0);
+        target.fillStyle = '#39424c';
+        target.fillRect(0, 0, width, width);
+        target.setTransform(scale, 0, 0, scale, width / 2 + x * scale, width / 2 + z * scale);
+      },
+      ...maps.flat().filter(near).map(({ bitmap, minX, maxX, minZ, maxZ }) => () => target.drawImage(bitmap, -maxX, -maxZ, maxX - minX, maxZ - minZ)),
+      // 只畫輪廓:當作地面使用的大方塊填色會蓋住底圖
+      ...[...blocks.values()].filter(near).map(({ path }) => line(path, 'rgba(120, 60, 215, .8)', 1)),
+      line(branches, '#ff8000', 2.5),
+      ...mains.filter(near).map(({ path }) => line(path, '#ff2a2a', 2.5)),
+    ];
+  }
   function bake(x, z, size) {
-    Object.assign(baked, { x, z, size, range });
-    if (layer.width !== size * BAKE_SPAN) layer.width = layer.height = size * BAKE_SPAN;
-    const scale = size / range, middle = layer.width / 2;
-    layerContext.setTransform(1, 0, 0, 1, 0, 0);
-    layerContext.fillStyle = '#39424c';
-    layerContext.fillRect(0, 0, layer.width, layer.height);
-    layerContext.setTransform(scale, 0, 0, scale, middle + x * scale, middle + z * scale);
-    images.forEach((image, i) => {
-      const map = meta.maps[i];
-      layerContext.drawImage(image, -map.leftX, -map.topZ, map.width, map.height);
-    });
-    layerContext.lineJoin = 'round';
-    // 只畫輪廓:當作地面使用的大方塊填色會蓋住底圖
-    layerContext.lineWidth = size / 200 / scale;
-    layerContext.strokeStyle = 'rgba(120, 60, 215, .8)';
-    const reach = range * BAKE_SPAN / 2 + layerContext.lineWidth;
-    for (const { path, minX, maxX, minZ, maxZ } of blocks.values()) {
-      if (maxX > x - reach && minX < x + reach && maxZ > z - reach && minZ < z + reach) layerContext.stroke(path);
-    }
-    layerContext.lineWidth = 2.5 * size / 200 / scale;
-    layerContext.strokeStyle = '#ff8000'; layerContext.stroke(branches);
-    layerContext.strokeStyle = '#ff2a2a'; layerContext.stroke(main);
+    const margin = range * (BAKE_SPAN - 1) / 2;
+    const fits = (layer, part) => layer.size === size && layer.range === range
+      && Math.max(Math.abs(x - layer.x), Math.abs(z - layer.z)) <= margin * part;
+    if (!fits(baked, 0.98)) { // 剛開始、跳站或縮放:立刻畫完
+      if (!fits(next, 0.98)) plan(next, x, z, size);
+      while (next.steps.length) next.steps.shift()();
+    } else if (fits(baked, BAKE_EARLY)) return;
+    else if (!fits(next, BAKE_EARLY)) plan(next, x, z, size);
+    else next.steps.shift()?.();
+    if (!next.steps.length) [baked, next] = [next, baked];
   }
   return {
     draw([x, , z, forwardX, forwardZ]) {
       const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
       if (!size) return;
       if (canvas.width !== size) canvas.width = canvas.height = size;
-      const margin = range * (BAKE_SPAN - 1) / 2;
-      if (baked.size !== size || baked.range !== range
-          || Math.max(Math.abs(x - baked.x), Math.abs(z - baked.z)) > margin * 0.98) bake(x, z, size);
-      const scale = size / range, corner = (size - layer.width) / 2;
+      bake(x, z, size);
+      const scale = size / range, layer = baked.image, corner = (size - layer.width) / 2;
       context.setTransform(1, 0, 0, 1, 0, 0);
       // 對齊整數像素,底圖才不會變模糊
       context.drawImage(layer, Math.round(corner + (x - baked.x) * scale), Math.round(corner + (z - baked.z) * scale));
