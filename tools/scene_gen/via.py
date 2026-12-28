@@ -4,6 +4,7 @@ import numpy as np
 import scene_cli as cli,re
 from scipy.spatial import cKDTree
 OUTF='高架橋_民權西路至北投_校正.txt';Lx='沿線/';K='混凝土長面.jpg';ZN=7263.
+south=lambda x,z:(z<ZN)&(x<3000)                   # 北投站以南;忠義到關渡的平面段 z 也小於 ZN,要用 x 排除
 raw=open('scene.txt',encoding='utf8').read().split('\n');raw=['' if t.startswith('import '+OUTF) or t.startswith('import 近軌') or t.startswith('import 聲音') else t for t in raw]
 import io,contextlib,scene_parser
 with contextlib.redirect_stdout(io.StringIO()): SC=scene_parser.parse_scene_from_lines(raw,'.','scene.txt',load_textures=False)
@@ -20,7 +21,7 @@ for r in RT:
     for d,g in r:
         for b in g.visual_branches:
             q=rs(b['points'])
-            if q[0,2]<ZN: T.append(q)
+            if south(q[0,0],q[0,2]): T.append(q)
 KD=[cKDTree(t[:,[0,2]]) for t in T]
 O=[];DK=[];B=lambda s:O.append(s)
 def beam(P,Q,w,h,tex,uv=None,ext=.3):
@@ -72,7 +73,7 @@ cnt=dict(橋面=0,護欄=0,車站護欄=0,橋墩=0,坡道=0,略過橋墩=0)
 start={0:S0,1:None};d,j=KD[1].query(T[0][int(S0),[0,2]]);start[1]=T[1][j,5]
 for n,t in enumerate(T):
     a0=int(start.get(n,0) or 0);h=hd(t);i=a0;last=-9;pier=8
-    zN=t[:,2]<ZN
+    zN=south(t[:,0],t[:,2])
     while i<len(t)-1:
         if not zN[i]: i+=1;continue
         j=i
@@ -143,7 +144,7 @@ for n,t in enumerate(T):
     U=[]
     for i in range(len(t)):
         y=t[i,1];u=set()
-        if t[i,2]<ZN and y>=2.6 and not(n==0 and i<S0):
+        if south(t[i,0],t[i,2]) and y>=2.6 and not(n==0 and i<S0):
             u={l for l in LS if not (lambda a:len(a) and (a[:,1]+a[:,6]>y-.45).any())(stn(*[at(t,i,l,0)[c] for c in(0,2)],y-3,y+.1))}
             if u and any(-4.9<dy<-.3 and abs(l)<4.05 for l,dy,k in near(n,i)): u=set()
         U.append(u)

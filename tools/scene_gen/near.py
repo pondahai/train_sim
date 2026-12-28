@@ -10,6 +10,9 @@ from track import TRACK_WIDTH
 OUT='近軌_民權西路至淡水_校正.txt';T='textures/沿線/';rng=np.random.default_rng(23)
 STN=[100, 1120, 2632, 3726, 4834, 5703, 6303, 7572, 8391, 9155, 10764, 12198, 13075, 15183, 17107, 19223]  # 月台中央里程
 WALL=((9566,10126),(10796,11466),(14266,14916))       # 藍黃隔音牆的路段(示意)
+# 北投到關渡依車窗影片核對(2024 年平原側、2026 年靠山側),里程為往淡水軌,起訖約有數十公尺誤差:
+# 列出的路段是藍黃隔音牆,其餘沒有圍籬,只有低矮雜草
+SEEN=(9750,13050);SEEN_WALL=(((9914,11134),(11224,13050)),((12208,13050),))  # 往淡水軌外側(靠山)、往象山軌外側(平原)
 # ---- 貼圖
 def noise(w,h,c,a,blur=0):
     n=rng.normal(0,1,(h,w))
@@ -175,7 +178,7 @@ def road(w,a,b,lat,wd,tex):                          # 取代空照圖底板上�
         if g is None: continue
         slab(w,s,s+20.2,lat,wd,-.2,.24,tex,lambda L:'0 0 0 2 4 %.2f'%(3*L/9),g);p=at(w,s+10,lat);q=at(w,s+11,lat)[0]-p[0];BX_add.append((p[0][0],g-.2,p[0][1],math.radians(90-math.degrees(math.atan2(q[1],q[0]))),wd,20.2,.24))
 BX_add=[]
-O.append('#圓山、劍潭站旁道路(示意)');road(0,1129,1380,-13,8,'道路.png');road(0,2425,2790,-29,14,'道路_四線.png')
+O.append('#圓山站旁道路(示意)');road(0,1129,1380,-13,8,'道路.png')
 n0=len(BX);BX=np.vstack([BX,BX_add])
 for i,(x,y,z,a,w_,d,h) in enumerate(BX_add): reg.n=n0+i;reg('b',x,z,11,11)
 cnt={};add=lambda k:cnt.__setitem__(k,cnt.get(k,0)+1)
@@ -209,11 +212,17 @@ for w in(0,1):
             slab(w,a,b,sg*gap/2,gap-2.5,-.5,.52,'道碴.png',lambda L:'%.2f 0 0 2 %.2f %.2f'%(rng.random(),max(1,gap-2.5)*2,1.5*L));slab(w,a,b,sg*gap/2,.6,-.2,.3,'電纜溝蓋.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/3));add('電纜溝')
         sd=-sg;g=ground(at(w,mid,sd*3.6)[0])
         if g is None or g-y>.8: continue               # 地下段不放
-        blk=any(abs(mid-t)<100 for t in STN)
+        m0=mid if w==0 else RT[0][np.hypot(RT[0][:,0]-p[0],RT[0][:,2]-p[1]).argmin(),5];seen=SEEN[0]<m0<SEEN[1]
+        blk=any(abs((m0 if seen else mid)-t)<100 for t in STN);bare=seen and not any(u<m0<v for u,v in SEEN_WALL[w])
+        if bare:                                      # 沒有圍籬的路段
+            for lat in(3.2,4.4):
+                if blk or rng.random()>.6 or any(hit(at(w,s,sd*lat)[0],g+.08,g+1.,.25) or tdist(at(w,s,sd*lat)[0])<2.6 for s in np.linspace(a,b,5)): continue
+                slab(w,a,b,sd*lat,.05,-.05,rng.uniform(.3,.6),'灌木帶.png',lambda L:'%.2f 0 0 2 %.2f 3'%(rng.random(),L/2),g);add('雜草')
+            continue
         for lat in(3.5,2.9):
             P=[at(w,s,sd*lat)[0] for s in np.linspace(a,b,7)]
             if blk or any(hit(q,g+.25,g+2.,.25) or hillh(q)>g+.4 or tdist(q)<lat-.5 for q in P): continue
-            wall=sd<0 and any(u<mid<v for u,v in WALL)
+            wall=seen or sd<0 and any(u<mid<v for u,v in WALL)
             slab(w,a,b,sd*lat,.12 if wall else .04,0,2.4 if wall else 1.7,'隔音牆_藍黃.png' if wall else '鐵柵.png',lambda L:'0 0 0 2 %.2f 3'%L,g);add('隔音牆' if wall else '鐵柵')
             for off,hh in((.7,1.5),(1.7,2.1)):
                 if not any(hit(at(w,s,sd*(lat+off))[0],g+.08,g+2.,.3) or tdist(at(w,s,sd*(lat+off))[0])<3 for s in(a,mid,b)): slab(w,a,b,sd*(lat+off),.05,-.05,hh*rng.uniform(.85,1.15),'灌木帶.png',lambda L:'%.2f 0 0 2 %.2f 3'%(rng.random(),L/2),g);add('灌木')

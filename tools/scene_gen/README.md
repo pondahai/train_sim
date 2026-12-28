@@ -21,6 +21,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `mq.py` | `民權西路站.txt`(地下月台、地面層大廳、對向軌道出站隧道)與 `室內_*.png` 貼圖;電扶梯、閘門的數量與位置是示意 |
 | `nxb.py` | `新北投支線.txt`(高架橋、站前岔軌旁設備、新北投站、牌樓、舊站房、道路、房屋、公園)與貼圖,資料在 `nxb.json`(OSM);部分房屋、樓高與站內設備是示意 |
+| `xbt.py` | `地形_新北投.txt` 與兩個高度格檔(坡面、樹林),含坡上的道路、房屋與樹;高程在 `xbt_dem.json`(NASA SRTM),道路、房屋輪廓在 `xbt.json`(OSM);軌道與既有房屋旁維持平地,未標樓層者為估計 |
 | `near.py` | `近軌_民權西路至淡水_校正.txt`(全線直結道床、第三軌護蓋、電纜架、隔音板、電纜溝、圍籬、灌木、綠帶、號誌)與貼圖;參數 `--tex` 只重畫貼圖 |
 | `gnd.py` | `軌旁_北投至淡水.txt`(枕木、草地、行道樹、紅樹林、泥灘)與貼圖 |
 | `snd.py` | `聲音_民權西路至淡水_校正.txt`(沿線音源) |
@@ -29,13 +30,15 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `park.py` | `圓山摩天輪.txt`、`圓山旋轉木馬.txt`(各自獨立,可單獨開啟)、`圓山兒童樂園_草地.txt` 與 `樂園_*.png` 貼圖;平面大小取自 OSM,高度依照片估算,樹是示意;參數 `--tex` 只重畫貼圖 |
 | `shell.py` | `淡水殼牌倉庫.txt`(獨立場景:兩座紅磚倉庫、製罐工廠、油槽遺址、支線遺址)與 `殼牌_*.png` 貼圖;平面取自 OSM,高度、門窗與樹是示意;參數 `--tex` 只重畫貼圖 |
 | `jt.py` | `劍潭站.txt`(懸吊屋頂、塔柱、鋼纜、月台、南北兩段站房、劍潭路與站前鋪面)與 `劍潭_*.png` 等貼圖;屋頂與塔柱讀自捷運技術第 53 期論文的設計圖,月台、出入口、道路位置取自 OSM,樓梯與站房內部是示意;橋面與橋墩由 `via.py` 產生;參數 `--tex` 只重畫貼圖 |
+| `ys.py` | `地形_劍潭山.txt` 與四個高度格檔(坡面、樹林、公園草地、水池),含中山北路四、五段、北安路、新生高架道路、劍潭活動中心、坡上房屋與樹,以及三張貼圖;高程在 `ys_dem.json`(NASA SRTM),飯店平台高度依國土測繪中心等高線,輪廓在 `ys.json`(OSM);場景高度 = 標高 - 5.5;未標樓層者與高架道路橋墩是估計;參數 `--tex` 只重畫貼圖 |
+| `fd.py` | `圓山飯店.txt`、`圓山飯店牌樓.txt` 與 `飯店_*.png` 貼圖;平面依 OSM,高度依照片比例估算,後棟是示意;方位與平台高度要和 `ys.py` 的 `HC`、`HT`、`PLAT` 相同;參數 `--tex` 只重畫貼圖 |
 | `yh.py` | `房屋_圓山站.txt`(圓山站周邊 OSM 房屋,連同地面與道路;與既有物件重疊的略過),資料在 `yh.json`(OSM);未標樓層者為估計 |
 | `gdp.py` | `關渡平原.txt`(北投站到關渡站之間平原側的樹林、溪溝、池塘)與 `樹_平原*.png` 貼圖;範圍在 `gdp.json`(OSM),只做在現有地面以內;樹種、樹高與溝寬是示意;參數 `--tex` 只重畫貼圖 |
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
 | `via.py` | `高架橋_民權西路至北投_校正.txt`(出土段坡道、橋面、護欄(含車站段)、橋墩,依 `scene.txt` 的軌道產生;北投站以北取自 `高架橋_劍潭至北投.txt`);軌道改了就重跑,再跑 `near.py` |
 | `bts.py` | (已由 `via.py` 取代,不可再執行)`北投站南側高架.txt`(往新北投軌道南段的高架橋、往淡水軌下坡段的橋面);橋墩位置與橋寬是示意 |
 
-執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `yh.py` → `jt.py` → `via.py` → `near.py` → `gdp.py`。
+執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `jt.py` → `ys.py` → `fd.py` → `via.py` → `near.py` → `gdp.py`。
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
 `ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;這三個檔案重新產生後要再跑一次。
 `gnd.py` 會依道路與房屋的位置避讓,要用還沒抬高的檔案。
@@ -53,6 +56,6 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 `lay.py` 會依房屋分布決定地面是市區還是草地,`hs.py` 改了之後要再跑一次 `lay.py`。
 
-`north.json`、`stq.json`、`dep.json`、`lrt.json`、`yh.json`、`gdp.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
+`north.json`、`stq.json`、`dep.json`、`lrt.json`、`yh.json`、`gdp.json`、`ys.json`、`xbt.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
-`guandu_dem.json`、`hongshulin_dem.json` 是 50 公尺格的高程,`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
+`guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
