@@ -12,6 +12,7 @@ STN=[100, 1120, 2632, 3726, 4834, 5703, 6303, 7572, 8391, 9155, 10764, 12198, 13
 WALL=((9566,10126),(10796,11466),(14266,14916))       # 藍黃隔音牆的路段(示意)
 # 北投到關渡依車窗影片核對(2024 年平原側、2026 年靠山側),里程為往淡水軌,起訖約有數十公尺誤差:
 # 列出的路段是藍黃隔音牆,其餘沒有圍籬,只有低矮雜草
+HTD=(17150,18862)                                      # 紅樹林到淡水的圍籬、牆與樹由 htd.py 產生,這裡不放
 SEEN=(9750,13050);SEEN_WALL=(((9914,11134),(11224,13050)),((12208,13050),))  # 往淡水軌外側(靠山)、往象山軌外側(平原)
 # ---- 貼圖
 def noise(w,h,c,a,blur=0):
@@ -213,6 +214,7 @@ for w in(0,1):
         sd=-sg;g=ground(at(w,mid,sd*3.6)[0])
         if g is None or g-y>.8: continue               # 地下段不放
         m0=mid if w==0 else RT[0][np.hypot(RT[0][:,0]-p[0],RT[0][:,2]-p[1]).argmin(),5];seen=SEEN[0]<m0<SEEN[1]
+        if HTD[0]<m0<HTD[1]: continue
         blk=any(abs((m0 if seen else mid)-t)<100 for t in STN);bare=seen and not any(u<m0<v for u,v in SEEN_WALL[w])
         if bare:                                      # 沒有圍籬的路段
             for lat in(3.2,4.4):
@@ -232,6 +234,7 @@ for w in(0,1):
     for a in np.arange(1200,END-12,12.):
         b=a+12;mid=a+6;p,y=at(w,mid);sg,gap,oy=side(w,mid);sd=-sg;g=ground(at(w,mid,sd*3)[0])
         if g is None or y-g<3.2 or any(abs(mid-t)<90 for t in STN): continue
+        if HTD[0]<RT[0][np.hypot(RT[0][:,0]-p[0],RT[0][:,2]-p[1]).argmin(),5]<HTD[1]: continue
         for wd in(11.,8.,5.5,3.5):
             P=[at(w,s,sd*l)[0] for s in np.linspace(a,b,5) for l in np.linspace(.3,wd,5)]
             if any(hit(q,g+.03,g+2.5,.2,12.,False) or hillh(q)>g or ground(q)!=g for q in P): continue
