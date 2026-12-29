@@ -40,6 +40,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `snd.py` | `聲音_民權西路至淡水_校正.txt`(沿線音源) |
 | `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`、`天空_紅樹林.png`(後者是前者加畫淡江大橋遠景,淡海輕軌紅樹林到竿蓁林用)、`天空_淡海.png`(淡水行政中心到崁頂用,只重做這張帶參數 `淡海`)、`天空_藍海.png`(參數 `藍海`)、`天空_淡海_日落.jpg` 與 `天空_藍海_日落.jpg`(同樣的山海換成日落,藍海線用,參數 `日落`;太陽位置是 `SUNSET`,由 `bc.py` 一併寫進 `skydome`);淡海與藍海各張不畫淡江大橋,由立體的 `淡江大橋.txt` 顯示;遠山輪廓依 `horizon2.json` 到 `horizon5.json` |
 | `ter.py` | `地形_紅樹林.txt` 與兩個高度格檔(`地形_紅樹林_高度.txt` 樹林坡面、`地形_淡水街區_高度.txt` 淡水站周圍街區),並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供,淡水站 500 公尺內依等高線、850 公尺外依 SRTM;需要保持平地的獨立場景列在 `ground.py` 的 `FLAT` |
+| `laojie.py` | `淡水老街.txt`、`淡水老街_高度.txt` 與 `老街_立面.png`、`老街_牆頂.png` 貼圖:淡水站前方、中山路到河邊的老街房屋與巷道。資料在 `laojie.json`:每戶外框、高度、樓層取自國土測繪中心三維建物模型(新北市分棟版,I3S 服務第 35 層),屋頂顏色取自正射影像,街道中線取自 OSM,路寬量兩側房屋間距;立面、招牌、側牆是示意。整區房屋只用兩張共用貼圖,用貼圖起點取其中一塊,繪製批次才不會隨棟數增加。會刪掉 `房屋_北投至淡水.txt` 同範圍的房屋與 `地形_紅樹林.txt`、`地形_紅樹林_輕軌版.txt` 裡長在新房屋位置的樹;`hs.py`、`ter.py`、`dh.py` 重跑後要再跑一次;參數 `--tex` 只重畫貼圖 |
 | `park.py` | `圓山摩天輪.txt`、`圓山旋轉木馬.txt`(各自獨立,可單獨開啟)、`圓山兒童樂園_草地.txt` 與 `樂園_*.png` 貼圖;平面大小取自 OSM,高度依照片估算,樹是示意;參數 `--tex` 只重畫貼圖 |
 | `shell.py` | `淡水殼牌倉庫.txt`(獨立場景:兩座紅磚倉庫、製罐工廠、油槽遺址、支線遺址)與 `殼牌_*.png` 貼圖;平面取自 OSM,高度、門窗與樹是示意;參數 `--tex` 只重畫貼圖 |
 | `jt.py` | `劍潭站.txt`(懸吊屋頂、塔柱、鋼纜、月台、南北兩段站房、劍潭路與站前鋪面)與 `劍潭_*.png` 等貼圖;屋頂與塔柱讀自捷運技術第 53 期論文的設計圖,月台、出入口、道路位置取自 OSM,樓梯與站房內部是示意;橋面與橋墩由 `via.py` 產生;參數 `--tex` 只重畫貼圖 |
@@ -61,7 +62,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `turnouts.py` | 在 `scene.txt` 正線的岔尖處切開軌道並插入 `vbranch`(北投、復興崗、忠義、竹圍、淡水的橫渡線與交叉軌,位置依 2024 年正射影像);`--deck` 產生 `道岔橋面.txt`,並把岔軌經過處的護欄、第三軌、電纜架、溝蓋截斷 |
 | `flyover.py` | 北投機廠旁的立體交叉(往淡水線在上):改 `scene.txt` 的縱坡,放進機廠南端兩條進出線(`start` 軌道,線形由 OSM 擬合);`--bed` 產生 `北投機廠立體交叉.txt`,並拿掉 `路基_北投至淡水.txt`、`軌旁_北投至淡水.txt` 在這一段的舊物件。橋墩位置是示意 |
 
-執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `tfam.py` → `yp.py` → `park.py` → `jt.py` → `ys.py` → `fd.py` → `fz.py` → `pac.py` → `zyp.py` → `htd.py` → `via.py` → `near.py` → `kl.py` → `mj.py` → `wp.py` → `gdp.py`。
+執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `laojie.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `tfam.py` → `yp.py` → `park.py` → `jt.py` → `ys.py` → `fd.py` → `fz.py` → `pac.py` → `zyp.py` → `htd.py` → `via.py` → `near.py` → `kl.py` → `mj.py` → `wp.py` → `gdp.py`。
 紅樹林站外的剪式交叉軌(`dh.py` 的 `CROSSOVER`)兩端里程與電桿位置量自正射影像,道岔半徑 50 公尺為估計;經緯度要用 `osm_buildings.latlon_to_en` 換算,用別的公式沿線會差到 20 公尺。淡水漁人碼頭站前的交叉軌與電桿(`bc.py` 的 `CROSSOVER`、`PORTAL`)同樣量自正射影像,直走穿過路口的兩條留置軌(`TAILS`)位置依 OSM。淡海輕軌的隔音牆路段(`dh.py` 的 `NOISE_WALLS`)、軌道旁鋪草或紅土的範圍(`SOIL`、`SLAB`)與兩軌間的樹(`dh_town.py` 的 `ISLAND_TREES`)依前方展望影片與航照估計;平交路口與穿越道(`LEVEL_JUNCTIONS`、`CROSSWALKS`)量自 2024 年航照。藍海線的岸線、沙洲、車道位置同樣量自 2024 年航照;海面高度取平均海平面(場景高度 -6.45),藍海橋橋面高度與沿線地面標高為估計;淡水河北岸、淡江大橋的橋面輪廓與橋塔位置來自 OSM,大橋橋面高度、鋼纜數量與橋墩間距為估計。漁人碼頭的位置量自 2024 年正射影像與 OSM,建物各部高度依實景照片比例推算,碼頭高度、鋼纜位置與船、車數量為估計。
 
 改道岔的順序:`turnouts.py` → `via.py` → `near.py` → `turnouts.py --deck`;單獨重跑 `via.py`、`near.py`、`lay.py` 或 `nxb.py` 後也要再跑一次 `turnouts.py --deck`,被截斷的構件才不會長回來。
@@ -93,3 +94,5 @@ venv/Scripts/python tools/scene_gen/gbr.py
 `guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`yp_dem.json` 是 20 公尺格的高程,`yp_contour.json` 是圓山西側的等高線(國土測繪中心,目視數化),`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
 
 `tamsui_dem.json` 是淡水站周圍 25 公尺格的高程,由國土測繪中心等高線圖層(MOI_CONTOUR_2,10 公尺間距)數化後內插;該處樓房密集,SRTM 會把樓高算進地面。
+
+`laojie.json` 的房屋來自國土測繪中心三維建物模型與正射影像,街道 © OpenStreetMap contributors(ODbL)。
