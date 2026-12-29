@@ -1,7 +1,8 @@
-"""街景_竿蓁林至淡金鄧公.txt:淡海輕軌里程 690 到 2200 兩旁的淡金路、巷道、國泰橋、房屋、樹、路燈與車輛。
+"""街景_竿蓁林至淡金鄧公.txt、街景_淡金鄧公至淡水行政中心.txt:淡海輕軌兩旁的淡金路、濱海路、巷道、橋、溪流、房屋、樹、路燈與車輛。
 
-房屋輪廓與車道位置在 dh_map.json(國土測繪中心,dh_map.py 產生),巷道與有樓層資料的房屋在 dh_osm.json(OSM);
-帶一個 Overpass JSON 檔作參數可重新擷取 dh_osm.json。未標樓層的房屋依位置與面積估計,車輛、路燈、樹的位置是示意。
+參數:第幾段(預設 1,分段見 dh.py 的 SECTIONS)。第 1 段里程 690 到 2200,第 2 段到 5110(高架橋落到平面處)。
+房屋輪廓在 dh_map.json、dh_map_2.json(國土測繪中心,dh_map.py 產生),巷道、溪流與有樓層資料的房屋在 dh_osm.json、dh_osm_2.json(OSM);
+再帶一個 Overpass JSON 檔作參數可重新擷取該段的 OSM 資料。未標樓層的房屋依位置與面積估計,車輛、路燈、樹的位置是示意。
 先跑 dh.py。與淡水線共用的房屋、道路已經有的地方不重複畫。
 """
 import json
@@ -14,15 +15,19 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 import dh
-from dh import SP, WALL, beam, gap, off, road
+from dh import PLAIN, SP, WALL, beam, gap, off, road
 from osm_buildings import latlon_to_en, min_area_rect, polygon_area
 
-OUT_FILE = "街景_竿蓁林至淡金鄧公.txt"
-FIRST, LAST = 722.0, 2200.0                      # 淡金路起訖;722 以前由 道路_北投至淡水.txt 提供
+SECTION = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+OUT_FILE = dh.SECTIONS[SECTION]["out"]
+FIRST, LAST = dh.SECTIONS[SECTION]["first"], dh.SECTIONS[SECTION]["last"]   # 主要道路起訖;722 以前由 道路_北投至淡水.txt 提供
+SEAMED = 640.0 if SECTION == 1 else FIRST + 30     # 巷道、房屋、樹從這個里程開始
 SIDE = 280.0
-LANE = 9.0                                       # 單側車道寬
+LANE = dh.ROAD_WIDTH                                       # 單側車道寬
 WIDTH = {"secondary": 9, "tertiary": 8, "residential": 6, "unclassified": 6, "service": 4}
-rng = np.random.default_rng(23)
+if SECTION == 2:
+    WIDTH.update({"primary": 9, "tertiary": 9, "primary_link": 6, "secondary_link": 6, "tertiary_link": 6})
+rng = np.random.default_rng(22 + SECTION)
 
 
 def extract(path):
@@ -30,29 +35,33 @@ def extract(path):
     def world(p):
         e, n = latlon_to_en(p["lat"], p["lon"], 25.1343073, 121.4965158)
         return [round(2177.5 - e, 1), round(7577.7 + n, 1)]
-    roads, houses = [], []
+    roads, houses, water = [], [], []
     for e in json.load(open(path, encoding="utf-8"))["elements"]:
         t = e.get("tags", {})
         shape = [world(p) for p in e.get("geometry") or [] if p]
         if len(shape) < 2:
             continue
         d, i = dh.OUT_TREE.query(shape)
-        if not ((d < SIDE + 40) & (dh.OUT[i, 0] > 560) & (dh.OUT[i, 0] < LAST + 60)).any():
+        if not ((d < SIDE + 40) & (dh.OUT[i, 0] > FIRST - 162) & (dh.OUT[i, 0] < LAST + 60)).any():
             continue
         if t.get("highway") in WIDTH and not t.get("tunnel"):
             roads.append({"id": e["id"], "kind": t["highway"], "name": t.get("name", ""), "line": shape})
         elif t.get("building") and t["building"] not in ("train_station", "transportation", "construction", "roof"):
             houses.append({"id": e["id"], "kind": t["building"], "name": t.get("name", ""), "levels": t.get("building:levels", ""), "ring": shape})
+        elif t.get("waterway") in ("river", "stream") and SECTION == 2:
+            water.append({"name": t.get("name", ""), "line": shape})
     data = {"source": "© OpenStreetMap contributors (ODbL)", "roads": roads, "houses": houses}
-    with open(SP + "/dh_osm.json", "w", encoding="utf-8") as f:
+    if SECTION == 2:
+        data["water"] = water
+    with open(SP + "/" + dh.SECTIONS[SECTION]["osm"], "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    print("dh_osm.json 道路", len(roads), "房屋", len(houses))
+    print("道路", len(roads), "房屋", len(houses))
 
 
-if len(sys.argv) > 1:
-    extract(sys.argv[1])
-OSM = json.load(open(SP + "/dh_osm.json", encoding="utf-8"))
-MAP = json.load(open(SP + "/dh_map.json", encoding="utf-8"))
+if len(sys.argv) > 2:
+    extract(sys.argv[2])
+OSM = json.load(open(SP + "/" + dh.SECTIONS[SECTION]["osm"], encoding="utf-8"))
+MAP = json.load(open(SP + "/" + dh.SECTIONS[SECTION]["map"], encoding="utf-8"))
 
 # --- 地面高 ---
 _HEIGHT, _ = dh.heights()
@@ -60,6 +69,9 @@ _HEIGHT, _ = dh.heights()
 
 def ground_at(x, z):
     return dh.bilinear(dh.GRID_X[0], dh.GRID_Z[0], dh.CELL, _HEIGHT, np.asarray(x, float), np.asarray(z, float))
+
+
+ANY_WATER = cKDTree(np.vstack([line for line, _, _ in dh.streams()])) if SECTION == 2 else None
 
 
 def nearest(p):
@@ -109,16 +121,19 @@ SOLID, PAVED = Boxes(), Boxes()                  # 房屋等高出地面的東�
 
 def load_existing():
     """淡水線共用檔裡、樣板段附近已經有的房屋與路面"""
-    for name in ("沿線_北投至淡水", "道路_北投至淡水", "房屋_北投至淡水", "輕軌站_竿蓁林", "輕軌站_淡金鄧公"):
+    names = ["沿線_北投至淡水", "道路_北投至淡水", "房屋_北投至淡水", "輕軌站_竿蓁林", "輕軌站_淡金鄧公"]
+    if SECTION == 2:
+        names = ["街景_竿蓁林至淡金鄧公", "輕軌站_淡江大學", "輕軌站_淡金北新", "輕軌站_新市一路", "輕軌站_淡水行政中心"]
+    for name in names:
         for line in open(name + ".txt", encoding="utf-8"):
             t = line.split()
             if not t or t[0] != "building":
                 continue
             x, z, ry, w, d, h = (float(t[i]) for i in (1, 3, 5, 7, 8, 9))
             distance, s = nearest((x, z))
-            if distance > SIDE + 60 or s < 500:
+            if distance > SIDE + 60 or s < FIRST - 222:
                 continue
-            if name.startswith("道路") and w > 3 and h == 0.4:
+            if name.startswith(("道路", "街景")) and w > 3 and h == 0.4:
                 PAVED.add(corners(x, z, w, d, ry))
             elif h > 2 and w > 1.5 and not name.startswith("道路"):
                 SOLID.add(corners(x, z, w, d, ry, 0.5))
@@ -127,6 +142,8 @@ def load_existing():
 # --- 淡金路 ---
 def lanes():
     """兩側車道中心的側移(里程的函數):中位數去雜點再平滑,並讓開橋面中央"""
+    if SECTION == 2:
+        return {name: lambda a, i=i: float(np.interp(a, dh.LANES[:, 0], dh.LANES[:, i])) for name, i in (("east", 1), ("west", 2))}
     result = {}
     for name, sign in (("east", -1), ("west", 1)):
         s, v = np.array(MAP["roads"][name]).T
@@ -142,22 +159,70 @@ def lanes():
 LANES = lanes()
 
 
+JUNCTIONS = ((726, 748),) if SECTION == 1 else ((2640, 2692), (3284, 3326), (3792, 3816), (4418, 4552), (4766, 4802), (5100, 5130))   # 路口,中央分隔島留空
+CANAL = 4549.0, 4685.0                           # 公司田溪緊貼輕軌東側的里程
+FORK = 4455.0, 4545.0                            # 淡金路與濱海路的分岔:路面由 side_roads 依 OSM 畫
+
+
+def bridge_piers(rows, s, y):
+    """金龍橋的橋墩;輕軌橋墩在同一排"""
+    for left in (LANES["east"](s), LANES["west"](s)):
+        p = off(s, left)
+        low = float(ground_at(*p)) - 1.5
+        if y - low < 5:
+            continue
+        beam(rows, off(s - 0.8, left), off(s + 0.8, left), low, low, 3.0, y - 2.6 - low, WALL)
+        beam(rows, off(s - 0.9, left), off(s + 0.9, left), y - 2.7, y - 2.7, LANE + 1.5, 1.0, WALL)
+
+
 def main_road(rows):
-    rows.append("#淡金路")
+    rows.append("#淡金路" if SECTION == 1 else "#淡金路、濱海路")
     for s in np.arange(FIRST, LAST, 10.0):
         e = min(s + 10, LAST)
         y0, y1 = float(road(s)), float(road(e))
+        over = SECTION == 2 and dh.valley(s + 5) > 0.02
+        if SECTION == 2 and FORK[0] <= s < FORK[1]:
+            continue
+        if over and s % 30 == 0:
+            bridge_piers(rows, s, y0)
         for name, sign in (("east", -1), ("west", 1)):
             a, b = LANES[name](s), LANES[name](e)
             p, q = off(s, a), off(e, b)
             beam(rows, p, q, y0 - 0.4, y1 - 0.4, LANE, 0.4, "沿線/道路_單向2.png", "0 0 0 2 4 3.33")
             PAVED.add(corners(*((p + q) / 2), LANE, 10, math.degrees(math.atan2(*(q - p)))))
+            if over:                                             # 橋梁與護欄
+                beam(rows, p, q, y0 - 1.7, y1 - 1.7, LANE + 4.2, 1.3, WALL)
+                rail = sign * (LANE / 2 + 2.2)
+                beam(rows, off(s, a + rail), off(e, b + rail), y0 - 0.5, y1 - 0.5, 0.25, 1.5, WALL)
+            elif SECTION == 2 and min(float(ground_at(*c)) for c in (p, q)) < min(y0, y1) - 1.0:   # 跨溪的短橋與路堤
+                low = min(float(ground_at(*c)) for c in (p, q)) - 0.5
+                if ANY_WATER is not None and ANY_WATER.query((p + q) / 2)[0] < 9:
+                    beam(rows, p, q, y0 - 1.3, y1 - 1.3, LANE + 3, 0.9, WALL)
+                else:
+                    beam(rows, p, q, low, low, LANE + 3, min(y0, y1) - 0.4 - low, WALL)
+            if SECTION == 2 and any(k < s + 5 < g for k, g in JUNCTIONS):
+                continue                                         # 路口不鋪人行道
             walk = sign * (LANE / 2 + 1.1)
             beam(rows, off(s, a + walk), off(e, b + walk), y0 - 0.4, y1 - 0.4, 2.2, 0.52, "沿線/廣場磚.png", "0 0 0 2 4 15")
-        if not 726 < s < 748:                                    # 中央分隔島,坪頂路口留空
+        crossing = any(a < s + 5 < b for a, b in JUNCTIONS)
+        if SECTION == 2 and crossing:                            # 路口中央鋪柏油
+            u, v = [(LANES["east"](q) + LANES["west"](q)) / 2 for q in (s, e)]
+            beam(rows, off(s, u), off(e, v), y0 - 0.41, y1 - 0.41, LANES["west"](s) - LANES["east"](s) - LANE + 0.6, 0.4, "沿線/素面黑.png", PLAIN)
+        if not any(a < s < b for a, b in JUNCTIONS) and not (SECTION == 2 and crossing) and LANES["west"](s) - LANES["east"](s) > LANE + 1.5:
             a = [LANES[k](s) - g * (LANE / 2 + 0.3) for k, g in (("east", -1), ("west", 1))]
             b = [LANES[k](e) - g * (LANE / 2 + 0.3) for k, g in (("east", -1), ("west", 1))]
+            if over:
+                beam(rows, off(s, sum(a) / 2), off(e, sum(b) / 2), y0 - 0.4, y1 - 0.4, a[1] - a[0], 0.7, WALL)
+                continue
+            if SECTION == 2 and CANAL[0] < s < CANAL[1]:         # 輕軌東側是公司田溪的河道:只留橋下的草地,兩岸砌牆
+                shore = [(off(s, k), off(e, k)) for k in (-3.2, a[0] + 0.3)]
+                for p, q in shore:
+                    low = min(float(ground_at(*c)) for c in (p, q)) - 4
+                    beam(rows, p, q, low, low, 0.5, min(y0, y1) + 0.5 - low, WALL)
+                a[0] = b[0] = -3.2
             beam(rows, off(s, sum(a) / 2), off(e, sum(b) / 2), y0 - 0.4, y1 - 0.4, a[1] - a[0], 0.58, "沿線/草地.png", "0 0 0 2 2 3")
+            if dh.lift(s) < 4.5:                                 # 輕軌降到平面,分隔島不種矮樹
+                continue
             for x, y in zip(a, b):
                 side = 1 if x < sum(a) / 2 else -1
                 beam(rows, off(s, x + side * 0.6), off(e, y + side * 0.6), y0 + 0.1, y1 + 0.1, 0.05, 0.9, "沿線/灌木帶.png", "%.2f 0 0 2 12 3" % rng.random())
@@ -166,7 +231,7 @@ def main_road(rows):
 def side_roads(rows):
     rows.append("#巷道")
     count = 0
-    bridge = guotai_ends()
+    bridge = guotai_ends() if SECTION == 1 else ()
     for item in OSM["roads"]:
         if item["name"] == "國泰橋":
             continue
@@ -184,10 +249,12 @@ def side_roads(rows):
                 distance, s = nearest(m)
                 if distance > SIDE or not SEAMED < s < LAST + 30:
                     continue
+                if SECTION == 2 and (item["kind"] == "primary" or item["name"].startswith("濱海路")) and distance < 32 and not FORK[0] - 15 < s < FORK[1] + 15:
+                    continue                                     # 這些就是 main_road 畫的車道
                 if PAVED.hit(corners(*m, 1.5, max(0.5, size / n - 2), math.degrees(math.atan2(*(q - p))))):
                     continue
                 y = [max(float(ground_at(*(c + k)).max()) for k in side_offsets(p, q, width)) for c in (p, q)]
-                if item["name"].startswith("鄧公路"):               # 國泰橋兩端的引道,墊高到與橋面相接
+                if SECTION == 1 and item["name"].startswith("鄧公路"):               # 國泰橋兩端的引道,墊高到與橋面相接
                     ramp = [dh.GUOTAI_DECK - 0.05 - 0.06 * min(math.hypot(*(c - e)) for e in bridge) for c in (p, q)]
                     if max(ramp[0] - y[0], ramp[1] - y[1]) > 0.3:
                         low = min(y) - 1.0
@@ -195,6 +262,9 @@ def side_roads(rows):
                         beam(rows, p, q, low, low, width + 0.8, min(y) - low - 0.35, WALL)
                         for k in side_offsets(p, q, width + 0.6)[:2]:
                             beam(rows, p + k, q + k, y[0] - 0.4, y[1] - 0.4, 0.2, 1.3, WALL)
+                if ANY_WATER is not None and ANY_WATER.query(m)[0] < 11:   # 巷道跨溪:用兩岸較高的一側當橋面
+                    y = [max(max(float(ground_at(*(c + k + (q - p) / size * n * j))) for j in (-14, 0, 14)) for k in side_offsets(p, q, width)) for c in (p, q)]
+                    beam(rows, p, q, y[0] - 1.1, y[1] - 1.1, width + 0.8, 0.75, WALL)
                 beam(rows, p, q, y[0] - 0.33 + 0.003 * (count % 7), y[1] - 0.33 + 0.003 * (count % 7), width, 0.4,
                      "沿線/%s.png" % texture, "0 0 0 2 4 %.2f" % (3 * size / n / 9))
                 ROADS.append(corners(*m, width, size / n, math.degrees(math.atan2(*(q - p)))))
@@ -204,7 +274,6 @@ def side_roads(rows):
     return count
 
 
-SEAMED = 640.0
 ROADS = []
 
 
@@ -339,6 +408,31 @@ def guess(area, s, left, distance, key):
     return (7 + key % 6 if area > 450 else 5 + key % 2), "house"
 
 
+def guess_north(area, s, left, kind, name, key):
+    """里程 2200 以後沒有樓層資料的房屋;依航照的影長與屋頂"""
+    if name == "家樂福":
+        return 3, "factory"
+    if kind in ("retail", "commercial"):
+        return 2, "factory"
+    if kind in ("temple", "kindergarten", "office"):
+        return 3, "house"
+    if kind in ("residential", "terrace", "bungalow") and area < 1000:
+        return 4 if kind != "bungalow" else 1, "house"
+    if kind == "apartments" or left > 25 and area > 380 and (3100 < s < 3780 or 3800 < s < 4320) or s > 4460 and area > 330:
+        if 3440 < s < 3790 or s > 4850 and left < 0:
+            return 18 + key % 3, "house"
+        if s < 3440:
+            return 14 + key % 3, "house"
+        if 3800 < s < 4320 and left > 100:
+            return 9 + key % 4, "house"
+        return 14 + key % 2, "house"
+    if left < 0 and (s < 2640 or s > 4430):
+        return 2 + key % 2, "house"
+    if area > 130 or key % 3:
+        return (2 if area > 500 and key % 2 else 1), "factory"
+    return 2 + key % 2, "house"
+
+
 def houses(rows):
     rows.append("#房屋")
     count = dict(有樓層=0, 估計=0, 已有略過=0, 壓到道路略過=0)
@@ -360,7 +454,7 @@ def houses(rows):
             count["壓到道路略過"] += 1
             continue
         key = zlib.crc32(("%.0f,%.0f" % tuple(center)).encode())
-        floors, style = guess(area, s, left, distance, key)
+        floors, style = guess(area, s, left, distance, key) if SECTION == 1 else guess_north(area, s, left, kind, name, key)
         try:
             floors = max(1, round(float(levels)))
             count["有樓層"] += 1
@@ -368,8 +462,9 @@ def houses(rows):
                 style = "house"
         except ValueError:
             count["估計"] += 1
-        if kind in ("school", "university", "public", "civic"):
+        if kind in ("school", "university", "public", "civic") or name == "淡水行政中心":
             style = "school"
+            floors = max(floors, 3) if SECTION == 2 else floors
         land = np.concatenate([np.atleast_1d(ground_at(c[:, 0], c[:, 1])) for c in (corners(*r) for r in free)])
         y = float((land.mean() + land.max()) / 2)
         base = y - float(land.min()) + 0.8
@@ -379,6 +474,23 @@ def houses(rows):
             block(rows, r, y, base, floors, key, style)
             SOLID.add(corners(*r, 0.3))
     return count
+
+
+# --- 溪流水面 ---
+def water(rows):
+    rows.append("#溪流")
+    for line, reach, _depth in dh.streams():
+        line = line[::2] if len(line) > 3 else line[[0, -1]]
+        ahead = np.gradient(line, axis=0)
+        side = np.c_[ahead[:, 1], -ahead[:, 0]] / np.maximum(np.hypot(*ahead.T), 1e-6)[:, None]
+        level = np.max([ground_at(*(line + side * k).T) for k in (-3, 0, 3)], axis=0) + 0.12
+        size = min(3, len(level) // 2)                           # 取前後的平均,去掉格點造成的起伏
+        level = np.maximum(np.convolve(np.pad(level, size, "edge"), np.ones(2 * size + 1) / (2 * size + 1), "valid"), level - 0.4)
+        for p, q, a, b in zip(line, line[1:], level, level[1:]):
+            distance, s = nearest((p + q) / 2)
+            if distance > SIDE or not SEAMED < s < LAST + 60 or not 0.5 < math.hypot(*(q - p)) < 14:   # 暗渠處中斷
+                continue
+            beam(rows, p, q, a - 0.2, b - 0.2, reach * 0.85, 0.2, "沿線/河水.png", "%.2f %.2f 0 2 2 2" % tuple(rng.random(2)))
 
 
 # --- 樹、路燈、車輛 ---
@@ -399,8 +511,12 @@ def trees(rows):
             c = corners(*p, 3.4, 3.4, 0)
             if SOLID.hit(c) or PAVED.hit(c):
                 continue
+            if ANY_WATER is not None and ANY_WATER.query(p)[0] < 8:
+                continue
             groups[names[rng.choice(3, p=(0.45, 0.35, 0.2))]].append((p, float(ground_at(*p)), rng.uniform(6.5, 11)))
     for s in np.arange(FIRST + 30, LAST, 14.0):                  # 人行道外側的行道樹
+        if SECTION == 2 and (dh.valley(s) > 0 or FORK[0] - 10 < s < FORK[1] + 10):
+            continue
         for name, sign in (("east", -1), ("west", 1)):
             p = off(s, LANES[name](s) + sign * (LANE / 2 + 2.6))
             c = corners(*p, 2.4, 2.4, 0)
@@ -412,13 +528,21 @@ def trees(rows):
     return sum(map(len, groups.values()))
 
 
+def under_deck(s, left):
+    """側移 left 處的上方是不是輕軌橋面(含站台加寬)"""
+    station = any(a - 10 < s < b + 5 for a, b in dh.DETAILED.values())
+    return dh.lift(s) > 1.8 and abs(left - gap(s) / 2) < (abs(gap(s)) + (11.0 if station else 4.4)) / 2 + 0.4
+
+
 def lamps_and_cars(rows):
     rows.append("#路燈")
     for k, s in enumerate(np.arange(FIRST + 15, LAST, 38.0)):
         for name, sign in (("east", -1), ("west", 1)):
-            if any(abs(s - q) < 9 for q in (dh.GUOTAI, dh.DETAILED["V02"][0] - 6, dh.DETAILED["V03"][0] - 2)):
+            if any(abs(s - q) < 9 for q in (dh.GUOTAI, dh.DETAILED["V02"][0] - 6, dh.DETAILED["V03"][0] - 2, *dh.PASSAGES)) or SECTION == 2 and FORK[0] - 5 < s < FORK[1] + 5:
                 continue
             left = LANES[name](s) + sign * (LANE / 2 + 0.5)
+            if any(under_deck(s, left - sign * k) for k in (0, 1.2, 2.4)):   # 車道從橋下斜穿處,燈桿會穿出橋面
+                continue
             p, y = off(s, left), float(road(s))
             rows.append("cylinder %.2f %.2f %.2f 0 0 0 .08 8.6 沿線/素面.png 0 0 0 2 1 4" % (p[0], y, p[1]))
             dh.bar(rows, s - 0.07, s + 0.07, left - sign * 1.1, left - sign * 1.1, 2.4, 0, 0.12, "沿線/素面.png", "0 0 0 2 1 1", ground_y=y + 8.5)
@@ -428,7 +552,9 @@ def lamps_and_cars(rows):
         for lane in (-1.9, 1.9):
             s = FIRST + rng.uniform(5, 40)
             while s < LAST - 5:
-                p, q = off(s - 2, LANES[name](s) + lane), off(s + 2, LANES[name](s) + lane)
+                if SECTION == 2 and FORK[0] - 6 < s < FORK[1] + 6:
+                    s = FORK[1] + 8
+                p, q = off(s - 2, LANES[name](s - 2) + lane), off(s + 2, LANES[name](s + 2) + lane)
                 ry = math.degrees(math.atan2(*((q - p) * forward)))
                 m, y = (p + q) / 2, float(road(s))
                 tilt = math.degrees(math.atan2(float(road(s + 2) - road(s - 2)) * forward, 4))
@@ -443,11 +569,17 @@ def lamps_and_cars(rows):
 
 
 def main():
-    rows = ["#淡海輕軌竿蓁林站到淡金鄧公站兩旁的街景(世界座標子場景),由 tools/scene_gen/dh_town.py 產生;樓層多為估計",
+    rows = ["#淡海輕軌" + ("竿蓁林站到淡金鄧公站" if SECTION == 1 else "淡金鄧公站到淡水行政中心站") + "兩旁的街景(世界座標子場景),由 tools/scene_gen/dh_town.py 產生;樓層多為估計",
             "#資料來源: © OpenStreetMap contributors (ODbL)、內政部國土測繪中心"]
     load_existing()
+    if SECTION == 2:                                             # 路口柏油,顏色取自車道貼圖
+        noise = np.random.default_rng(3).normal(0, 4, (64, 64, 1))
+        dh.Image.fromarray(np.clip((74, 74, 76) + noise, 0, 255).astype("uint8")).save("textures/沿線/素面黑.png")
     main_road(rows)
-    guotai_bridge(rows)
+    if SECTION == 1:
+        guotai_bridge(rows)
+    else:
+        water(rows)
     print("巷道", side_roads(rows), "段")
     print("房屋", houses(rows))
     print("樹", trees(rows), "車", lamps_and_cars(rows))

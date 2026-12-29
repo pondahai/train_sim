@@ -1,6 +1,7 @@
-"""輕軌站_竿蓁林.txt、輕軌站_淡金鄧公.txt:淡海輕軌兩座高架側式車站。
+"""輕軌站_竿蓁林.txt 到 輕軌站_淡水行政中心.txt:淡海輕軌六座高架側式車站。
 
 月台起訖與西側連通道的位置依 OSM;弧形柱、兩側斜頂、中央露空的橫樑、玻璃電梯塔與天橋依實景照片。
+淡江大學到淡水行政中心四站的連通道、出入口位置依航照,樣式沿用前兩站。
 尺寸、樓梯與穿堂的細部是示意。先跑 dh.py。
 """
 import math
@@ -128,6 +129,32 @@ def totem(rows, s, left, base):
     box(rows, s, left, 0.29, 0.66, base + 3.12, 0.66, WHITE)
 
 
+def north_station(ref, name, s, side, reach):
+    """
+    淡江大學以北的車站:s 是橫向連通道的里程,side 是出入口在哪一側(1 左、-1 右),reach 是出入口的側移。
+    樓梯沿軌道往月台中段的方向下到人行道。
+    """
+    a, b = dh.DETAILED[ref]
+    texture = dh.sign(ref, name)
+    rows = ["#%s站 %s(世界座標子場景),由 tools/scene_gen/dh_sta.py 產生;月台位置依 OSM,連通道位置依航照,外觀比照前兩站,細部為示意" % (name, ref)]
+    low, high = min(a, s - 3), max(b, s + 3)                    # 月台延伸到連通道
+    opening = (s - 3, s + 3)
+    platform(rows, -1, lambda q: 0.0, low, high, texture, opening if side < 0 else (0, 0))
+    platform(rows, 1, gap, low, high, texture, opening if side > 0 else (0, 0))
+    between(rows, a, b)
+    inner = gap(s) + OUTER if side > 0 else -OUTER
+    floor, ground = yt(s) + FLOOR, float(road(s))
+    end = reach - side * 2.2
+    passage(rows, s, 4.6, min(inner, end), max(inner, end), floor)
+    tower(rows, s, reach, ground - 1, floor + 4.0)
+    way = 1 if (a + b) / 2 > s else -1
+    box(rows, s + way * 3.9, reach, 3.4, 4.2, floor - 0.6, 0.6, GREY, "0 0 0 2 16 3")
+    foot = s + way * (5.5 + 2.0 * (floor - ground))
+    stairs(rows, s + way * 5.5, foot, reach, floor, float(road(foot)) + 0.1)
+    totem(rows, foot + way * 3, reach - side * 2.5, float(road(foot)))
+    return rows
+
+
 def ganzhenlin():
     a, b = dh.DETAILED["V02"]
     texture = dh.sign("V02", "竿蓁林")
@@ -179,3 +206,5 @@ if __name__ == "__main__":
     dh.Image.new("RGB", (8, 8), (206, 36, 52)).save("textures/沿線/止衝擋紅.png")
     dh.write("輕軌站_竿蓁林.txt", ganzhenlin())
     dh.write("輕軌站_淡金鄧公.txt", danjin_denggong())
+    for row in zip(("V04", "V05", "V06", "V07"), ("淡江大學", "淡金北新", "新市一路", "淡水行政中心"), dh.PASSAGES, (1, 1, 1, -1), (20.0, 20.5, 24.0, -22.5)):
+        dh.write("輕軌站_%s.txt" % row[1], north_station(*row))

@@ -1,6 +1,6 @@
-"""dh_map.json:淡海輕軌樣板段(竿蓁林到淡金鄧公)兩旁的房屋輪廓、淡金路兩側車道位置與樹林範圍。
+"""dh_map.json、dh_map_2.json:淡海輕軌兩旁的房屋輪廓、淡金路兩側車道位置與樹林範圍;分段見 dh.py 的 SECTIONS。
 
-參數:圖磚暫存資料夾。來源是國土測繪中心 WMTS 的電子地圖(EMAP:房屋、道路顏色)與正射影像(PHOTO2:樹林顏色)。
+參數:圖磚暫存資料夾、第幾段(預設 1)。來源是國土測繪中心 WMTS 的電子地圖(EMAP:房屋、道路顏色)與正射影像(PHOTO2:樹林顏色)。
 正射影像裡高樓會傾斜,所以房屋位置只用電子地圖。資料改了再跑 dh.py、dh_town.py。
 """
 import json
@@ -19,7 +19,9 @@ sys.path[:0] = [SP, "tools", "."]
 import dh
 from osm_buildings import latlon_to_en
 
-FIRST, LAST, SIDE = 560.0, 2250.0, 300.0         # 里程範圍、離軌道最遠距離
+SECTION = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+FIRST, LAST = {1: (560.0, 2250.0), 2: (2150.0, 5180.0)}[SECTION]
+SIDE = 300.0                                     # 里程範圍、離軌道最遠距離
 ZOOM = 18
 SIZE = 2 ** ZOOM * 256
 LAT, LON = 25.1343073, 121.4965158
@@ -48,11 +50,11 @@ def mosaic(layer, folder, u0, v0, u1, v1):
                 f.write(data)
         return key, np.asarray(Image.open(path).convert("RGB"))
     keys = [(a, b) for a in range(u0, u1) for b in range(v0, v1)]
-    result = np.zeros(((v1 - v0) * 256, (u1 - u0) * 256, 3), np.uint8)
+    result = np.zeros(((v1 - v0) * 256, (u1 - u0) * 256, 3), np.int16)
     with ThreadPoolExecutor(5) as pool:
         for (a, b), tile in pool.map(get, keys):
             result[(b - v0) * 256:(b - v0 + 1) * 256, (a - u0) * 256:(a - u0 + 1) * 256] = tile
-    return result.astype(int)
+    return result
 
 
 def outline(mask):
@@ -98,9 +100,13 @@ def main():
     box = [int((u.min() - pad) // 256), int((v.min() - pad) // 256), int((u.max() + pad) // 256) + 1, int((v.max() + pad) // 256) + 1]
     plan, photo = mosaic("EMAP", folder, *box), mosaic("PHOTO2", folder, *box)
     vv, uu = np.mgrid[0:plan.shape[0], 0:plan.shape[1]]
-    x, z = world(uu + box[0] * 256 + 0.5, vv + box[1] * 256 + 0.5)
     from scipy.spatial import cKDTree
-    near = cKDTree(track[:, 1:3]).query(np.c_[x.ravel(), z.ravel()])[0].reshape(x.shape)
+    if SECTION == 1:
+        x, z = world(uu + box[0] * 256 + 0.5, vv + box[1] * 256 + 0.5)
+        near = cKDTree(track[:, 1:3]).query(np.c_[x.ravel(), z.ravel()])[0].reshape(x.shape)
+    else:                                        # 範圍大,每 4 像素算一點就夠
+        x, z = world(uu[::4, ::4] + box[0] * 256 + 2, vv[::4, ::4] + box[1] * 256 + 2)
+        near = cKDTree(track[:, 1:3]).query(np.c_[x.ravel(), z.ravel()])[0].reshape(x.shape).repeat(4, 0).repeat(4, 1)
     r, g, b = plan[..., 0], plan[..., 1], plan[..., 2]
     # 房屋:淡紫灰色;文字與圖示造成的小洞補起來
     house = (np.abs(r - 233) < 7) & (np.abs(g - 227) < 7) & (np.abs(b - 233) < 7)
@@ -117,7 +123,7 @@ def main():
     # 淡金路:黃色帶,每 10 公尺量兩側車道中心離往崁頂軌道的側移
     yellow = (r > 240) & (g > 215) & (g < 245) & (b > 150) & (b < 205)
     roads = {"east": [], "west": []}
-    for s in np.arange(700.0, LAST, 10.0):
+    for s in np.arange(700.0, LAST, 10.0) if SECTION == 1 else ():   # 第 2 段的車道在 dh.py 的 LANES
         side = np.arange(-22, 30, 0.25)
         q = np.array([dh.off(s, a) for a in side])
         a, c = pixel(q[:, 0], q[:, 1])
@@ -128,7 +134,7 @@ def main():
             if len(found) > 12 and np.ptp(found) < 14:
                 roads[name].append([float(s), round(float(np.median(found)), 2)])
     # 樹林:10 公尺格,正射影像偏綠偏暗
-    grid = np.arange(4980.0, 9181.0, 10.0), np.arange(10300.0, 11901.0, 10.0)
+    grid = np.arange(4980.0, 9181.0, 10.0), np.arange(*{1: (10300.0, 11901.0), 2: (11300.0, 14301.0)}[SECTION], 10.0)
     smooth = [ndimage.uniform_filter(photo[..., i].astype(float), 19) for i in range(3)]
     gx, gz = np.meshgrid(*grid)
     a, c = pixel(gx, gz)
@@ -138,10 +144,10 @@ def main():
     red, green, blue = (m[c, a] for m in smooth)
     wood = inside & (green > red + 2) & (green > blue - 2) & (green < 112)
     result = {"source": "內政部國土測繪中心 通用版電子地圖、正射影像(WMTS)", "houses": houses, "roads": roads,
-              "wood": {"x": 4980, "z": 10300, "cell": 10, "rows": ["".join("1" if q else "0" for q in row) for row in wood]}}
-    with open(SP + "/dh_map.json", "w", encoding="utf-8") as f:
+              "wood": {"x": 4980, "z": int(grid[1][0]), "cell": 10, "rows": ["".join("1" if q else "0" for q in row) for row in wood]}}
+    with open(SP + "/" + dh.SECTIONS[SECTION]["map"], "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
-    print("房屋", len(houses), "車道點", {k: (len(q), min(o[1] for o in q), max(o[1] for o in q)) for k, q in roads.items()},
+    print("房屋", len(houses), "車道點", {k: len(q) for k, q in roads.items()},
           "樹林比例 %.2f" % (wood.sum() / inside.sum()))
 
 

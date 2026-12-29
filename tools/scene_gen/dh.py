@@ -1,13 +1,14 @@
 """淡海輕軌綠山線(紅樹林到崁頂):獨立主場景 scene_淡海輕軌.txt 的軌道、橋、站台與地形。
 
 線形在 dh.json(OSM,由 dh_fit.py 產生),標高在 dh_dem.json(國土測繪中心等高線,由 dh_dem.py 產生);場景高度 = 標高 - 6.5。
-里程 690 到 2400 的地面與橋高依淡金路的路面標高(ROAD),國泰橋從軌道上方跨過;其餘路段的橋高、站台與橋墩位置是示意。
-竿蓁林、淡金鄧公兩站由 dh_sta.py 產生,這一段的道路、房屋與樹由 dh_town.py 產生;本程式改了,兩支都要重跑。
+里程 690 到 5119 的地面與橋高依淡金路、濱海路的路面標高(ROAD),國泰橋從軌道上方跨過;其餘路段的橋高、站台與橋墩位置是示意。
+竿蓁林到淡水行政中心六站由 dh_sta.py 產生,這一段的道路、房屋與樹由 dh_town.py 分兩段(SECTIONS)產生;本程式改了,都要重跑。
 紅樹林站周圍直接匯入淡水線的子場景檔,本程式不改它們,也不改 scene.txt;
 輕軌紅樹林站本體取自 輕軌_紅樹林.txt(lrt.py 產生)的站台段,lrt.py 重跑後要再跑本程式。
 scene_淡海輕軌.txt 只會改寫兩行標記之間的軌道,其餘可以手動修改。
 """
 import contextlib
+import functools
 import io
 import json
 import math
@@ -38,12 +39,36 @@ ANCHOR = "25.0657556 121.5181223"
 MAIN = "scene_淡海輕軌.txt"
 BEGIN, END = "#<軌道:由 tools/scene_gen/dh.py 產生,以下到結束標記會被改寫>", "#<軌道結束>"
 CLEAR, HIGH, TOP, MAX_GRADE = 7.6, 9.0, 7.6, 0.05   # 高架離地、淡金路段離路面、紅樹林站軌道高度、最大坡度
-# 淡金路路面:(往崁頂軌道里程, 標高),讀自電子地圖的標高點與等高線;22、33、44、50、60 是圖上的標高點,其餘內插或估計
+# 淡金路、濱海路路面:(往崁頂軌道里程, 標高),讀自電子地圖;22、33、44、50、60、72、63、54、48、42、40 是圖上的標高點或等高線,其餘內插或估計
 ROAD = np.array([(690, 19.4), (735, 22), (800, 21), (880, 20), (960, 19.5), (1080, 20.5), (1215, 26), (1440, 33),
-                 (1610, 43.5), (1733, 50), (1870, 50.5), (1960, 52.5), (2255, 60), (2400, 63)], float)
+                 (1610, 43.5), (1733, 50), (1870, 50.5), (1960, 52.5), (2255, 60), (2330, 62.2), (2620, 70.5), (2670, 72),
+                 (2740, 71.5), (2800, 69), (2917, 63), (3012, 58.5), (3075, 56), (3180, 54.5), (3306, 54), (3400, 52),
+                 (3480, 50.5), (3640, 49), (3797, 48), (3910, 48), (4050, 45), (4160, 42.5), (4285, 40.5), (4430, 42),
+                 (4497, 40), (4573, 37.5), (4640, 35), (4700, 32.5), (4785, 31.5), (4913, 31), (5119, 30)], float)
+VALLEY = 2325.0, 2350.0, 2590.0, 2622.0          # 金龍橋:淡金路自己也是橋,地面不跟著路面墊高(起、全深、全深、訖)
+# 里程 2200 以後兩側車道中心的側移:(里程, 東側往北, 西側往南),量自電子地圖;4455 到 4545 是淡金路、濱海路的分岔
+LANES = np.array([
+    (2200, -9.8, 9.2), (2250, -9.4, 9.9), (2280, -9.8, 9.5), (2310, -13.2, 5.7), (2340, -17.7, 0.3), (2370, -22.6, -5.2),
+    (2400, -25, -9.3), (2430, -26.6, -12.7), (2490, -26.6, -13.4), (2610, -26.6, -13.2), (2640, -23.7, -10), (2670, -17.5, -2.5),
+    (2700, -12.2, 5.5), (2730, -10, 8.9), (2760, -8.6, 10.2), (2850, -8.2, 10.4), (2910, -8.3, 10.2), (2970, -8.6, 9.6),
+    (3000, -8, 9), (3030, -6.7, 9.1), (3060, -5.5, 9.4), (3090, -5.5, 10), (3120, -5.3, 12.2), (3150, -4.9, 13.6),
+    (3180, -5.2, 12.8), (3210, -6, 11.2), (3270, -6.8, 11), (3300, -6, 9.8), (3360, -7, 8.7), (3390, -7.4, 8.9), (3450, -8, 10.2),
+    (3540, -8.5, 10.7), (3660, -8.3, 10.6), (3750, -7.9, 11.2), (3810, -7.8, 12), (3870, -6.2, 13), (3930, -6.6, 12.4),
+    (3990, -6.9, 11.7), (4050, -7.3, 11.2), (4110, -8.1, 11.5), (4200, -8.7, 10.6), (4260, -8.5, 12), (4350, -6.7, 13), (4440, -5.3, 13.2),
+    (4470, -9.3, 7.5), (4545, -18.2, 10.9), (4620, -18.3, 12), (4680, -17.8, 12.6), (4710, -13.2, 12.4), (4740, -9, 12.4),
+    (4770, -5.6, 13.3), (4800, -4.8, 14.9), (4830, -4.7, 16.6), (4890, -4.7, 15.8), (4920, -4.9, 14.2), (4950, -5.6, 13.1),
+    (5010, -6.6, 12.2), (5130, -6.2, 12)], float)
+CULVERT = 4435.0, 4549.0                         # 商工橋路口:公司田溪從路面下的暗渠通過
+ROAD_WIDTH = 9.0                                 # 單側車道寬
+SHARED_END = 2200.0                              # 這個里程以前的橋、地形、街景與淡水線主場景共用
+# dh_map.py、dh_town.py 分段處理:淡金路起訖里程、輸出檔、資料檔
+SECTIONS = {1: dict(first=722.0, last=SHARED_END, out="街景_竿蓁林至淡金鄧公.txt", osm="dh_osm.json", map="dh_map.json"),
+            2: dict(first=SHARED_END, last=5110.0, out="街景_淡金鄧公至淡水行政中心.txt", osm="dh_osm_2.json", map="dh_map_2.json")}
 GUOTAI, GUOTAI_CLEAR = 1763.0, 6.8               # 國泰橋(鄧公路)跨越處的里程、該處軌道高出淡金路多少
 GUOTAI_DECK = 58.2                               # 國泰橋橋面的場景高度(標高約 64.7,兩端路面在 62 上下)
-DETAILED = {"V02": (857.0, 904.0), "V03": (1780.0, 1841.0)}   # 由 dh_sta.py 製作的車站:月台起訖里程(OSM)
+DETAILED = {"V02": (857.0, 904.0), "V03": (1780.0, 1841.0), "V04": (2777.0, 2839.0), "V05": (3354.0, 3417.0),
+            "V06": (3860.0, 3923.0), "V07": (4698.0, 4743.0)}   # 由 dh_sta.py 製作的車站:月台起訖里程(OSM)
+PASSAGES = 2831.0, 3405.0, 3912.0, 4697.5       # V04 到 V07 橫向連通道的里程(航照)
 SEAM = 690.0                                     # 這個里程以後,軌道兩旁改用自己的地形
 FLOOR, GROUND_END = 4850.0, 5119.0               # 開始下坡、落到平面的里程(後者依 OSM)
 BUFFER = 24.0                                    # 紅樹林站止衝擋的里程,軌道從這裡開始
@@ -125,6 +150,12 @@ def contour(x, z):
 def road(s):
     """淡金路路面的場景高度"""
     return np.interp(s, ROAD[:, 0], ROAD[:, 1]) - ground.ZERO
+
+
+def valley(s):
+    """1 = 金龍橋下的溪谷,0 = 路面貼著地面"""
+    a, b, c, d = VALLEY
+    return ground._ease(np.asarray(s, float), a, b) * (1 - ground._ease(np.asarray(s, float), c, d))
 
 
 SHARED = []                                      # 淡水線既有的坡面:(x0, z0, 格距, 高度)
@@ -312,6 +343,21 @@ def station_part():
     return keep, stop
 
 
+def pier_posts(s):
+    """橋墩柱的側移:平常一根在兩軌中間,有車道從下方穿過時改成車道兩旁各一根"""
+    middle = gap(s) / 2
+    if not SHARED_END < s < 5110:
+        return [middle]
+    lanes = [np.interp(s, LANES[:, 0], LANES[:, i]) for i in (1, 2)]
+    if 4455 < s < 4545:                                         # 分岔路口:往南的車道斜穿過去
+        lanes = []
+    clear = lambda u, half: all(abs(u - k) > ROAD_WIDTH / 2 + half + 0.4 for k in lanes)
+    if clear(middle, 1.1):
+        return [middle]
+    sides = [next(middle + g * u for u in np.arange(2, 40, 0.5) if clear(middle + g * u, 0.9)) for g in (-1, 1)]
+    return sides
+
+
 def structures(first):
     deck, support, wire, bed = [], [], [], []
     last = None                                                 # 前一段的橋面寬
@@ -339,9 +385,19 @@ def structures(first):
         if high > 1.8:                                          # 混凝土道床蓋住引擎畫的道碴
             for la, lb in ((0, 0), (ga, gb)):
                 bar(bed, a, b, la, lb, 2.56, 0.03, 0.105, "沿線/輕軌道床.png", "0 0 0 2 4 %.2f" % (3 * (b - a) / 2.8))
+    surface = heights()[0]
     for s in np.arange(first + 12, LENGTH - 5, 31.0):
         if lift(s) > 3:
             low = yt(s) - lift(s) - 2
+            if s > SHARED_END:                                  # 溪谷裡的地面比路面低得多
+                near = np.array([off(s, gap(s) / 2 + u) for u in (-6, 0, 6)])
+                low = min(low, float(bilinear(GRID_X[0], GRID_Z[0], CELL, surface, near[:, 0], near[:, 1]).min()) - 1.5)
+            posts = pier_posts(s)
+            if len(posts) == 2:                                 # 車道從正下方穿過:門架式橋墩
+                for left in posts:
+                    bar(support, s - 0.9, s + 0.9, left, left, 1.8, 0, yt(s) - 2.7 - low, ground_y=low)
+                bar(support, s - 1, s + 1, sum(posts) / 2, sum(posts) / 2, posts[1] - posts[0] + 2.4, -2.9, 1.4)
+                continue
             bar(support, s - 0.9, s + 0.9, gap(s) / 2, gap(s) / 2, 2.2, 0, yt(s) - 1.6 - low, ground_y=low)
             bar(support, s - 1, s + 1, gap(s) / 2, gap(s) / 2, 7.2, -2.7, 1.2)
     for s in np.arange(first + 5, LENGTH - 5, 36.0):
@@ -516,6 +572,23 @@ CELL = 10.0
 GRID_X, GRID_Z = np.arange(4980.0, 9181.0, CELL), np.arange(10300.0, 15481.0, CELL)
 
 
+def streams():
+    """要挖出河道的溪流:(每 4 公尺一點的中線, 寬度一半, 深度);只做里程 2250 以後"""
+    path = SP + "/" + SECTIONS[2]["osm"]
+    if not os.path.exists(path):
+        return
+    for item in json.load(open(path, encoding="utf-8"))["water"]:
+        line = np.array(item["line"])
+        size = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+        steps = np.linspace(0, size[-1], max(2, round(size[-1] / 4)))
+        points = np.c_[np.interp(steps, size, line[:, 0]), np.interp(steps, size, line[:, 1])]
+        d, i = OUT_TREE.query(points)
+        points = points[(OUT[i, 0] > 2250) & ~((d < 55) & (OUT[i, 0] > CULVERT[0]) & (OUT[i, 0] < CULVERT[1]))]
+        if len(points) > 1:
+            yield (points, 11.0, 3.6) if item["name"] == "公司田溪" else (points, 9.0, 2.6)
+
+
+@functools.lru_cache(1)
 def heights():
     """整片坡面的高度格,以及要畫出來的格點"""
     gx, gz = np.meshgrid(GRID_X, GRID_Z)
@@ -533,7 +606,7 @@ def heights():
     middle = np.array([off(s, gap(s) / 2) for s in OUT[::5, 0]])
     d, i = cKDTree(middle).query(flat)
     d, s = d.reshape(gx.shape), OUT[::5, 0][i].reshape(gx.shape)
-    weight = (1 - ground._ease(d, 30, 62)) * ((s > SEAM - 20) & (s < ROAD[-1, 0])) * (1 - ground._ease(s, 2255, ROAD[-1, 0]))
+    weight = (1 - ground._ease(d, 30, 62)) * ((s > SEAM - 20) & (s < ROAD[-1, 0])) * (1 - valley(s))
     height = height * (1 - weight) + (road(s) - 0.35) * weight
     # 平面段軌道旁整平
     level = OUT[OUT[:, 0] > GROUND_END - 60]
@@ -543,6 +616,9 @@ def heights():
     base = np.array([yt(s) - max(lift(s), 0) * (lift(s) > 1.8) for s in stations])[index].reshape(gx.shape) - 0.55
     weight = 1 - ground._ease(near.reshape(gx.shape), 26, 70)
     height = np.where(has, old - 0.05, height * (1 - weight) + base * weight)
+    for line, reach, depth in streams():                        # 溪流:離中線 reach 公尺內的格點往下挖
+        away = cKDTree(line).query(flat)[0].reshape(gx.shape)
+        height = np.where(~has & (away < reach), height - depth * (1 - ground._ease(away, reach * 0.55, reach)), height)
     show = (distance < 600) & grow(~has)
     return height, show
 
@@ -559,32 +635,47 @@ def grow(mask):
 
 
 def land():
+    """地形_淡海輕軌.txt 是全線;地形_淡海輕軌_南段.txt 只到 SHARED_END 一帶,給淡水線主場景用"""
     height, show = heights()
     wood = np.zeros_like(show)
     town = np.zeros_like(show)
     gx, gz = np.meshgrid(GRID_X, GRID_Z)
-    data = SP + "/dh_map.json"
-    if os.path.exists(data):
+    for number, section in SECTIONS.items():
+        data = SP + "/" + section["map"]
+        if not os.path.exists(data):
+            continue
         data = json.load(open(data, encoding="utf-8"))
         rows = np.array([[c == "1" for c in row] for row in data["wood"]["rows"]])
         j = int((data["wood"]["z"] - GRID_Z[0]) / CELL)
-        wood[j:j + rows.shape[0], :rows.shape[1]] = rows
+        if number == 1:
+            wood[j:j + rows.shape[0], :rows.shape[1]] = rows
         d, i = OUT_TREE.query(np.c_[gx.ravel(), gz.ravel()])
         d, s = d.reshape(gx.shape), OUT[i, 0].reshape(gx.shape)
+        if number == 2:
+            part = np.zeros_like(wood)
+            part[j:j + rows.shape[0], :rows.shape[1]] = rows
+            wood |= part & (s > SHARED_END)
         wood &= d > 24
         spots = np.array([p for house in data["houses"] for p in house])
         close = cKDTree(spots).query(np.c_[gx.ravel(), gz.ravel()])[0].reshape(gx.shape) < 22
-        town = (s < 960) & (close | (d < 30)) & ~wood & (s > SEAM - 40)
+        built = (s < 960) & (s > SEAM - 40) if number == 1 else (s > 3090) & (s < 5150)
+        town |= built & (close | (d < 30)) & ~wood
+    chainage = OUT[OUT_TREE.query(np.c_[gx.ravel(), gz.ravel()])[1], 0].reshape(gx.shape)
+    for title, visible in (("地形_淡海輕軌", show), ("地形_淡海輕軌_南段", show & (chainage < SHARED_END + 60))):
+        terrain_files(title, height, visible, wood, town)
+
+
+def terrain_files(title, height, show, wood, town):
     rows = ["#淡海輕軌沿線坡面(世界座標子場景),由 tools/scene_gen/dh.py 產生"]
     for name, mask, lift_, texture, size in (("樹林", wood, -0.3, "樹冠", 32), ("草地", ~wood & ~town, -0.12, "草地", 16), ("街區", town, 0, "市區地面", 16)):
         mask = show & grow(mask)
         js, xs = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
         part = np.s_[js[0]:js[-1] + 1, xs[0]:xs[-1] + 1]
-        path = "地形_淡海輕軌_%s.txt" % name
+        path = "%s_%s.txt" % (title, name)
         write(path, ["#淡海輕軌沿線坡面高度(公尺),由 tools/scene_gen/dh.py 產生;高程來源:國土測繪中心等高線", "%g" % CELL]
               + [" ".join("%.1f" % v if s else "-" for v, s in zip(*row)) for row in zip(height[part], mask[part])])
         rows.append("terrain %s %g %g %g 沿線/%s.png %d" % (path, GRID_X[xs[0]], lift_, GRID_Z[js[0]], texture, size))
-    write("地形_淡海輕軌.txt", rows)
+    write(title + ".txt", rows)
 
 
 def shared_terrain():
@@ -606,6 +697,23 @@ def shared_terrain():
                       + [" ".join("-" if c or np.isnan(v) else "%.1f" % v for v, c in zip(*row)) for row in zip(grid, cut)])
         rows.append(" ".join(t))
     write("地形_紅樹林_輕軌版.txt", rows)
+
+
+def split_shared(rows):
+    """依位置分成 SHARED_END 以前與以後兩份"""
+    spots = np.array([[float(t[1]), float(t[3])] for t in map(str.split, rows)])
+    south = OUT[OUT_TREE.query(spots)[1], 0] < SHARED_END
+    return [r for r, k in zip(rows, south) if k], [r for r, k in zip(rows, south) if not k]
+
+
+def light_rails(first):
+    """淡水線主場景裡的輕軌鋼軌,只供觀看;站台段(first 以前)的鋼軌已在站體檔裡"""
+    rows = ["#紅樹林到淡金鄧公的輕軌鋼軌(世界座標子場景),由 tools/scene_gen/dh.py 產生;只供淡水線主場景觀看,不能行駛"]
+    for a, b in pieces(first, SHARED_END):
+        for la, lb in ((0, 0), (gap(a), gap(b))):
+            for side in (-0.75, 0.75):
+                bar(rows, a, b, la + side, lb + side, 0.12, 0.13, 0.12, BRIGHT, PLAIN)
+    return rows
 
 
 def metro_rails():
@@ -651,11 +759,21 @@ def main():
     keep, first = station_part()
     bed_texture()
     deck, support, wire, bed = structures(first)
-    write("高架橋_淡海輕軌.txt", ["#淡海輕軌的橋、路基、橋墩與電車線(世界座標子場景),由 tools/scene_gen/dh.py 產生",
-                         "#線形: © OpenStreetMap contributors (ODbL);高度與橋墩位置為示意", "#橋面與路基"] + deck + ["#道床"] + bed
-          + ["#橋墩"] + support + ["#電車線"] + wire)
-    write("車站_淡海輕軌.txt", ["#淡海輕軌車站(世界座標子場景),由 tools/scene_gen/dh.py 產生;V01 取自 輕軌_紅樹林.txt,其餘為示意站台"]
-          + keep + platforms())
+    parts = [("橋面與路基", deck), ("道床", bed), ("橋墩", support), ("電車線", wire)]
+    parts = [(title, *split_shared(rows)) for title, rows in parts]
+    for index, name, where in ((1, "高架橋_紅樹林至淡金鄧公.txt", "里程 %g 以前,scene.txt 與 scene_淡海輕軌.txt 共用" % SHARED_END),
+                               (2, "高架橋_淡海輕軌.txt", "里程 %g 以後" % SHARED_END)):
+        rows = ["#淡海輕軌的橋、路基、橋墩與電車線(世界座標子場景),由 tools/scene_gen/dh.py 產生;" + where,
+                "#線形: © OpenStreetMap contributors (ODbL);高度與橋墩位置為示意"]
+        for part in parts:
+            rows += ["#" + part[0]] + part[index]
+        write(name, rows)
+    signs = platforms()
+    second = next(i for i, r in enumerate(signs) if r.startswith("#") and not r.startswith("#V01"))
+    write("輕軌站_紅樹林.txt", ["#輕軌紅樹林站站台(世界座標子場景),由 tools/scene_gen/dh.py 產生;取自 輕軌_紅樹林.txt,scene.txt 與 scene_淡海輕軌.txt 共用"]
+          + keep + signs[:second])
+    write("車站_淡海輕軌.txt", ["#淡海輕軌尚未細做的車站(世界座標子場景),由 tools/scene_gen/dh.py 產生;示意站台"] + signs[second:])
+    write("輕軌鋼軌_淡水線用.txt", light_rails(first))
     write("輕軌站_紅樹林南端.txt", ["#輕軌紅樹林站月台南端(世界座標子場景),由 tools/scene_gen/dh.py 產生;scene.txt 與 scene_淡海輕軌.txt 共用"] + south_end(keep))
     land()
     shared_terrain()
@@ -677,7 +795,7 @@ def main():
     else:
         shared_files = ["路基_北投至淡水", "沿線_北投至淡水", "地形_紅樹林_輕軌版", "軌旁_北投至淡水", "紅樹林淡水_軌旁",
                         "道路_北投至淡水", "房屋_北投至淡水", "近軌_民權西路至淡水_校正"]
-        own = ["捷運軌道_紅樹林", "地形_淡海輕軌", "高架橋_淡海輕軌", "車站_淡海輕軌", "輕軌站_紅樹林南端", "輕軌站_竿蓁林", "輕軌站_淡金鄧公", "街景_竿蓁林至淡金鄧公"]
+        own = ["捷運軌道_紅樹林", "地形_淡海輕軌", "高架橋_紅樹林至淡金鄧公", "高架橋_淡海輕軌", "車站_淡海輕軌", "輕軌站_紅樹林", "輕軌站_紅樹林南端", "輕軌站_竿蓁林", "輕軌站_淡金鄧公", "街景_竿蓁林至淡金鄧公"]
         text = "\n".join([
             "#淡海輕軌綠山線(紅樹林到崁頂)主場景,與 scene.txt(捷運淡水線)同一套真實座標",
             "#資料來源: © OpenStreetMap contributors (ODbL)、國土測繪中心等高線",
