@@ -573,11 +573,12 @@ def _export_sounds(scene, geometry):
     }, missing
 
 
-def build_html(scene, title, external=None):
+def build_html(scene, title, external=None, links=()):
     """返回 (HTML 文字, 找不到的紋理與音效檔名清單)。
 
     external 為 dict 時,場景與貼圖資料不嵌入 HTML,改以 {相對路徑: 內容} 放進 external,
     由呼叫端寫在 HTML 旁邊;這種網頁必須經由網站開啟。
+    links 是同一個網站裡其他路線的 (名稱, 網址),列在選站面板最上面。
     """
     geometry, images = BinaryPack(), BinaryPack()
 
@@ -594,6 +595,7 @@ def build_html(scene, title, external=None):
         "objects": _export_objects(scene, textures, geometry),
         "track": _export_track(scene.track, geometry),
         "stations": _export_stations(scene),
+        "links": [{"title": text, "href": href} for text, href in links],
         "sounds": sounds,
         "textures": textures.entries,
         "backgrounds": [[float(d), _export_background(info, textures)] for d, info in _travel_backgrounds(_split_routes(scene.track), backgrounds)],

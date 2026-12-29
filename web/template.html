@@ -58,7 +58,8 @@ button kbd { display: block; margin-top: 3px; font: 11px/1 system-ui, sans-serif
   overflow: auto; padding: 14px 18px 18px; background: rgba(18, 24, 32, .94); }
 #stations h2 { margin: 6px 0 8px; font-size: 16px; }
 #stations div { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-#stations button { min-height: 44px; padding: 0 12px; touch-action: manipulation; }
+#stations button, #stations a { min-height: 44px; padding: 0 12px; touch-action: manipulation; }
+#stations a { display: flex; align-items: center; border-radius: 10px; background: var(--accent); color: #1b1b1b; font-weight: 600; text-decoration: none; }
 #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; background: #16202b; }
 [hidden] { display: none !important; }
 /* 按 H 或「隱藏」切換:info 只留速度與站名,none 全部隱藏 */

@@ -20,6 +20,10 @@ rng = np.random.default_rng(41)
 MAIN = ((bc.START, 970.0, 12.0), (1435.0, 1726.0, 7.2), (1768.0, 2262.0, 5.0))      # 與輕軌並行的車道:(起, 訖, 單側寬)
 OPEN = 1006.0, 1435.0                            # 沒有並行車道、軌道漸漸架高的一段
 WALLS = 1800.0, 1905.0                           # 兩側有圍牆
+# 過了路口,往漁港方向右側是一整片圍牆圍起的院區(2024 年正射影像把裡面遮住了),左側的圍牆較短;依前方展望影片
+YARD_FRONT, LEFT_WALL = (1948.0, 2283.0), (1948.0, 2070.0)
+YARD = ((9978, 12958), (10021, 12945), (10044, 12920), (10092, 12872), (10121, 12845), (10179, 12822), (10207, 12858), (10242, 12910), (10315, 12961), (10401, 13027),
+        (10479, 13066), (10444, 13110), (10403, 13149), (10349, 13199), (10303, 13220), (10254, 13168), (10208, 13210), (10137, 13266))
 WIDTH = {"primary": 9, "secondary": 9, "tertiary": 9, "trunk": 9, "residential": 6, "unclassified": 6, "service": 4, "primary_link": 6, "tertiary_link": 6, "cycleway": 3}
 CYCLE = "沿線/藍海橋_自行車道.png"
 
@@ -229,9 +233,9 @@ def guess(area, s, left, kind, name, key):
 def fences(rows):
     """中正路二段兩旁的圍牆"""
     rows.append("#圍牆")
-    for s, e in steps(*WALLS):
+    for s, e in steps(*WALLS) + steps(*LEFT_WALL):
         a, b = band(s), band(e)
-        for u, v in ((a[0] - 2.2, b[0] - 2.2), (a[1] + 2.2, b[1] + 2.2)):
+        for u, v in ((a[0] - 2.2, b[0] - 2.2), (a[1] + 2.2, b[1] + 2.2))[int(s >= LEFT_WALL[0]):]:
             p, q = off(s, u), off(e, v)
             c = corners(*((p + q) / 2), 0.3, e - s - 0.4, math.degrees(math.atan2(*(q - p))))
             if not PAVED.hit(c) and not SOLID.hit(c):
@@ -239,11 +243,70 @@ def fences(rows):
                 SOLID.add(c)
 
 
-def trees(rows):
+def yard_line():
+    """院區圍牆的中線,每段約 8 公尺;沿軌道的一面貼著人行道"""
+    front = [off(s, band(s)[0] - 2.2) for s in np.arange(YARD_FRONT[0], YARD_FRONT[1] + 1, 8.0)]
+    ring = [np.array(p, float) for p in YARD]
+    points = list(front)
+    for p, q in zip([front[-1]] + ring, ring + [front[0]]):
+        n = max(1, round(math.dist(p, q) / 8))
+        points += [p + (q - p) * k / n for k in range(1, n + 1)]
+    return points, len(front)
+
+
+def yard_wall(rows, points):
+    """白色圍牆,牆頭加鐵絲網。返回牆長"""
+    mesh, total = [], 0.0
+    for p, q in zip(points, points[1:]):
+        size = math.dist(p, q)
+        c = corners(*((p + q) / 2), 0.3, size - 0.4, math.degrees(math.atan2(*(q - p))))
+        if size < 0.5 or PAVED.hit(c) or SOLID.hit(c):
+            continue
+        a, b = float(ground_at(*p)), float(ground_at(*q))
+        beam(rows, p, q, a - 0.6, b - 0.6, 0.25, 3.0, "沿線/圍牆_白.png", "0 0 0 2 %d 3" % (4 * max(1, round(size / 4))))
+        beam(mesh, p, q, a + 2.4, b + 2.4, 0.03, 0.9, "沿線/網狀圍籬.png", "0 0 0 2 %d 3" % (4 * max(1, round(size / 2.5))))
+        SOLID.add(c)
+        total += size
+    rows += ["#牆頭鐵絲網"] + mesh
+    return total
+
+
+def wall_texture():
+    """白色圍牆:一格 4 公尺,頂端壓條、每格一根牆柱、下緣水漬"""
+    noise = np.random.default_rng(5)
+    image = np.full((256, 320, 3), (221, 223, 217), float) + noise.normal(0, 3, (256, 320, 1))
+    image[:, :14] -= 16
+    image[:, 14:17] -= 38
+    image[:14] = (196, 198, 192)
+    image[14:18] -= 45
+    stain = np.convolve(noise.random(320), np.ones(9) / 9, "same")
+    y = np.arange(256)[:, None]
+    image -= (np.clip((y - 120) / 136, 0, 1) ** 1.6 * (22 + 46 * stain))[..., None] * (1, 0.95, 1.05)
+    green.Image.fromarray(np.clip(image, 0, 255).astype("uint8")).save("textures/沿線/圍牆_白.png")
+
+
+def yard_trees(points, count):
+    """圍牆內側的一排樹"""
+    middle, out = np.mean(YARD, axis=0), []
+    for k, (p, q) in enumerate(zip(points, points[1:])):
+        d = (q - p) / max(math.dist(p, q), 0.1)
+        side = np.array((d[1], -d[0]))
+        if side @ (middle - p) < 0:
+            side = -side
+        for row in (4.5, 10.5) if k < count else (4.5,):         # 面向軌道的一側種兩排
+            t = p + (q - p) * rng.random() + side * (row + rng.uniform(-1, 1))
+            c = corners(*t, 2.4, 2.4, 0)
+            if rng.random() < 0.85 and not SOLID.hit(c) and not PAVED.hit(c) and bc.shore([t])[0][0] > 9:
+                out.append((t, float(ground_at(*t)), rng.uniform(6, 9.5)))
+    return out
+
+
+def trees(rows, more=()):
     rows.append("#樹")
     wood = np.array([[c == "1" for c in row] for row in town.MAP["wood"]["rows"]])
     names = ("樹_平原深", "樹_闊葉", "樹_平原淺")
     groups = {n: [] for n in names}
+    groups["樹_闊葉"] += more
     for s in np.arange(150.0, line.LENGTH, 7.0):
         for left in np.arange(-160, 167, 7.0):
             if rng.random() < min(0.78, abs(left) / 140):
@@ -329,7 +392,10 @@ def main():
     print("巷道", side_roads(rows), "段")
     print("房屋", town.houses(rows))
     fences(rows)
-    print("樹", trees(rows), "車", lamps_and_cars(rows))
+    points, count = yard_line()
+    wall_texture()
+    print("院區圍牆 %.0f 公尺" % yard_wall(rows, points))
+    print("樹", trees(rows, yard_trees(points, count)), "車", lamps_and_cars(rows))
     green.write("街景_濱海沙崙至淡水漁人碼頭.txt", rows)
 
 

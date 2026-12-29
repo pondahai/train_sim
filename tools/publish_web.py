@@ -1,8 +1,9 @@
-"""把場景匯出成網站首頁 index.html,並加上標題與社群分享資訊。
+"""把各路線的場景匯出成網站的網頁,並加上標題與社群分享資訊。
 
-用法: python tools/publish_web.py 網站資料夾
-網站資料夾是 tamsui-line-sim 的本機複本,分享圖為其中的 images/share.jpg。只寫檔,不提交也不推送。
-場景與貼圖資料另存在 data/;首頁太大時,臉書等網站會抓不到標題與縮圖。
+用法: python tools/publish_web.py 網站資料夾 [頁面 ...]
+頁面是 PAGES 裡的代號(tamsui、danhai),不寫就全部匯出。
+網站資料夾是 tamsui-line-sim 的本機複本,分享圖在其中的 images/。只寫檔,不提交也不推送。
+每頁的場景與貼圖資料另存在該頁旁邊的 data/;網頁太大時,臉書等網站會抓不到標題與縮圖。
 """
 import html
 import os
@@ -15,33 +16,54 @@ import scene_parser
 import web_export
 
 URL = "https://pondahai.github.io/tamsui-line-sim/"
-TITLE = "捷運淡水線網頁模擬器"
-DESCRIPTION = "用瀏覽器駕駛列車,從民權西路站開到淡水站。不用安裝。"
-META = [("name", "description", DESCRIPTION), ("property", "og:type", "website"), ("property", "og:locale", "zh_TW"),
-        ("property", "og:title", TITLE), ("property", "og:description", DESCRIPTION), ("property", "og:url", URL),
-        ("property", "og:image", URL + "images/share.jpg"), ("property", "og:image:width", "1200"),
-        ("property", "og:image:height", "630"), ("property", "og:image:alt", "從空中俯瞰模擬器裡的關渡大橋"),
-        ("name", "twitter:card", "summary_large_image")]
+# folder 是相對網站根目錄的資料夾;選站面板會列出其他頁,用 name 當按鈕文字
+PAGES = {
+    "tamsui": {"scene": "scene.txt", "folder": "", "name": "捷運淡水線", "title": "捷運淡水線網頁模擬器",
+               "description": "用瀏覽器駕駛列車,從民權西路站開到淡水站。不用安裝。",
+               "image": "images/share.jpg", "alt": "從空中俯瞰模擬器裡的關渡大橋"},
+    "danhai": {"scene": "scene_淡海輕軌.txt", "folder": "danhai/", "name": "淡海輕軌", "title": "淡海輕軌網頁模擬器",
+               "description": "用瀏覽器駕駛輕軌列車,從紅樹林站開到崁頂站與淡水漁人碼頭站。不用安裝。",
+               "image": "images/share-danhai.jpg", "alt": "模擬器裡的淡水漁人碼頭、情人塔與淡江大橋"},
+}
 
 
-def main(argv):
-    if len(argv) != 2 or not os.path.isdir(argv[1]):
-        print(__doc__)
-        return 2
-    sys.stdout.reconfigure(errors="replace")
-    scene = scene_parser.parse_scene_file("scene.txt", load_textures=False)
+def head_tags(page):
+    url = URL + page["folder"]
+    meta = [("name", "description", page["description"]), ("property", "og:type", "website"), ("property", "og:locale", "zh_TW"),
+            ("property", "og:title", page["title"]), ("property", "og:description", page["description"]), ("property", "og:url", url),
+            ("property", "og:image", URL + page["image"]), ("property", "og:image:width", "1200"),
+            ("property", "og:image:height", "630"), ("property", "og:image:alt", page["alt"]), ("name", "twitter:card", "summary_large_image")]
+    return "".join(f'<meta {kind}="{key}" content="{html.escape(value)}">\n' for kind, key, value in meta)
+
+
+def links(page):
+    """其他頁的 (名稱, 相對網址);用相對網址,本機預覽時也能切換"""
+    home = "../" * page["folder"].count("/")
+    return [(other["name"], (home + other["folder"]) or "./") for other in PAGES.values() if other is not page]
+
+
+def export(page, site):
+    scene = scene_parser.parse_scene_file(page["scene"], load_textures=False)
     files = {}
-    page, missing = web_export.build_html(scene, TITLE, files)
-    tags = "".join(f'<meta {kind}="{key}" content="{html.escape(value)}">\n' for kind, key, value in META)
-    page = page.replace("<title>", tags + "<title>", 1)
-    files["index.html"] = page.encode("utf-8")
+    text, missing = web_export.build_html(scene, page["title"], files, links(page))
+    files["index.html"] = text.replace("<title>", head_tags(page) + "<title>", 1).encode("utf-8")
     for path, data in files.items():
-        target = os.path.join(argv[1], path)
+        target = os.path.join(site, page["folder"], path)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         with open(target, "wb") as f:
             f.write(data)
-        print(f"已寫入 {path}({len(data) / 1e6:.2f} MB)")
-    print(f"缺少的檔案: {missing or '無'}")
+        print(f"已寫入 {page['folder']}{path}({len(data) / 1e6:.2f} MB)")
+    print(f"{page['name']}缺少的檔案: {missing or '無'}")
+
+
+def main(argv):
+    names = argv[2:] or list(PAGES)
+    if len(argv) < 2 or not os.path.isdir(argv[1]) or not set(names) <= set(PAGES):
+        print(__doc__)
+        return 2
+    sys.stdout.reconfigure(errors="replace")
+    for name in names:
+        export(PAGES[name], argv[1])
     return 0
 
 

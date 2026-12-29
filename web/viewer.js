@@ -103,7 +103,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
   const sounds = createSounds(meta.sounds, sceneBuffer, 4 + headerLength);
-  const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track);
+  const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track, meta.links);
   const minimap = createMinimap(meta, read.outlines(meta.footprints), route, await Promise.all(meta.maps.map(async map => cutMap(await loadImage(map.image), map))));
   $('credit').textContent = meta.credit;
   const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
@@ -785,7 +785,7 @@ function createSounds(data, buffer, base) {
 }
 
 // --- 操作 ---
-function bindInput(tram, view, effects, sounds, stations, track) {
+function bindInput(tram, view, effects, sounds, stations, track, links) {
   const input = { go: false, brake: false, reverse: false };
   const held = { go: new Set(), brake: new Set(), reverse: new Set() };
   const press = (action, source, down) => {
@@ -807,6 +807,13 @@ function bindInput(tram, view, effects, sounds, stations, track) {
   // 選站面板:依軌道不相接處分成數條路線,各列出經過的車站
   const picker = $('stations'), limits = [0, ...track.breaks, track.length];
   const titles = {};
+  // 同一個網站裡的其他路線,各自是一頁;放在最上面,不必捲動就看得到
+  if (links.length) {
+    const title = document.createElement('h2'), list = document.createElement('div');
+    title.textContent = '切換到其他路線';
+    for (const { title: text, href } of links) list.append(Object.assign(document.createElement('a'), { textContent: text, href }));
+    picker.append(title, list);
+  }
   limits.slice(1).forEach((end, i) => {
     const stops = stations.filter(stop => stop.distance >= limits[i] && stop.distance < end);
     if (stops.length < 2) return;
