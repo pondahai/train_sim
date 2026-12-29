@@ -61,6 +61,9 @@ import 士林橋_校正.txt 25.0657556 121.5181223
 import 高速公路_圓山_校正.txt 25.0657556 121.5181223
 import 高架橋_民權西路至北投_校正.txt 25.0657556 121.5181223
 import 沿線_劍潭至北投_校正.txt 25.0657556 121.5181223
+#表演藝術中心(tools/scene_gen/pac.py;位置要和 C0、RY 相同,角度是 360-RY)
+import 臺北表演藝術中心.txt -617.1 0 2148.9 350.8
+import 表演藝術中心周邊.txt 25.0657556 121.5181223
 import 近軌_民權西路至淡水_校正.txt 25.0657556 121.5181223
 import 聲音_民權西路至淡水_校正.txt 25.0657556 121.5181223
 import osm_士林_校正.txt 25.093600 121.526400
@@ -361,19 +364,6 @@ straight 206.385
 import 劍潭站.txt
 
 
-#皮蛋豆腐
-building 100 -6 157 0 20 0 40 50 3 pddf02.png
-building 96 -3 157 0 20 0 50 50 50 pddf02.png 0 0 0 0 8 8
-building 120 6 190 0 20 0 25 25 25 pddf03.png 0 0 0 0 8 8
-building 85 14 116 0 20 0 35 35 20 pddf04.png
-building 84 11.5 116 -10 20 0 35 35 20 pddf03.png 0 0 0 0 8 8
-building 70 -6 110 -10 20 0 10 10 20 pddf03.png 0 0 0 0 8 8
-cylinder 90 -6 95 -15 20 0 1 20
-cylinder 85 -6 100 15 110 0 1 20
-cylinder 75 -6 104 -15 110 0 1 20
-sphere 66 24 168 0 0 0 18 pddf01.png
-cylinder 63 -6 172 15 20 0 1 15 pddf03.png
-cylinder 60 -6 163 -15 20 0 1 15 pddf03.png
 
 
 #

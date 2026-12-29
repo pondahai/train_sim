@@ -109,6 +109,7 @@ for r in cli.split_routes(scene):
         for b in g.visual_branches:
             P=np.array(b['points'],float);k=np.r_[0,np.cumsum(np.hypot(*np.diff(P[:,[0,2]],axis=0).T))];t=np.r_[np.arange(0,k[-1]-.05,1.),k[-1]];EX.append(np.column_stack([np.interp(t,k,P[:,i]) for i in range(3)]+[t*0]*3))
 BX=np.array([[*b[1:4],math.radians(b[5]),*b[7:10]] for _,b in scene.buildings if abs(b[4])<20 and abs(b[6])<20],float)
+BG=np.array(['市區地面' in str(b[16]) for _,b in scene.buildings if abs(b[4])<20 and abs(b[6])<20]) # 裁成小塊的市區地面也算地面
 CY=np.array([[*c[1:4],c[7],c[8]] for _,c in scene.cylinders if abs(c[4])<20 and abs(c[6])<20],float)
 HL=np.array([h[1:6] for _,h in scene.hills if h[0]=='hill'],float)
 C=20.;GD={}
@@ -124,9 +125,10 @@ for k,e in enumerate(EX):
 TR=np.array(TR)
 for reg.n,q in enumerate(TR): reg('t',q[0],q[2],0,0)
 key=lambda k,p:(k,int(p[0]//C),int(p[1]//C))
-def inside(p,m=0.):
+def inside(p,m=0.,gnd=False):
     i=GD.get(key('b',p))
     if not i: return BX[:0]
+    if gnd: i=[k for k in i if k<len(BG) and BG[k] or BX[k,4]*BX[k,5]>1500]
     b=BX[i];dx,dz=p[0]-b[:,0],p[1]-b[:,2];c,s=np.cos(b[:,3]),np.sin(b[:,3]);return b[(np.abs(dx*c-dz*s)<b[:,4]/2+m)&(np.abs(dx*s+dz*c)<b[:,5]/2+m)]
 def hit(p,lo,hi,m=0.,big=0.,cyl=True):
     b=inside(p,m)
@@ -135,7 +137,7 @@ def hit(p,lo,hi,m=0.,big=0.,cyl=True):
     if i: c=CY[i];return bool(((np.hypot(c[:,0]-p[0],c[:,2]-p[1])<c[:,3]+m)&(c[:,1]<hi)&(c[:,1]+c[:,4]>lo)).any())
     return False
 def ground(p):                                       # 大片地面的頂
-    b=inside(p);b=b[(b[:,4]*b[:,5]>1500)];t=b[:,1]+b[:,6];t=t[t<2];return t.max() if len(t) else None
+    b=inside(p,0.,True);t=b[:,1]+b[:,6];t=t[t<2];return t.max() if len(t) else None
 def hillh(p):
     i=GD.get(key('h',p))
     if not i: return -99
