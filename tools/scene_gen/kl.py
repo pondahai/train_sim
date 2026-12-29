@@ -1,4 +1,4 @@
-"""基隆河沿岸(圓山到劍潭):產生 承德橋.txt(獨立場景)、基隆河沿岸.txt(河面、河岸、河濱公園、自行車道、堤防、中山橋、北岸房屋)、
+"""基隆河沿岸(圓山到劍潭):產生 承德橋.txt(獨立場景)、基隆河沿岸.txt(河面、河岸、河濱公園、自行車道、堤防、北岸房屋)、
 高度格檔 基隆河沿岸_高度.txt 與貼圖 textures/沿線/河岸_*、承德橋_路面.png。
 
 河岸線、道路、球場、房屋輪廓來自 kl.json(OSM);橋面高度、橋墩、欄杆、路燈、樹、蘆葦、車輛與未標樓層的房屋是示意。
@@ -291,9 +291,12 @@ for e in D:
     x,z,w,dd=m[:4];ry=-m[4]%360;fc=facade(w,dd,n*3.3,str(v%7)).rsplit(' ',1)[0]
     O.append('building %.1f -0.6 %.1f 0 %.1f 0 %.1f %.1f %.2f %s %d'%(x,z,ry,w,dd,n*3.3+.6,fc,3*n));O.append('building %.1f %.2f %.1f 0 %.1f 0 %.1f %.1f .8 沿線/屋頂.png 0 0 0 2 4 3'%(x,n*3.3,z,ry,w,dd));cnt['房屋']+=1
     if v%3==0 and min(w,dd)>4: O.append('building %.1f %.2f %.1f 0 %.1f 0 %.1f %.1f 2.6 沿線/鐵皮.png 0 0 0 2 4 3'%(x,n*3.3+.8,z,ry,w*.8,dd*.5))
-# ---- 中山橋(示意)
-O+=bridge([(-606,845),(-618,862),(-632,880),(-745,956),(-752,985)],[(0,1.),(42,3.4),(165,3.4),(210,-.1)],(0,0),[70,105,140],(42,172),9.,2.,True)
-write('基隆河沿岸.txt',['#基隆河沿岸(圓山到劍潭):河面、河岸、河濱公園、堤防、中山橋、北岸房屋(世界座標子場景),由 tools/scene_gen/kl.py 產生','#資料來源: © OpenStreetMap contributors (ODbL);堤防高度、欄杆、路燈、樹、蘆葦與未標樓層的房屋是示意','terrain %s %g 0 %g 沿線/河岸_地面.jpg %g'%(HF,X0,Z0,SIZE)],O)
+# ---- 明治橋(mj.py)的位置讓開:橋軸附近的蘆葦與路燈移除
+MJ=[(-590.5,765),(-598.5,805),(-605.8,840),(-618,862.5),(-644.8,889),(-744.9,955.8),(-763.5,972),(-771.5,994),(-773,1022),(-770,1050)]
+def clear(l):
+    t=l.split();return not((t[0]=='cylinder' or '蘆葦' in l or t[0]=='tree' or '素面' in l) and dseg((float(t[1]),float(t[3])),MJ)[0]<(13.5 if '蘆葦' in l else 11))
+O=[l for l in O if clear(l)]
+write('基隆河沿岸.txt',['#基隆河沿岸(圓山到劍潭):河面、河岸、河濱公園、堤防、北岸房屋(世界座標子場景),由 tools/scene_gen/kl.py 產生','#資料來源: © OpenStreetMap contributors (ODbL);堤防高度、欄杆、路燈、樹、蘆葦與未標樓層的房屋是示意','terrain %s %g 0 %g 沿線/河岸_地面.jpg %g'%(HF,X0,Z0,SIZE)],O)
 print(cnt,'承德橋',len(O1),'沿岸',len(O),'地形格',int(keep.sum()))
 A0='25.0657556 121.5181223';ANCHOR='import 高速公路_圓山_校正.txt '+A0
 raw=open('scene.txt',encoding='utf-8',newline='').read();NL='\r\n' if '\r\n' in raw else '\n'
