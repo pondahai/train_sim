@@ -7,7 +7,7 @@ import json
 import os
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 4096, 2048
@@ -79,6 +79,45 @@ def make(name, data, river, city):
     print(name, "山頂仰角", max(np.degrees(np.arctan((max(h) - EYE) / r)) for r, h in zip(d["distance"], d["h"])).round(1))
 
 
+def bridge(source, name, lat, lon, eye):
+    """
+    在 source 上加畫淡江大橋的遠景,存成 name;lat、lon、eye(海拔)是觀景點。
+    兩端與橋塔座標: © OpenStreetMap contributors (ODbL);主跨 450、背跨 175、塔高 211 公尺依新聞報導,橋面高度為估計。
+    """
+    south, tower, north = (25.1676, 121.4142), (25.17558, 121.41782), (25.1798, 121.4195)
+    metres = lambda p: np.array(((p[1] - lon) * 111320 * np.cos(np.radians(lat)), (p[0] - lat) * 110770))
+    a, t, b = map(metres, (south, tower, north))
+    zoom, deck, peak = 8, 26.0, 205.0
+    left = int(((180 - 316) % 360) / 360 * W)                   # 只放大方位 280 到 316 度這一塊
+    wide, high, top = int(36 / 360 * W), 48, H // 2 - 44
+    layer = Image.new("L", (wide * zoom, high * zoom), 0)
+    draw = ImageDraw.Draw(layer)
+
+    def at(p, height):
+        distance = np.hypot(*p)
+        u = ((180 - np.degrees(np.arctan2(p[0], p[1]))) % 360) / 360 * W
+        v = H / 2 - np.degrees(np.arctan2(height - eye - distance ** 2 / 1.5e7, distance)) / 180 * H
+        return (u - left) * zoom, (v - top) * zoom
+
+    along = lambda d: t + (a - t) / np.hypot(*(a - t)) * d if d >= 0 else t + (b - t) / np.hypot(*(b - t)) * -d
+    for side, count in ((450, 27), (-175, 20)):                 # 鋼纜
+        for i in range(1, count + 1, 2):
+            draw.line([at(along(side * i / count), deck), at(t, 95 + 100 * i / count)], fill=150, width=3)
+    ends = [at(a, deck), at(along(450), deck), at(t, deck), at(along(-175), deck), at(b, deck)]
+    draw.line(ends, fill=235, width=9)
+    for d in (450, 525, 600, 675, 750, -175, -250):             # 橋墩
+        draw.line([at(along(d), deck), at(along(d), 0)], fill=190, width=5)
+    (x0, y0), (x1, y1) = at(t, 0), at(t, peak)
+    draw.polygon([(x0 - 9, y0), (x0 + 9, y0), (x1 + 4, y1), (x1 - 4, y1)], fill=255)
+    mask = np.asarray(layer.resize((wide, high), Image.BOX), float)[..., None] / 255
+    image = np.asarray(Image.open(os.path.join("textures", source)).convert("RGB"), float).copy()
+    part = image[top:top + high, left:left + wide]
+    part += (np.array((104, 122, 138.)) - part) * mask * .9
+    Image.fromarray(image.round().astype("uint8")).save(os.path.join("textures", name), optimize=True)
+    print(name, "橋塔方位 %.1f 仰角 %.1f" % (np.degrees(np.arctan2(*t)) % 360, np.degrees(np.arctan2(peak - eye, np.hypot(*t)))))
+
+
 if __name__ == "__main__":
     make("天空_關渡平原.png", "horizon2.json", (230, 290), (100, 235))
     make("天空_淡水河.png", "horizon3.json", (150, 340), (130, 185))
+    bridge("天空_淡水河.png", "天空_紅樹林.png", 25.1554, 121.4589, 17.0)      # 淡海輕軌紅樹林站看出去

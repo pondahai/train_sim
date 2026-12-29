@@ -222,14 +222,17 @@ def lift(s):
 
 
 # --- 軌道指令 ---
-def commands(route, chainage, first=0.0, last=None):
-    """只取 first 到 last(本方向里程)的一段;chainage(里程) -> 往崁頂軌道里程;在坡度變化處切段,彎道另切成偏差 2 公分以內的小段"""
+def commands(route, chainage, first=0.0, last=None, marks=()):
+    """只取 first 到 last(本方向里程)的一段;chainage(里程) -> 往崁頂軌道里程;marks 是(往崁頂里程, 插入的指令);在坡度變化處切段,彎道另切成偏差 2 公分以內的小段"""
     line = trace(route)
     size = line[-1, 0]
     main = chainage(line)
     cuts = [float(np.interp(k, main, line[:, 0])) if main[-1] > main[0] else
             float(np.interp(k, main[::-1], line[::-1, 0])) for k in KNOTS[1:-1]]
     last = size if last is None else last
+    order = 1 if main[-1] > main[0] else -1
+    marks = sorted((float(np.interp(k, main[::order], line[::order, 0])), text) for k, text in marks)
+    cuts += [where for where, _ in marks]
     grades = []
     result, s = [], 0.0
     height = lambda v: yt(float(np.interp(v, line[:, 0], main)))
@@ -240,6 +243,8 @@ def commands(route, chainage, first=0.0, last=None):
             continue
         points = [low] + sorted(c for c in cuts if low + 1 < c < high - 1) + [high]
         for a, b in zip(points, points[1:]):
+            while marks and a > marks[0][0] - 0.01:
+                result.append(marks.pop(0)[1])
             slope = (height(b) - height(a)) / (b - a) * 1000
             grades.append(slope)
             straight = abs(k) < 1 / 30000
@@ -668,8 +673,11 @@ def main():
     track = [BEGIN]
     back = float(IN[IN_TREE.query(at(BUFFER)[0])[1], 0])
     for title, route, first, last in (("紅樹林往崁頂", D["out"], BUFFER, None), ("崁頂往紅樹林", D["in"], 0.0, back)):
-        begin, rows = commands(route, on_main, first, last)
-        track += ["#" + title, begin, "skydome 天空_淡水河.png"] + rows
+        near, away = "skydome 天空_紅樹林.png", "skydome 天空_淡水河.png"      # 前者畫有淡江大橋,在竿蓁林站頂棚下切換
+        if route is D["in"]:
+            near, away = away, near
+        begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], away)])
+        track += ["#" + title, begin, near] + rows
     track.append(END)
     if os.path.exists(MAIN):
         text = open(MAIN, encoding="utf-8").read()
@@ -686,7 +694,7 @@ def main():
             "map map_北投至淡水.png 4778.8 8746.2 1", "addmap map_淡海輕軌.png 7100 13700 1",
             "latlon " + ANCHOR, "#列車聲音暫用捷運的音檔",
             "vehiclesound roll 行駛_滾動.wav 1", "vehiclesound motor 行駛_馬達.wav 1 220", "vehiclesound brake 行駛_煞車.wav 1",
-            "skydome 天空_淡水河.png", "#紅樹林站周圍:與 scene.txt 共用同一批檔案"]
+            "skydome 天空_紅樹林.png", "#紅樹林站周圍:與 scene.txt 共用同一批檔案"]
             + ["import %s.txt %s" % (f, ANCHOR) for f in shared_files] + [metro_station(), "#淡海輕軌"]
             + ["import %s.txt %s" % (f, ANCHOR) for f in own] + track) + "\n"
     with open(MAIN, "w", encoding="utf-8", newline="\n") as f:
