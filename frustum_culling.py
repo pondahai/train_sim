@@ -1,25 +1,17 @@
 import numpy as np
-from OpenGL.GL import glGetFloatv, GL_MODELVIEW_MATRIX, GL_PROJECTION_MATRIX
-from ctypes import c_float
 
 class Frustum:
     def __init__(self):
         self.planes = np.zeros((6, 4), dtype=np.float32)
         self._plane_list = [(0.0, 0.0, 0.0, 0.0)] * 6
 
-    def update(self):
+    def update(self, view, projection):
         """
-        Extracts frustum planes from the current OpenGL ModelView and Projection matrices.
+        Extracts frustum planes from the ModelView and Projection matrices,
+        given as returned by glGetFloatv (4x4, transposed from the mathematical layout).
         """
-        # Use ctypes to ensure we get a flat list of floats
-        proj_buffer = (c_float * 16)()
-        modl_buffer = (c_float * 16)()
-        glGetFloatv(GL_PROJECTION_MATRIX, proj_buffer)
-        glGetFloatv(GL_MODELVIEW_MATRIX, modl_buffer)
-        
-        # Convert to numpy arrays (Column-Major in memory -> Mathematical Matrix)
-        P = np.array(proj_buffer, dtype=np.float32).reshape((4,4), order='F')
-        M = np.array(modl_buffer, dtype=np.float32).reshape((4,4), order='F')
+        P = np.asarray(projection, dtype=np.float32).reshape(4, 4).T
+        M = np.asarray(view, dtype=np.float32).reshape(4, 4).T
         
         # Clip Matrix
         clip = np.dot(P, M)

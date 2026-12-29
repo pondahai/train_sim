@@ -94,10 +94,10 @@ def cull_cells(bounds_min, bounds_max, size=CULL_CELL):
     return [tuple(cell) for cell in np.floor(center[:, [0, 2]] / size).astype(int).tolist()]
 
 
-def _view_planes():
-    """目前視錐的六個平面 (6, 4)；點在內側時 平面·(x, y, z, 1) >= 0。"""
-    view = np.array(glGetFloatv(GL_MODELVIEW_MATRIX), dtype=np.float64).reshape(4, 4)
-    projection = np.array(glGetFloatv(GL_PROJECTION_MATRIX), dtype=np.float64).reshape(4, 4)
+def view_planes(view, projection):
+    """由 glGetFloatv 讀回的矩陣算出視錐的六個平面 (6, 4)；點在內側時 平面·(x, y, z, 1) >= 0。"""
+    view = np.asarray(view, dtype=np.float64).reshape(4, 4)
+    projection = np.asarray(projection, dtype=np.float64).reshape(4, 4)
     clip = view @ projection  # OpenGL 以行優先讀回，故為列向量相乘
     return np.concatenate([(clip[:, 3:] + clip[:, :3]).T, (clip[:, 3:] - clip[:, :3]).T])
 
@@ -115,12 +115,13 @@ class StaticBatches:
         high = np.array([v[:, :3].max(axis=0) for v in vertex_arrays])
         plan = plan_batches(materials, low, high)
         cells = cull_cells(low, high)
-        self.draws = []  # [(texture_id, has_alpha, 第一個分區, 分區結尾), ...]
+        self.draws = []  # [(texture_id, has_alpha), ...]
+        zone_starts = []  # 每個批次的第一個分區；下一個批次的起點即為結尾
         firsts, counts, zone_low, zone_high = [], [], [], []
         ordered = []
         first = 0
         for (texture_id, has_alpha), indices in plan:
-            zone_start = len(firsts)
+            zone_starts.append(len(firsts))
             # 同批次材質相同，依分區重排（同區內維持原順序）
             for _cell, zone in itertools.groupby(sorted(indices, key=cells.__getitem__), key=cells.__getitem__):
                 zone = list(zone)
@@ -131,7 +132,8 @@ class StaticBatches:
                 zone_low.append(low[zone].min(axis=0))
                 zone_high.append(high[zone].max(axis=0))
                 first += count
-            self.draws.append((texture_id, has_alpha, zone_start, len(firsts)))
+            self.draws.append((texture_id, has_alpha))
+        self.zone_bounds = np.array(zone_starts + [len(firsts)])
         self.firsts = np.array(firsts, dtype=np.int32)
         self.counts = np.array(counts, dtype=np.int32)
         self.zone_center = (np.array(zone_low) + np.array(zone_high)) / 2
@@ -152,17 +154,18 @@ class StaticBatches:
         glBindVertexArray(0)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
 
-    def draw(self, use_texture_loc, has_alpha_loc):
-        """繪製視野內的批次。著色器、共用 uniform 與後備顏色須由呼叫者先設好。"""
-        planes = _view_planes()
+    def draw(self, planes, use_texture_loc, has_alpha_loc):
+        """繪製視野內的批次。planes 取自 view_planes；著色器、共用 uniform 與後備顏色須由呼叫者先設好。"""
         reach = self.zone_center @ planes[:, :3].T + planes[:, 3] + self.zone_half @ np.abs(planes[:, :3]).T
-        visible = (reach >= 0).all(axis=1)
+        visible = np.flatnonzero((reach >= 0).all(axis=1))
+        # 各批次的可見分區是 visible 中連續的一段；一次算完，看不到的批次完全不必進迴圈
+        bounds = np.searchsorted(visible, self.zone_bounds)
+        shown = np.flatnonzero(bounds[1:] > bounds[:-1])
         glActiveTexture(GL_TEXTURE0)
         glBindVertexArray(self.vao)
-        for texture_id, has_alpha, start, end in self.draws:
-            zones = np.flatnonzero(visible[start:end]) + start
-            if not len(zones):
-                continue
+        for batch, start, end in zip(shown.tolist(), bounds[shown].tolist(), bounds[shown + 1].tolist()):
+            texture_id, has_alpha = self.draws[batch]
+            zones = visible[start:end]
             glUniform1i(use_texture_loc, 1 if texture_id else 0)
             glUniform1i(has_alpha_loc, 1 if has_alpha else 0)
             if texture_id:

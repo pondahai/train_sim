@@ -15,7 +15,7 @@ from numba import jit, njit # Keep numba imports
 import shaders_inline 
 import terrain
 from frustum_culling import Frustum 
-from static_batching import StaticBatches
+from static_batching import StaticBatches, view_planes
 
 # --- Drawing Parameters (General) ---
 # (保持不變)
@@ -2247,8 +2247,13 @@ def draw_scene_objects(scene):
     # 紋理 ID 只在載入成功時才有值，且清除紋理快取後一定會重新解析場景，
     # 因此以下繪製只檢查 ID，不再每幀對每個物件呼叫 glIsTexture。
 
-    # --- Update Frustum ---
-    frustum_culler.update()
+    # glGetFloatv 會讓 CPU 等待驅動程式，因此矩陣每幀只讀一次，由剔除與各著色器共用
+    # （以下的繪製都不會改變這兩個矩陣）
+    view_matrix = glGetFloatv(GL_MODELVIEW_MATRIX)
+    projection_matrix = glGetFloatv(GL_PROJECTION_MATRIX)
+    camera_position = np.linalg.inv(view_matrix)[3, :3]  # 攝影機的世界座標
+    frustum_culler.update(view_matrix, projection_matrix)
+    batch_planes = view_planes(view_matrix, projection_matrix)
 
     # Buildings
     
@@ -2266,17 +2271,15 @@ def draw_scene_objects(scene):
             # glUniformMatrix4fv(proj_loc, 1, GL_FALSE, glGetFloatv(GL_PROJECTION_MATRIX))
             # ... (其他光照和觀察者位置 uniforms)
             # --- 新增: 為 Building 著色器設置 View 和 Projection Uniforms ---
-            current_view_matrix_for_building = glGetFloatv(GL_MODELVIEW_MATRIX)
             view_loc_bldg = _get_uniform_loc(_building_shader_program_id, "view")
             if view_loc_bldg != -1:
-                glUniformMatrix4fv(view_loc_bldg, 1, GL_FALSE, current_view_matrix_for_building)
+                glUniformMatrix4fv(view_loc_bldg, 1, GL_FALSE, view_matrix)
             else:
                 print("警告: Building shader - 'view' uniform location not found.")
 
-            current_proj_matrix_for_building = glGetFloatv(GL_PROJECTION_MATRIX)
             proj_loc_bldg = _get_uniform_loc(_building_shader_program_id, "projection")
             if proj_loc_bldg != -1:
-                glUniformMatrix4fv(proj_loc_bldg, 1, GL_FALSE, current_proj_matrix_for_building)
+                glUniformMatrix4fv(proj_loc_bldg, 1, GL_FALSE, projection_matrix)
             else:
                 print("警告: Building shader - 'projection' uniform location not found.")
 
@@ -2288,14 +2291,8 @@ def draw_scene_objects(scene):
             light_color_loc_bldg = _get_uniform_loc(_building_shader_program_id, "lightColor")
             if light_color_loc_bldg != -1: glUniform3f(light_color_loc_bldg, 0.8, 0.8, 0.8) # 示例光源顏色
 
-            # 獲取 viewPos_worldspace (通常是相機位置)
-            # 這需要相機實例，或者從glGetFloatv(GL_MODELVIEW_MATRIX)的逆矩陣計算
-            # 為了簡化，如果你的相機位置在 shader 中不需要動態更新，可以先硬編碼或傳一個近似值
-            # 或者，如果 main.py 在每一幀開始時就為所有 shader 設置了 viewPos，這裡可能不需要重複
-            view_matrix_inv_bldg = np.linalg.inv(current_view_matrix_for_building)
-            cam_pos_from_mv_bldg = view_matrix_inv_bldg[3,:3]
             view_pos_loc_bldg = _get_uniform_loc(_building_shader_program_id, "viewPos_worldspace")
-            if view_pos_loc_bldg != -1: glUniform3fv(view_pos_loc_bldg, 1, cam_pos_from_mv_bldg)
+            if view_pos_loc_bldg != -1: glUniform3fv(view_pos_loc_bldg, 1, camera_position)
 
             ambient_loc_bldg = _get_uniform_loc(_building_shader_program_id, "u_ambient_strength")
             if ambient_loc_bldg != -1: glUniform1f(ambient_loc_bldg, 0.5) # 示例值
@@ -2336,7 +2333,7 @@ def draw_scene_objects(scene):
                 glUniform1i(_get_uniform_loc(prog, "texture_diffuse1"), 0)
                 glUniform3f(_get_uniform_loc(prog, "u_fallback_color"), 0.7, 0.7, 0.7)
                 glUniform1f(_get_uniform_loc(prog, "u_alpha_test_threshold"), ALPHA_TEST_THRESHOLD)
-                building_batches.draw(_get_uniform_loc(prog, "u_use_texture"),
+                building_batches.draw(batch_planes, _get_uniform_loc(prog, "u_use_texture"),
                                       _get_uniform_loc(prog, "u_texture_has_alpha"))
 
             for item in (() if building_batches else scene.buildings):
@@ -2526,16 +2523,14 @@ def draw_scene_objects(scene):
     if hasattr(scene, 'cylinders') and scene.cylinders:
         if _cylinder_shader_program_id is not None:
             glUseProgram(_cylinder_shader_program_id)
-            current_mv_matrix = glGetFloatv(GL_MODELVIEW_MATRIX)
-            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "view"), 1, GL_FALSE, current_mv_matrix)
-            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "projection"), 1, GL_FALSE, glGetFloatv(GL_PROJECTION_MATRIX))
+            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "view"), 1, GL_FALSE, view_matrix)
+            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "projection"), 1, GL_FALSE, projection_matrix)
             glUniform3f(_get_uniform_loc(_cylinder_shader_program_id, "lightPos_worldspace"), 100.0, 150.0, 100.0)
             glUniform3f(_get_uniform_loc(_cylinder_shader_program_id, "lightColor"), 0.8, 0.8, 0.8)
             glUniform1f(_get_uniform_loc(_cylinder_shader_program_id, "u_ambient_strength"), 0.5)
             glUniform1f(_get_uniform_loc(_cylinder_shader_program_id, "u_specular_strength"), 0.3)
             glUniform1f(_get_uniform_loc(_cylinder_shader_program_id, "u_shininess"), 16.0)
-            view_matrix_inv = np.linalg.inv(current_mv_matrix)
-            glUniform3fv(_get_uniform_loc(_cylinder_shader_program_id, "viewPos_worldspace"), 1, view_matrix_inv[3,:3])
+            glUniform3fv(_get_uniform_loc(_cylinder_shader_program_id, "viewPos_worldspace"), 1, camera_position)
 
             model_loc_cyl_shader = _get_uniform_loc(_cylinder_shader_program_id, "model")
             u_tex_offset_loc_cyl_shader = _get_uniform_loc(_cylinder_shader_program_id, "u_tex_offset")
@@ -2556,7 +2551,7 @@ def draw_scene_objects(scene):
                 glUniform2f(u_tex_offset_loc_cyl_shader, 0.0, 0.0)
                 glUniform2f(u_tex_scale_loc_cyl_shader, 1.0, 1.0)
                 glUniform3f(u_fallback_color_loc_cyl_shader, 0.5, 0.5, 0.5)
-                cylinder_batches.draw(u_use_texture_loc_cyl_shader, u_texture_has_alpha_loc_cyl_shader)
+                cylinder_batches.draw(batch_planes, u_use_texture_loc_cyl_shader, u_texture_has_alpha_loc_cyl_shader)
 
             for item in (() if cylinder_batches else scene.cylinders):
                 line_num, obj_data = item
@@ -2611,9 +2606,8 @@ def draw_scene_objects(scene):
     if hasattr(scene, 'trees') and scene.trees:
         if _tree_shader_program_id is not None:
             glUseProgram(_tree_shader_program_id)
-            current_mv_matrix = glGetFloatv(GL_MODELVIEW_MATRIX)
-            glUniformMatrix4fv(_get_uniform_loc(_tree_shader_program_id, "view"), 1, GL_FALSE, current_mv_matrix)
-            glUniformMatrix4fv(_get_uniform_loc(_tree_shader_program_id, "projection"), 1, GL_FALSE, glGetFloatv(GL_PROJECTION_MATRIX))
+            glUniformMatrix4fv(_get_uniform_loc(_tree_shader_program_id, "view"), 1, GL_FALSE, view_matrix)
+            glUniformMatrix4fv(_get_uniform_loc(_tree_shader_program_id, "projection"), 1, GL_FALSE, projection_matrix)
             glUniform3f(_get_uniform_loc(_tree_shader_program_id, "lightPos_worldspace"), 100.0, 150.0, 100.0)
             glUniform3f(_get_uniform_loc(_tree_shader_program_id, "lightColor"), 0.8, 0.8, 0.8)
             glUniform1f(_get_uniform_loc(_tree_shader_program_id, "u_ambient_strength"), 0.5)
@@ -2633,7 +2627,7 @@ def draw_scene_objects(scene):
             if tree_batches:
                 glUniformMatrix4fv(model_loc_tree_shader, 1, GL_TRUE, np.identity(4, dtype=np.float32))
                 glUniform3f(u_fallback_color_loc_tree_shader, *TREE_FALLBACK_COLOR)
-                tree_batches.draw(u_use_texture_loc_tree_shader, u_texture_has_alpha_loc_tree_shader)
+                tree_batches.draw(batch_planes, u_use_texture_loc_tree_shader, u_texture_has_alpha_loc_tree_shader)
 
             for item in (() if tree_batches else scene.trees):
                 line_num, tree_data = item
@@ -2672,16 +2666,14 @@ def draw_scene_objects(scene):
     if hasattr(scene, 'spheres') and scene.spheres:
         if _cylinder_shader_program_id is not None:
             glUseProgram(_cylinder_shader_program_id)
-            current_mv_matrix = glGetFloatv(GL_MODELVIEW_MATRIX)
-            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "view"), 1, GL_FALSE, current_mv_matrix)
-            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "projection"), 1, GL_FALSE, glGetFloatv(GL_PROJECTION_MATRIX))
+            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "view"), 1, GL_FALSE, view_matrix)
+            glUniformMatrix4fv(_get_uniform_loc(_cylinder_shader_program_id, "projection"), 1, GL_FALSE, projection_matrix)
             glUniform3f(_get_uniform_loc(_cylinder_shader_program_id, "lightPos_worldspace"), 100.0, 150.0, 100.0)
             glUniform3f(_get_uniform_loc(_cylinder_shader_program_id, "lightColor"), 0.8, 0.8, 0.8)
             glUniform1f(_get_uniform_loc(_cylinder_shader_program_id, "u_ambient_strength"), 0.5)
             glUniform1f(_get_uniform_loc(_cylinder_shader_program_id, "u_specular_strength"), 0.3)
             glUniform1f(_get_uniform_loc(_cylinder_shader_program_id, "u_shininess"), 16.0)
-            view_matrix_inv = np.linalg.inv(current_mv_matrix)
-            glUniform3fv(_get_uniform_loc(_cylinder_shader_program_id, "viewPos_worldspace"), 1, view_matrix_inv[3,:3])
+            glUniform3fv(_get_uniform_loc(_cylinder_shader_program_id, "viewPos_worldspace"), 1, camera_position)
 
             model_loc_sph = _get_uniform_loc(_cylinder_shader_program_id, "model")
             u_tex_offset_loc_sph = _get_uniform_loc(_cylinder_shader_program_id, "u_tex_offset")
@@ -2787,19 +2779,15 @@ def draw_scene_objects(scene):
             glUniform1f(shininess_loc, 16.0)
 
             # View 和 Projection 矩陣 (這些通常在主渲染循環中為每個著色器設置)
-            current_mv_matrix = glGetFloatv(GL_MODELVIEW_MATRIX) # View matrix
             view_loc = _get_uniform_loc(_hill_shader_program_id, "view")
-            glUniformMatrix4fv(view_loc, 1, GL_FALSE, current_mv_matrix)
+            glUniformMatrix4fv(view_loc, 1, GL_FALSE, view_matrix)
             
-            current_proj_matrix = glGetFloatv(GL_PROJECTION_MATRIX)
             proj_loc = _get_uniform_loc(_hill_shader_program_id, "projection")
-            glUniformMatrix4fv(proj_loc, 1, GL_FALSE, current_proj_matrix)
+            glUniformMatrix4fv(proj_loc, 1, GL_FALSE, projection_matrix)
 
             # View position (攝影機世界座標)
-            view_matrix_inv = np.linalg.inv(current_mv_matrix)
-            cam_pos_from_mv = view_matrix_inv[3,:3] 
             view_pos_loc = _get_uniform_loc(_hill_shader_program_id, "viewPos_worldspace")
-            glUniform3fv(view_pos_loc, 1, cam_pos_from_mv)
+            glUniform3fv(view_pos_loc, 1, camera_position)
             # --- 結束一次性 Uniforms 設置 ---
 
             for item in scene.hills:

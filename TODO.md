@@ -17,7 +17,10 @@ HUD 與小地圖格線標籤的文字紋理快取、`texture_loader.py` 的 PyQt
 無 VBO 的條目自動退回立即模式。著色器路徑不支援 sphere 的
 `tex_angle_deg` 紋理旋轉(與圓柱相同限制),需要時走 fallback。
 
-## 中優先:每幀矩陣讀回與重複求逆
+## ~~中優先:每幀矩陣讀回與重複求逆~~(2026-12-29 完成)
+
+`draw_scene_objects` 開頭讀一次、求逆一次,由視錐剔除、合併批次與各著色器共用;
+實際原本每幀讀回 18 次、求逆 4 次。
 
 - `glGetFloatv(GL_MODELVIEW_MATRIX / GL_PROJECTION_MATRIX)` 每幀讀回三次:
   視錐更新(frustum_culling.py `update()`)、建築區塊、山丘區塊
