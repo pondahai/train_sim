@@ -196,7 +196,11 @@ SEEN = {1: [(9653, 14132), (9128, 13623), (10041, 12869), (10083, 12803), (10024
 def seen_floors(center):
     near = [(math.hypot(center[0] - x, center[1] - z), floors) for floors, spots in SEEN.items() for x, z in spots]
     distance, floors = min(near)
-    return (floors, "factory" if floors == 1 else "house") if distance < 5 else None
+    if distance < 5:
+        return floors, "factory" if floors == 1 else "house"
+    if center[0] > 10100 and center[1] > 12760:                  # 終點以西到漁港之間都是矮樓
+        return 4, "house"
+    return None
 
 
 def guess(area, s, left, kind, name, key):
@@ -305,10 +309,10 @@ def lamps_and_cars(rows):
 
 def occupied():
     """車站與橋已經占用的地方"""
-    for name in ("輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "藍海橋"):
+    for name in ("輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "藍海橋", "漁人碼頭", "情人塔與福容飯店"):
         for row in open(name + ".txt", encoding="utf-8"):
             t = row.split()
-            if t and t[0] == "building" and float(t[7]) > 1 and float(t[8]) > 1:
+            if t and t[0] == "building" and float(t[7]) > 1 and float(t[8]) > 1 and "海面" not in row:
                 SOLID.add(corners(float(t[1]), float(t[3]), float(t[7]), float(t[8]), float(t[5]), 0.5))
 
 
@@ -316,6 +320,7 @@ def main():
     town.in_depot, town.SEAMED, town.guess_level, town.seen_floors = outside, 60.0, guess, seen_floors
     rows = ["#淡海輕軌藍海線(濱海沙崙站到淡水漁人碼頭站)兩旁的街景(世界座標子場景),由 tools/scene_gen/bc_town.py 產生;樓層多為估計",
             "#資料來源: © OpenStreetMap contributors (ODbL)、內政部國土測繪中心"]
+    town.OSM["houses"] = [h for h in town.OSM["houses"] if h["kind"] != "hotel" or "福容" not in h["name"]]      # 在 wharf.py
     occupied()
     main_road(rows)
     median(rows)

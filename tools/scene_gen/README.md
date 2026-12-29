@@ -29,6 +29,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `bc.py` | `scene_淡海輕軌.txt` 的藍海線軌道、`地形_藍海線*.txt`、`沙崙出海口.txt`(河口、海面、碎浪、消波塊)、`軌道結構_藍海線.txt`;把 `dh.py` 另載入一份、換上藍海線的資料來用。世界 X 8880(`dh.py` 的 `BLUE_X`)以西歸藍海線,以東由 `dh.py`、`dh_town.py` 產生 |
 | `bc_bridge.py`、`bc_sta.py`、`bc_town.py` | 依序為 `藍海橋.txt`;`輕軌站_台北海洋大學.txt`、`輕軌站_沙崙.txt`、`輕軌站_淡水漁人碼頭.txt`;`街景_濱海沙崙至淡水漁人碼頭.txt`。在 `bc.py` 之後依序跑;`dh_town.py` 3 也會讀 `bc.json` |
 | `tj_bridge.py` | `淡江大橋.txt`(檔頭用 `farview` 讓 4 公里內都看得到);在 `bc.py` 之後跑 |
+| `wharf.py` | `漁人碼頭.txt`(岸壁、防波堤、木棧道、船、廣場)、`情人橋.txt`、`情人塔與福容飯店.txt`(後兩個用 `farview` 2500 公尺);岸線在 `bc.py`,在它之後跑,再跑 `bc_town.py` |
 | `dh_map.py` | `dh_map.json`、`dh_map_2.json`、`dh_map_3.json`(國土測繪中心電子地圖的房屋輪廓與車道位置、正射影像的樹林範圍;參數:圖磚暫存資料夾、第幾段);資料改了依序重跑 `dh.py`、`dh_sta.py`、`dh_town.py` |
 | `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `mq.py` | `民權西路站.txt`(地下月台、地面層大廳、對向軌道出站隧道)與 `室內_*.png` 貼圖;電扶梯、閘門的數量與位置是示意 |
@@ -58,7 +59,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `via.py` | `高架橋_民權西路至北投_校正.txt`(出土段坡道、橋面、護欄(含車站段)、橋墩,依 `scene.txt` 的軌道產生;北投站以北取自 `高架橋_劍潭至北投.txt`);軌道改了就重跑,再跑 `near.py` |
 
 執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `tfam.py` → `yp.py` → `park.py` → `jt.py` → `ys.py` → `fd.py` → `fz.py` → `pac.py` → `zyp.py` → `htd.py` → `via.py` → `near.py` → `kl.py` → `mj.py` → `gdp.py`。
-淡海輕軌的隔音牆路段(`dh.py` 的 `NOISE_WALLS`)、軌道旁鋪草或紅土的範圍(`SOIL`、`SLAB`)與兩軌間的樹(`dh_town.py` 的 `ISLAND_TREES`)依前方展望影片與航照估計;平交路口與穿越道(`LEVEL_JUNCTIONS`、`CROSSWALKS`)量自 2024 年航照。藍海線的岸線、沙洲、車道位置同樣量自 2024 年航照;海面高度取平均海平面(場景高度 -6.45),藍海橋橋面高度與沿線地面標高為估計;淡水河北岸、淡江大橋的橋面輪廓與橋塔位置來自 OSM,大橋橋面高度、鋼纜數量與橋墩間距為估計。
+淡海輕軌的隔音牆路段(`dh.py` 的 `NOISE_WALLS`)、軌道旁鋪草或紅土的範圍(`SOIL`、`SLAB`)與兩軌間的樹(`dh_town.py` 的 `ISLAND_TREES`)依前方展望影片與航照估計;平交路口與穿越道(`LEVEL_JUNCTIONS`、`CROSSWALKS`)量自 2024 年航照。藍海線的岸線、沙洲、車道位置同樣量自 2024 年航照;海面高度取平均海平面(場景高度 -6.45),藍海橋橋面高度與沿線地面標高為估計;淡水河北岸、淡江大橋的橋面輪廓與橋塔位置來自 OSM,大橋橋面高度、鋼纜數量與橋墩間距為估計。漁人碼頭的位置量自 2024 年正射影像與 OSM,建物各部高度依實景照片比例推算,碼頭高度、鋼纜位置與船、車數量為估計。
 
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
 `ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;道路、房屋重新產生後要再跑一次。坡高(`ground.py`)改了,要重跑 `rds.py`、`hs.py`,再跑兩次 `ter.py`(第二次用抬高後的路面修正坡面),然後跑 `htd.py`、`near.py`。

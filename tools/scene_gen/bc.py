@@ -3,7 +3,7 @@
 線形在 bc.json(bc_fit.py),標高在 bc_dem.json(dh_dem.py)加上電子地圖的標高點;場景高度 = 標高 - 6.5,所以海平面是 -6.5。
 做法:把 dh.py 另外載入一份(下面的 line),換成藍海線的線形、縱斷面、路口與車站,dh.py 與 dh_town.py 的工具就能照里程使用。
 里程 0 = 綠山線里程 6000(濱海沙崙站前),月台段與綠山線鋼軌重合。西邊 EAST_END 以外的東西由藍海線的程式產生,以東由綠山線的程式產生。
-執行順序:dh.py、bc.py、bc_bridge.py、bc_sta.py、bc_town.py。
+執行順序:dh.py、bc.py、bc_bridge.py、bc_sta.py、wharf.py、bc_town.py。
 """
 import functools
 import importlib.util
@@ -56,7 +56,15 @@ DUNE = _PIXEL([(-1000, 1420), (-700, 1260), (-400, 1080), (-150, 950), (0, 870),
 RIVER_BANK = [(8780, 12080), (8886, 12098), (8966, 12098), (9041, 12121), (9170, 12160), (9314, 12180), (9381, 12166), (9462, 12148), (9527, 12155), (9577, 12186), (9616, 12215),
               (9657, 12238), (9685, 12244), (9760, 12278), (9803, 12319), (9880, 12316), (9907, 12316), (9924, 12341), (9932, 12374), (9954, 12382), (9974, 12428), (9956, 12459),
               (9986, 12524), (10022, 12591), (10066, 12649), (10096, 12720), (10114, 12737), (10206, 12758), (10451, 12799), (10583, 12822), (10807, 12859), (10955, 12883),
-              (11092, 12907), (11222, 12926), (11349, 12925), (11400, 13022), (11470, 12972)]
+              (11092, 12907), (11222, 12926), (11349, 12930)]
+# 漁人碼頭(2024 年正射影像):南防波堤內側、碼頭岸壁、北防波堤;由南堤堤頭往東繞港池一圈,接到沙灘西端
+SOUTH_MOLE = [(11349, 12930), (11345, 12942), (11275, 12956), (11200, 12946), (11085, 12923)]
+QUAYS = [(11085, 12923), (10960, 12903), (10900, 12898), (10899, 12917), (10842, 12908), (10775, 12896), (10768, 12890), (10757, 12872), (10680, 12860), (10583, 12845),
+         (10500, 12940), (10498, 12955), (10515, 13010), (10530, 13045), (10622, 13058), (10687, 13001), (10745, 13008), (10800, 13020), (10847, 13026), (10851, 13103),
+         (10986, 13131), (10989, 13056), (11060, 13050), (11055, 13240), (11078, 13240), (11080, 13180), (11147, 13179), (11156, 13158), (11195, 13140), (11215, 13098), (11250, 13080)]
+NORTH_MOLE = [(11250, 13080), (11262, 13060), (11300, 13030), (11385, 13002), (11398, 13018), (11385, 13034), (11305, 13060), (11282, 13087), (11250, 13142), (11210, 13202),
+              (11188, 13242), (11167, 13290)]
+QUAY = 3.0 - 6.5                                 # 碼頭地面的場景高度(估計)
 # 電子地圖的標高點
 SPOTS = [(*p, h) for p, h in zip(_PIXEL([(803, 72), (1248, 88), (1420, 206), (1396, 395), (1450, 22), (808, 425), (690, 533), (662, 598), (772, 676), (831, 738), (546, 710),
                                          (436, 717), (480, 859), (790, 812), (906, 918), (132, 990), (6, 1126), (463, 1110), (1391, 773), (1498, 690), (1051, 970), (1484, 935),
@@ -118,7 +126,7 @@ def setup():
     return m
 
 
-GRID_X, GRID_Z = np.arange(GREEN_X, 10901.0, 10.0), np.arange(12100.0, 14901.0, 10.0)
+GRID_X, GRID_Z = np.arange(GREEN_X, 11421.0, 10.0), np.arange(12100.0, 14901.0, 10.0)
 START = 180.0                                    # 濱海沙崙大路口的西緣;以東的道床與鋪面由 dh_town.py 產生
 line = None
 
@@ -138,6 +146,14 @@ def inside(ring, points):
     return result
 
 
+def straight(points, step=4.0):
+    """折線加密但不磨圓"""
+    points = np.array(points, float)
+    size = np.r_[0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
+    s = np.unique(np.r_[size, np.arange(0, size[-1], step)])
+    return np.c_[np.interp(s, size, points[:, 0]), np.interp(s, size, points[:, 1])]
+
+
 def dense(points, step=4.0):
     points = np.array(points, float)
     size = np.r_[0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
@@ -151,13 +167,13 @@ def dense(points, step=4.0):
 
 @functools.lru_cache(None)
 def water_ring():
-    far = [(14000, 15150), (14000, 12000)]                       # 外海
-    return np.vstack([dense(BEACH + WEST_BANK), dense(EAST_BANK + SEAWALL), far])
+    far = [(14000, 15150), (14000, 12930)]                       # 外海
+    return np.vstack([straight(SOUTH_MOLE + QUAYS[1:] + NORTH_MOLE[1:-1]), dense(BEACH + WEST_BANK), dense(EAST_BANK + SEAWALL), far])
 
 
 @functools.lru_cache(None)
 def river_ring():
-    return np.vstack([dense(RIVER_BANK), [(14000, 11900), (14000, 10500), (8780, 10500)]])
+    return np.vstack([dense(RIVER_BANK), [(14000, 12930), (14000, 10500), (8780, 10500)]])
 
 
 def wet(points):
@@ -166,12 +182,12 @@ def wet(points):
 
 @functools.lru_cache(None)
 def shore_lines():
-    lines = [dense(BEACH), dense(WEST_BANK + EAST_BANK[:1])[:-1], dense(EAST_BANK), dense(SEAWALL), dense(RIVER_BANK)]
-    return cKDTree(np.vstack(lines)), np.concatenate([np.full(len(p), k) for p, k in zip(lines, (0, 1, 1, 2, 2))])
+    lines = [dense(BEACH), dense(WEST_BANK + EAST_BANK[:1])[:-1], dense(EAST_BANK), dense(SEAWALL), dense(RIVER_BANK), straight(SOUTH_MOLE), straight(QUAYS), straight(NORTH_MOLE)]
+    return cKDTree(np.vstack(lines)), np.concatenate([np.full(len(p), k) for p, k in zip(lines, (0, 1, 1, 2, 2, 2, 3, 2))])
 
 
 def shore(points):
-    """離水邊的距離(陸地為正)與岸的種類:0 沙灘、1 河岸、2 海堤"""
+    """離水邊的距離(陸地為正)與岸的種類:0 沙灘、1 河岸、2 海堤、3 碼頭岸壁"""
     tree, kind = shore_lines()
     d, i = tree.query(points)
     return np.where(wet(points), -d, d), kind[i]
@@ -242,17 +258,20 @@ def heights():
     for path, reach, depth in streams():
         away = shape(cKDTree(path).query(flat)[0])
         height = np.where((away < reach) & (gx > GREEN_X), height - depth * (1 - ease(away, reach * 0.55, reach)), height)
+    # 漁人碼頭:港區整平
+    flatten = ease(gx, 10190, 10260) * (1 - ease(gz, 13110, 13180))
+    height = height * (1 - flatten) + QUAY * flatten
     # 岸:沙灘平緩、河岸與海堤較陡,往水下延伸,水線才會平順
     away, kind = map(shape, shore(flat))
-    slope = np.choose(kind.astype(int), (0.05, 0.22, 0.34))
-    limit = SEA + np.where(away > 0, away * slope, np.maximum(away * slope, -2.2))
+    slope = np.choose(kind.astype(int), (0.05, 0.22, 0.34, 0))
+    limit = SEA + np.where(kind == 3, np.maximum(away - 4, -2.2), 0) + np.where(kind == 3, 0, 1) * np.where(away > 0, away * slope, np.maximum(away * slope, -2.2))
     limit = np.where((kind == 0) & (away > 45), limit + (away - 45) * 0.12, limit)
     height = np.where(away > 60, height, np.minimum(height, limit))
     bar = shape(inside(BAR, flat))
     height = np.where(bar, SEA + 0.18, height)
     height[:, 0] = np.where((GRID_Z >= green.GRID_Z[0]) & (GRID_Z <= green.GRID_Z[-1]), side, height[:, 0])
     near = shape(line.OUT_TREE.query(flat)[0])
-    show = (near < 640) & (away > -26)
+    show = ((near < 640) | (gx > 10100) & (gz < 13330)) & (away > -26)
     show |= (gx < GREEN_X + 60) & (shape(green.OUT_TREE.query(flat)[0]) < 600)
     _cache["h"] = height, show, away, kind
     return _cache["h"]
@@ -275,6 +294,7 @@ def terrain():
     data = json.load(open(SP + "/bc_map.json", encoding="utf-8"))
     wood = np.array([[c == "1" for c in row] for row in data["wood"]["rows"]])
     sand = shape(inside(np.vstack([dense(BEACH), dense(DUNE)[::-1]]), flat)) | (away < np.where(kind == 0, 9, 2)) & (kind < 2) | shape(inside(BAR, flat))
+    wood = np.pad(wood, ((0, 0), (0, gx.shape[1] - wood.shape[1])))     # bc_map.json 只到世界 X 10900
     wood &= ~sand & (away > 14)
     spots = np.array([p for house in data["houses"] for p in house])
     d, i = line.OUT_TREE.query(flat)
@@ -328,10 +348,10 @@ def ocean():
     rows = ["#公司田溪出海口與沙崙海面(世界座標子場景),由 tools/scene_gen/bc.py 產生;岸線依 2024 年正射影像,水面高度為平均海平面", "#海面"]
     ring = water_ring()
     size, surface, river = 80.0, [], []
-    for x in np.arange(8900, 11200, size):
+    for x in np.arange(8900, 11500, size):
         for z in np.arange(11940, 14900, size):
             q = np.array([(x + a * size, z + b * size) for a in np.linspace(0, 1, 9) for b in np.linspace(0, 1, 9)])
-            if not wet(q).any() or line.OUT_TREE.query((x + size / 2, z + size / 2))[0] > 960:
+            if not wet(q).any() or line.OUT_TREE.query((x + size / 2, z + size / 2))[0] > (1450 if x > 10100 and z < 13350 else 960):
                 continue
             up = x + size / 2 < 9990 and z > 12900                             # 河道裡水色較濁
             (river if up else surface).append("building %.0f %.2f %.0f 0 0 0 %g %g 0.4 沿線/%s.png 0 0 0 2 %.2f %.2f" % (
@@ -460,7 +480,7 @@ def track():
     green.write("軌道結構_藍海線.txt", rows)
 
 
-IMPORTS = ["地形_藍海線", "沙崙出海口", "軌道結構_藍海線", "藍海橋", "淡江大橋", "輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "街景_濱海沙崙至淡水漁人碼頭"]
+IMPORTS = ["地形_藍海線", "沙崙出海口", "軌道結構_藍海線", "藍海橋", "淡江大橋", "漁人碼頭", "情人橋", "情人塔與福容飯店", "輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "街景_濱海沙崙至淡水漁人碼頭"]
 
 
 def on_main(rows):
