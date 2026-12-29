@@ -487,6 +487,13 @@ curve <radius> <angle°> [<grad‰>]
 
 # --- 物件指令 (座標相對於上一個 start 或軌道段的結束點) ---
 
+# 6b. 岔軌 (掛在前一段軌道末端，只供觀看並發出岔軌聲，不更新位置)
+vbranch curve <radius> <angle°> [<grad‰> forward|backward [<tail>]]
+vbranch straight <angle°> <length> [<grad‰>]
+# 參數說明：
+#   forward/backward ：由前一段末端往前或往回分岔，預設 forward。
+#   <tail>           ：彎道之後沿切線再接的直線長度 (公尺)，用來做道岔後接直線的橫渡線；預設 0。
+
 # 7. 建築物 (立方體)
 building <rel_x> <rel_y> <rel_z> <rx°> <rel_ry°> <rz°> <w> <d> <h> [<tex>] [<uOf>] [<vOf>] [<tAng°>] [<uvMd>] [<uSc>] [<vSc>]
 # 參數說明：

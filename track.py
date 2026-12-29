@@ -654,7 +654,7 @@ class Track:
                 continue  # 這個端點沒有接在其他軌道上
             for gap, station in projected:
                 touching = gap < 0.1
-                if touching.any():
+                if touching.any() and (own_route is not None or touching[0]):  # vbranch 只算起點所在的那一段,後面的短段不重複計
                     joints.append((float(station[touching].min() if station[gap.argmin()] <= station[np.where(np.isfinite(gap), gap, -1.0).argmax()]
                                          else station[touching].max()), 0.8 * volume, sound))
                 crossing = np.flatnonzero((np.diff((gap < TRACK_WIDTH).astype(int)) != 0) & np.isfinite(gap[1:]) & np.isfinite(gap[:-1]))

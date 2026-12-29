@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.optimize import linprog
+from scipy.optimize import fsolve, linprog
 from scipy.spatial import cKDTree
 
 SP = os.path.dirname(os.path.abspath(__file__))
@@ -90,6 +90,8 @@ SEAM = 690.0                                     # 這個里程以後,軌道兩�
 FLOOR, GROUND_END = 4850.0, 5119.0               # 開始下坡、落到平面的里程(後者依 OSM)
 BLUE_X = 8880.0                                  # 濱海沙崙以西這條南北向的線以外是藍海線的範圍,地形與街景由 bc.py、bc_town.py 產生
 BUFFER = 24.0                                    # 紅樹林站止衝擋的里程,軌道從這裡開始
+CROSSOVER = 86.5, 143.5, 50.0                  # 紅樹林站外的交叉軌:兩端里程(正射影像)、道岔半徑
+CROSSOVER_POLES = 115.0, 144.0                   # 這一帶的電桿(正射影像);第一支在交叉點,改立在兩側
 EDGE = 1.72                                      # 站台邊緣離軌道中心
 KNOT = 25.0                                      # 坡度變化點的間距
 WALL, WHITE, STEEL = "沿線/混凝土長面.jpg", "沿線/輕軌白.png", "沿線/鋼軌灰.png"
@@ -274,6 +276,7 @@ def profile():
 
 
 KNOTS, HEIGHT, LAND = profile()
+HEIGHT[(KNOTS >= 100) & (KNOTS <= 150)] = TOP    # 交叉軌整組在同一個平面上,過了才開始上坡
 
 
 def yt(s):
@@ -321,6 +324,66 @@ def commands(route, chainage, first=0.0, last=None, marks=()):
     x, z, h = (float(np.interp(first, line[:, 0], line[:, i])) for i in (1, 2, 3))
     print("長 %.1f" % (last - first), "指令", len(result), "最大坡度 %.1f‰" % max(map(abs, grades)))
     return "start %.4f %.4f %.4f %.6f" % (x, height(first), z, math.degrees(h)), result
+
+
+def crossover():
+    """
+    紅樹林站外的剪式交叉軌:四組道岔各是一段圓弧接直線,兩兩在中點相接。
+    回傳 (往崁頂軌道的插入指令, 往紅樹林軌道的插入指令, 兩條橫渡線的折線 [(x, y, z), ...])
+    """
+    first, last, radius = CROSSOVER
+    middle = yt((first + last) / 2)
+    found, paths = {0: [], 1: []}, []
+
+    def arc(p, h, turn, v):
+        """由 p 沿航向 h 走弧長 v,turn 為 1 時航向增加"""
+        k = turn / radius
+        return p + np.array(((math.sin(h + k * v) - math.sin(h)) / k, -(math.cos(h + k * v) - math.cos(h)) / k)), h + k * v
+
+    def spot(way, s):
+        """軌道 way(0 往崁頂、1 往紅樹林)在里程 s 的位置與朝里程增加方向的航向"""
+        p, h = at(s)
+        if way == 0:
+            return p, h
+        own = np.interp(s, on_main(IN)[::-1], IN[::-1, 0])      # 與 commands() 相同的里程換算,才會接在切開的地方
+        x, z, h = (float(np.interp(own, IN[:, 0], IN[:, i])) for i in (1, 2, 3))
+        return np.array((x, z)), h + math.pi
+
+    for way in (0, 1):                                          # way 是起點所在的軌道,終點在另一條
+        (p, hp), (q, hq) = spot(way, first), spot(1 - way, last)
+        hq += math.pi                                           # 由終點往回走
+        side = 1 if math.cos(hp) * (q - p)[1] - math.sin(hp) * (q - p)[0] > 0 else -1
+
+        def miss(v):
+            (a, ha), (b, hb) = arc(p, hp, side, v[0]), arc(q, hq, side, v[1])
+            d = b - a
+            return [math.cos(ha) * d[1] - math.sin(ha) * d[0], math.sin(ha - hb)]
+
+        va, vb = fsolve(miss, (radius * 0.2, radius * 0.2))
+        (a, ha), (b, _hb) = arc(p, hp, side, va), arc(q, hq, side, vb)
+        tail = math.hypot(*(b - a)) / 2
+        path = []
+        for track, s, v, start, h in ((way, first, va, p, hp), (1 - way, last, vb, q, hq)):
+            slope = (middle - yt(s)) / (v + tail)
+            forward = (track == 0) == (s == first)              # 分岔方向與這條軌道的行駛方向相同
+            found[track].append((s, "vbranch curve %.3f %.4f %.4f %s %.3f" % (
+                radius, side * math.degrees(v / radius), slope * 1000, "forward" if forward else "backward", tail)))
+            part = [(*arc(start, h, side, w)[0], yt(s) + slope * w) for w in np.linspace(0, v, 6)]
+            part.append((*(a + b) / 2, middle))
+            path += part if start is p else part[-2::-1]
+        paths.append([(x, y, z) for x, z, y in path])
+        print("交叉軌 弧長 %.1f %.1f 轉角 %.1f 直線 %.1f" % (va, vb, math.degrees(va / radius), tail * 2))
+    return found[0], found[1], paths
+
+
+def along(rows, path, left, width, y, high, texture, uv=PLAIN):
+    """沿折線 path 的長方塊,偏左 left 公尺;y 是底面相對軌道的高度"""
+    points = np.array(path)
+    d = np.gradient(points[:, [0, 2]], axis=0)
+    d /= np.hypot(*d.T)[:, None]
+    line = points[:, [0, 2]] + np.column_stack([d[:, 1], -d[:, 0]]) * left
+    for p, q, ya, yb in zip(line, line[1:], points[:, 1], points[1:, 1]):
+        beam(rows, p, q, ya + y, yb + y, width, high, texture, uv)
 
 
 def on_main(line):
@@ -457,6 +520,11 @@ def structures(first):
         if texture:                                             # 道床蓋住引擎畫的道碴
             for la, lb in ((0, 0), (ga, gb)):
                 bar(bed, a, b, la, lb, 2.86 if ground else 2.56, 0.03, 0.095 if ground else 0.105, texture, "0 0 0 2 4 %.2f" % (3 * (b - a) / 2.8))
+    a, b, _radius = CROSSOVER                                   # 交叉軌範圍兩軌之間鋪平,蓋住引擎畫的道碴;頂面比正線道床低 1 公分
+    for a, b in pieces(a - 3, b + 3):
+        bar(bed, a, b, gap(a) / 2, gap(b) / 2, max(abs(gap(a)), abs(gap(b))) - 2.4, 0.02, 0.105, uv="%.2f 0 0 2 1.5 %.2f" % (a % 1, (b - a) / 8))     # 不取亂數,其他物件的貼圖位置才不會變
+    for path in crossover()[2]:
+        along(wire, path, 0, 0.04, 5.7, 0.04, STEEL)
     surface = heights()[0]
     for s in np.arange(first + 12, LENGTH - 5, 31.0):
         if lift(s) > 3:
@@ -472,11 +540,20 @@ def structures(first):
                 continue
             bar(support, s - 0.9, s + 0.9, gap(s) / 2, gap(s) / 2, 2.2, 0, yt(s) - 1.6 - low, ground_y=low)
             bar(support, s - 1, s + 1, gap(s) / 2, gap(s) / 2, 7.2, -2.7, 1.2)
-    for s in np.arange(first + 5, LENGTH - 5, 36.0):
+    for s in (*CROSSOVER_POLES, *np.arange(first + 5, LENGTH - 5, 36.0)[2:]):
         if any(abs(s - q) < 23 for _ref, _name, q in STATIONS) or any(a - 8 < s < b + 5 for a, b in DETAILED.values()) or abs(s - GUOTAI) < 9 or any(k - 2 < s < e + 2 for k, e in LEVEL_JUNCTIONS) \
                 or any(abs(s - q) < 3 for q, _ in CROSSWALKS) or EQUIPMENT[0] < s < EQUIPMENT[1]:
             continue
         g = gap(s)
+        if s == CROSSOVER_POLES[0]:                             # 交叉點上方:兩側立柱加橫梁
+            rng.random(2)                                       # 維持亂數順序,其他物件的貼圖位置才不會變
+            side = 1 if g > 0 else -1
+            for u in (-side * 1.8, g + side * 1.8):
+                p = off(s, u)
+                wire.append("cylinder %.2f %.2f %.2f 0 0 0 .11 6.8 %s 0 0 0 2 1 1" % (p[0], yt(s) - 0.3, p[1], WHITE))
+            for y in (5.95, 6.4):
+                bar(wire, s - 0.05, s + 0.05, g / 2, g / 2, abs(g) + 3.6, y, 0.08, STEEL, PLAIN)
+            continue
         if abs(g) < 4.5:                                        # 兩軌太近放不下中央桿,改立在外側
             side = 1 if g > 0 else -1
             p = off(s, g + side * 1.75)
@@ -814,6 +891,9 @@ def light_rails(first):
         for la, lb in ((0, 0), (gap(a), gap(b))):
             for side in (-0.75, 0.75):
                 bar(rows, a, b, la + side, lb + side, 0.12, 0.13, 0.12, BRIGHT, PLAIN)
+    for path in crossover()[2]:
+        for side in (-0.75, 0.75):
+            along(rows, path, side, 0.12, 0.13, 0.12, BRIGHT)
     return rows
 
 
@@ -877,14 +957,14 @@ def main():
     land()
     shared_terrain()
     write("捷運軌道_紅樹林.txt", metro_rails())
-    track = [BEGIN]
+    track, turnouts = [BEGIN], crossover()
     back = float(IN[IN_TREE.query(at(BUFFER)[0])[1], 0])
     for title, route, first, last in (("紅樹林往崁頂", D["out"], BUFFER, None), ("崁頂往紅樹林", D["in"], 0.0, back)):
         skies = ["skydome 天空_%s.png" % k for k in ("紅樹林", "淡水河", "淡海")]   # 各以當地為觀景點,在竿蓁林、淡水行政中心兩站的頂棚下切換
         if route is D["in"]:
-            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[0]), (STATIONS[6][2], skies[1])])
+            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[0]), (STATIONS[6][2], skies[1])] + turnouts[1])
         else:
-            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[1]), (STATIONS[6][2], skies[2])])
+            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[1]), (STATIONS[6][2], skies[2])] + turnouts[0])
         track += ["#" + title, begin, skies[2] if route is D["in"] else skies[0]] + rows
     track.append(END)
     if os.path.exists(MAIN):

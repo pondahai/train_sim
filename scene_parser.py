@@ -32,7 +32,7 @@ COMMAND_HINTS = {
     "skydome": ["    cmd    ", "texture_file", "太陽方位°(可選)", "太陽仰角°(可選)"], 
     "straight": ["    cmd    ", "length", "grad‰"],
     "curve": ["    cmd    ", "radius", "angle°", "grad‰"],
-    "vbranch": ["    cmd    ", "type(straight/curve)", "p1(angle°/radius)", "p2(length/angle°)", "grad‰?", "dir(fwd/bwd)?"], 
+    "vbranch": ["    cmd    ", "type(straight/curve)", "p1(angle°/radius)", "p2(length/angle°)", "grad‰?", "dir(fwd/bwd)?", "tail(m)?"], 
     "building": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "w", "d", "h", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "cylinder": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "rad", "h", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "tree": ["    cmd    ", "rel_x", "rel_y", "rel_z", "height", "tex?"],
@@ -757,7 +757,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                         continue
 
                 elif branch_type == "curve":
-                    # vbranch curve <radius> <angle_deg_sweep> [gradient_permille] [direction_modifier?]
+                    # vbranch curve <radius> <angle_deg_sweep> [gradient_permille] [direction_modifier?] [tail_length]
                     if len(parts) < 4:
                         print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'vbranch curve' 需要 <radius> 和 <angle_deg_sweep>。")
                         continue
@@ -767,6 +767,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                         
                         gradient_permille = 0.0
                         branch_direction_mode = "forward" # 預設 "forward" (相對於父軌道末端切線方向)
+                        tail_length = 0.0 # 彎道之後沿切線再接的直線長度
 
                         # 解析可選的 gradient_permille 和 direction_modifier
                         # gradient 是 parts[4], direction 是 parts[5]
@@ -779,6 +780,9 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                                         branch_direction_mode = modifier_candidate
                                     elif modifier_candidate: # 不是有效的修飾符
                                          print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'vbranch curve' 無效的方向修飾符 '{parts[5]}'")
+                                    if len(parts) > 6:
+                                        try: tail_length = max(0.0, float(parts[6]))
+                                        except ValueError: print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'vbranch curve' 無效的直線長度 '{parts[6]}'")
                             except ValueError: # parts[4] 不是 float，那麼它必須是 direction_modifier
                                 modifier_candidate = parts[4].lower()
                                 if modifier_candidate in ["forward", "backward"]:
@@ -846,6 +850,12 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                             tangent_angle_at_current_point_b = current_angle_on_circle_b + b_turn_dir * (math.pi / 2.0)
                             orientation_vec_xz_b_tuple = (math.cos(tangent_angle_at_current_point_b), math.sin(tangent_angle_at_current_point_b))
                             branch_data_dict["orientations"].append(orientation_vec_xz_b_tuple)
+
+                        if tail_length > 0:
+                            heading_x, heading_z = branch_data_dict["orientations"][-1]
+                            branch_data_dict["points"].append(branch_data_dict["points"][-1] + np.array(
+                                [heading_x, branch_gradient_factor, heading_z]) * tail_length)
+                            branch_data_dict["orientations"].append((heading_x, heading_z))
 
                     except ValueError:
                         print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'vbranch curve' 參數無效。")
