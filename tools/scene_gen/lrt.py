@@ -63,14 +63,14 @@ while s<DE-1:
     e=min(s+(9 if s<100 or s>DS else 7),DE);(a0,b0),(a1,b1)=sep(s),sep(e);lo0,hi0=min(a0,b0),max(a0,b0);lo1,hi1=min(a1,b1),max(a1,b1)
     lo0,lo1,hi0,hi1=[np.clip(v,-6.5,6.5) for v in(lo0,lo1,hi0,hi1)];w=max(hi0-lo0,hi1-lo1)+4.2;c0,c1=(lo0+hi0)/2,(lo1+hi1)/2
     if yt((s+e)/2)-gnd(at((s+e)/2))[0]>.5:
-        bar(s,e,c0,c1,w,-.5,.5);bar(s,e,c0,c1,w*.55,-1.6,1.1)
+        if e>18.5: bar(s,e,c0,c1,w,-.5,.5);bar(s,e,c0,c1,w*.55,-1.6,1.1)   # 再往南是樓梯開口,由 dh.py 的 south_end() 製作
         for g in(-1,1): bar(s,e,c0+g*(w/2-.1),c1+g*(w/2-.1),.2,-.6,1.55,'輕軌白.png',plain)
     else: bar(s,e,c0,c1,w,-.45,.45)
     for u,v in((lo0,lo1),(hi0,hi1)):
         bar(s,e,u,v,2.4,0,.12)
         for g in(-.72,.72): bar(s,e,u+g,v+g,.08,.12,.12,'鋼軌灰.png',plain)
     s=e
-O.append('#橋墩');np_=0;s=8.
+O.append('#橋墩');np_=0;s=39.
 while s<DS+95:
     for ds in(0,3,-3,6,-6,9,-9,12,-12,15):
         q=s+ds;l=sum(sep(q))/2;p=off(q,l)
@@ -107,13 +107,6 @@ for i in(0,1):
     l=sep(ST0)[i]
     bar(ST0-.6,ST0-.25,l,l,2.3,.75,.45,'止衝擋黃.png',plain);bar(ST0-.6,ST0-.25,l,l,2.3,.15,.25,'止衝擋黃.png',plain)
     for g in(-.95,.95): bar(ST0-2.4,ST0-.3,l+g,l+g,.18,.15,.3,'止衝擋黃.png',plain);bar(ST0-.6,ST0-.3,l+g,l+g,.18,.15,.9,'止衝擋黃.png',plain)
-O.append('#樓梯與電梯間、往捷運站的連通廊')
-bar(2,12,c,c,2*R,-TOP-.4,TOP-.1+.4,'輕軌磁磚.png','0 0 0 2 20 24');bar(1,13.5,c,c,2*R,0,5.2,'輕軌磁磚.png','0 0 0 2 20 12');bar(0,14.5,c,c,2*R+1,5.2,.35,'輕軌白.png',plain)
-bar(13.4,13.6,c,c,2*h-4,0,2.8,'車站大廳.png','0 0 0 2 4 3')
-bar(12.9,13.62,c,c,4.6,3.0,.75,'輕軌站名.png','0 0 0 2 4 3')
-from PIL import ImageDraw,ImageFont
-im=Image.new('RGB',(768,128),(206,36,52));d=ImageDraw.Draw(im);d.ellipse((26,14,126,114),fill=(255,255,255));fo_=lambda z:ImageFont.truetype('C:/Windows/Fonts/msjhbd.ttc',z)
-d.text((76,62),'V01',(206,36,52),font=fo_(40),anchor='mm');d.text((150,46),'輕軌紅樹林站',(255,255,255),font=fo_(56),anchor='lm');d.text((152,102),'LRT Hongshulin Station',(255,255,255),font=fo_(26),anchor='lm');im.save(T+'輕軌站名.png')
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(O)+'\n');print('輕軌',len(O),'橋長 %.0f'%DE,'橋墩',np_,'站台寬 %.1f'%pw)
 raw=open('scene.txt',encoding='utf-8').read();k='import 沿線_北投至淡水.txt 25.0657556 121.5181223';assert k in raw
 if OUT not in raw: open('scene.txt','w',encoding='utf-8',newline='').write(raw.replace(k,k+'\nimport %s 25.0657556 121.5181223'%OUT))

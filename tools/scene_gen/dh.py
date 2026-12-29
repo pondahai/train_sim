@@ -384,17 +384,6 @@ def bed_texture():
     Image.fromarray(np.clip(image, 0, 255).astype("uint8")).save("textures/沿線/輕軌道床.png")
 
 
-def closed_end(line):
-    """輕軌_紅樹林.txt 裡把月台南端封死的方塊,以及擋住樓梯開口的橋面"""
-    t = line.split()
-    if t[0] != "building":
-        return False
-    s = OUT[OUT_TREE.query((float(t[1]), float(t[3])))[1], 0]
-    if s > 18:
-        return False
-    return any(k in t[10] for k in ("輕軌磁磚", "車站大廳", "輕軌站名")) or float(t[7]) > 5 or float(t[2]) < 0
-
-
 def south_end(keep):
     """
     紅樹林站月台南端:往捷運驗票口的樓梯與電扶梯、東側走道、電梯。
@@ -666,7 +655,8 @@ def main():
                          "#線形: © OpenStreetMap contributors (ODbL);高度與橋墩位置為示意", "#橋面與路基"] + deck + ["#道床"] + bed
           + ["#橋墩"] + support + ["#電車線"] + wire)
     write("車站_淡海輕軌.txt", ["#淡海輕軌車站(世界座標子場景),由 tools/scene_gen/dh.py 產生;V01 取自 輕軌_紅樹林.txt,其餘為示意站台"]
-          + [line for line in keep if not closed_end(line)] + south_end(keep) + platforms())
+          + keep + platforms())
+    write("輕軌站_紅樹林南端.txt", ["#輕軌紅樹林站月台南端(世界座標子場景),由 tools/scene_gen/dh.py 產生;scene.txt 與 scene_淡海輕軌.txt 共用"] + south_end(keep))
     land()
     shared_terrain()
     write("捷運軌道_紅樹林.txt", metro_rails())
@@ -687,7 +677,7 @@ def main():
     else:
         shared_files = ["路基_北投至淡水", "沿線_北投至淡水", "地形_紅樹林_輕軌版", "軌旁_北投至淡水", "紅樹林淡水_軌旁",
                         "道路_北投至淡水", "房屋_北投至淡水", "近軌_民權西路至淡水_校正"]
-        own = ["捷運軌道_紅樹林", "地形_淡海輕軌", "高架橋_淡海輕軌", "車站_淡海輕軌", "輕軌站_竿蓁林", "輕軌站_淡金鄧公", "街景_竿蓁林至淡金鄧公"]
+        own = ["捷運軌道_紅樹林", "地形_淡海輕軌", "高架橋_淡海輕軌", "車站_淡海輕軌", "輕軌站_紅樹林南端", "輕軌站_竿蓁林", "輕軌站_淡金鄧公", "街景_竿蓁林至淡金鄧公"]
         text = "\n".join([
             "#淡海輕軌綠山線(紅樹林到崁頂)主場景,與 scene.txt(捷運淡水線)同一套真實座標",
             "#資料來源: © OpenStreetMap contributors (ODbL)、國土測繪中心等高線",
