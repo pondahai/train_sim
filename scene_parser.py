@@ -1043,15 +1043,15 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                     texture_size = float(parts[6]) if len(parts) > 6 else 20.0
                     if texture_size <= 0:
                         raise ValueError("貼圖邊長必須為正")
-                    cell, heights = terrain.load_grid(os.path.join(current_file_directory, parts[1]))
+                    origin_angle = scene_to_populate.current_relative_origin_angle_rad; cos_a = math.cos(origin_angle); sin_a = math.sin(origin_angle)
+                    origin = scene_to_populate.current_relative_origin_pos
+                    corner = (origin[0] + rel_z * cos_a + rel_x * sin_a, origin[1] + rel_y, origin[2] + rel_z * sin_a - rel_x * cos_a)
+                    tiles = terrain.load_tiles(os.path.join(current_file_directory, parts[1]), corner, origin_angle, texture_size)
                 except (IndexError, ValueError, OSError) as e:
                     print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'terrain' 無法使用: {e}")
                     continue
-                origin_angle = scene_to_populate.current_relative_origin_angle_rad; cos_a = math.cos(origin_angle); sin_a = math.sin(origin_angle)
-                origin = scene_to_populate.current_relative_origin_pos
-                corner = (origin[0] + rel_z * cos_a + rel_x * sin_a, origin[1] + rel_y, origin[2] + rel_z * sin_a - rel_x * cos_a)
                 tex_info = texture_loader.load_texture(tex_file) if load_textures and texture_loader else None
-                for cx, low, cz, radius, height, mesh in terrain.build_tiles(cell, heights, corner, origin_angle, texture_size):
+                for cx, low, cz, radius, height, mesh in tiles:
                     # 前 17 項與 hill 相同,第 17 項是頂點
                     scene_to_populate.hills.append((line_identifier_for_object, (
                         "terrain", cx, low, cz, radius, height, 1.0, 1.0, 0.0, 0.0, tex_file,

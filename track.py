@@ -65,116 +65,58 @@ class TrackSegment:
         if not self.points or len(self.points) < 2:
             return
 
-        self.ballast_vertices = []
-        self.rail_left_vertices = []
-        self.rail_right_vertices = []
+        self.ballast_vertices, self.rail_left_vertices, self.rail_right_vertices = \
+            self._strip_vertices(self.points, self.orientations)
 
-        half_track_width = TRACK_WIDTH / 2.0
-        half_ballast_width = BALLAST_WIDTH / 2.0
-        rail_height_offset = BALLAST_HEIGHT + 0.05
-
-        # --- 生成道碴頂面頂點 (使用 GL_TRIANGLES) ---
-        # GL_TRIANGLE_STRIP 跨段組合比較麻煩，先用 GL_TRIANGLES 簡化
-        for i in range(len(self.points) - 1):
-            p1 = self.points[i]
-            o1_xz = self.orientations[i]
-            # --- MODIFICATION: Ensure o1_xz is a numpy array for vector operations ---
-            o1_xz_arr = np.asarray(o1_xz)
-            r1_xz = np.array([-o1_xz_arr[1], 0, o1_xz_arr[0]]) # Right vector at p1
-            # --- END OF MODIFICATION ---
-
-            p2 = self.points[i+1]
-            o2_xz = self.orientations[i+1]
-            # --- MODIFICATION: Ensure o2_xz is a numpy array for vector operations ---
-            o2_xz_arr = np.asarray(o2_xz)
-            r2_xz = np.array([-o2_xz_arr[1], 0, o2_xz_arr[0]]) # Right vector at p2
-            # --- END OF MODIFICATION ---
-
-            # 計算四個角點 (道碴頂面)
-            bl1 = p1 + r1_xz * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
-            br1 = p1 - r1_xz * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
-            bl2 = p2 + r2_xz * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
-            br2 = p2 - r2_xz * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
-
-            # 第一個三角形 (bl1, br1, bl2)
-            self.ballast_vertices.extend(bl1.tolist())
-            self.ballast_vertices.extend(br1.tolist())
-            self.ballast_vertices.extend(bl2.tolist())
-            # 第二個三角形 (bl2, br1, br2)
-            self.ballast_vertices.extend(bl2.tolist())
-            self.ballast_vertices.extend(br1.tolist())
-            self.ballast_vertices.extend(br2.tolist())
-
-        # --- 生成軌道頂點 (使用 GL_LINE_STRIP) ---
-        for i in range(len(self.points)):
-            pos = self.points[i]
-            orient_xz = self.orientations[i]
-            # --- MODIFICATION: Ensure orient_xz is a numpy array for vector operations ---
-            orient_xz_arr = np.asarray(orient_xz)
-            right_vec_xz = np.array([-orient_xz_arr[1], 0, orient_xz_arr[0]])
-            # --- END OF MODIFICATION ---
-
-            p_rail_left = pos + right_vec_xz * half_track_width + np.array([0, rail_height_offset, 0])
-            p_rail_right = pos - right_vec_xz * half_track_width + np.array([0, rail_height_offset, 0])
-
-            self.rail_left_vertices.extend(p_rail_left.tolist())
-            self.rail_right_vertices.extend(p_rail_right.tolist())
-        # --- START OF MODIFICATION ---
-        # 生成視覺分岔的頂點數據
+        # 視覺分岔的 points 與 orientations 由 scene_parser 在解析 vbranch 時算好
         for branch_def in self.visual_branches:
-            # 在添加 visual_branch 的定義時，scene_parser 會將解析後的參數放入 branch_def
-            # 現在我們需要根據這些參數計算該分岔的 points 和 orientations
-            # 這些計算應該在 self.end_pos 和 self.end_angle_rad 確定後進行
-            # 為簡化，我們假設 branch_def 中已經預先填充了 'points' 和 'orientations'
-            # 或者在這裡動態計算它們
-
-            # 重置/初始化當前 branch 的頂點列表
             branch_def['ballast_vertices'] = []
             branch_def['rail_left_vertices'] = []
             branch_def['rail_right_vertices'] = []
-
             if not branch_def.get('points') or len(branch_def['points']) < 2:
                 print(f"Warning: Visual branch has insufficient points. Skipping vertex generation for this branch.")
                 continue
+            branch_def['ballast_vertices'], branch_def['rail_left_vertices'], branch_def['rail_right_vertices'] = \
+                self._strip_vertices(branch_def['points'], branch_def['orientations'])
 
-            # 使用與主軌道類似的邏輯生成分岔的頂點
-            branch_points = branch_def['points']
-            branch_orientations = branch_def['orientations']
+    @staticmethod
+    def _strip_vertices(points, orientations):
+        """返回 (道碴頂面 GL_TRIANGLES, 左軌 GL_LINE_STRIP, 右軌 GL_LINE_STRIP)，各為攤平的 x, y, z 列表。"""
+        center = np.array(points, dtype=float)
+        forward = np.array(orientations, dtype=float)[:len(center)]
+        right = np.column_stack([-forward[:, 1], np.zeros(len(center)), forward[:, 0]])
+        ballast_top = np.array([0, BALLAST_HEIGHT, 0])
+        rail_top = np.array([0, BALLAST_HEIGHT + 0.05, 0])
 
-            # 生成分岔道碴頂點
-            for i in range(len(branch_points) - 1):
-                p1_b = branch_points[i]
-                o1_xz_b = np.asarray(branch_orientations[i]) # 確保是 numpy array
-                r1_xz_b = np.array([-o1_xz_b[1], 0, o1_xz_b[0]])
+        left_edge = center + right * (BALLAST_WIDTH / 2.0) + ballast_top
+        right_edge = center - right * (BALLAST_WIDTH / 2.0) + ballast_top
+        ballast = np.stack([left_edge[:-1], right_edge[:-1], left_edge[1:],
+                            left_edge[1:], right_edge[:-1], right_edge[1:]], axis=1)
+        rail_left = center + right * (TRACK_WIDTH / 2.0) + rail_top
+        rail_right = center - right * (TRACK_WIDTH / 2.0) + rail_top
+        return ballast.ravel().tolist(), rail_left.ravel().tolist(), rail_right.ravel().tolist()
 
-                p2_b = branch_points[i+1]
-                o2_xz_b = np.asarray(branch_orientations[i+1]) # 確保是 numpy array
-                r2_xz_b = np.array([-o2_xz_b[1], 0, o2_xz_b[0]])
+    # 建立緩衝區時產生的資料；視覺分岔的字典使用相同的鍵
+    _BUFFER_FIELDS = tuple(f"{part}_{kind}" for part in ('ballast', 'rail_left', 'rail_right')
+                           for kind in ('vertices', 'vbo', 'vao'))
 
-                bl1_b = p1_b + r1_xz_b * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
-                br1_b = p1_b - r1_xz_b * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
-                bl2_b = p2_b + r2_xz_b * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
-                br2_b = p2_b - r2_xz_b * half_ballast_width + np.array([0, BALLAST_HEIGHT, 0])
+    def _shape_key(self):
+        """決定頂點內容的所有資料；兩段的值相同時緩衝區可以互換。"""
+        def key(points, orientations):
+            return np.array(points, dtype=float).tobytes(), np.array(orientations, dtype=float).tobytes()
+        return (key(self.points, self.orientations),
+                *(key(b.get('points') or [], b.get('orientations') or []) for b in self.visual_branches))
 
-                branch_def['ballast_vertices'].extend(bl1_b.tolist())
-                branch_def['ballast_vertices'].extend(br1_b.tolist())
-                branch_def['ballast_vertices'].extend(bl2_b.tolist())
-                branch_def['ballast_vertices'].extend(bl2_b.tolist())
-                branch_def['ballast_vertices'].extend(br1_b.tolist())
-                branch_def['ballast_vertices'].extend(br2_b.tolist())
-
-            # 生成分岔軌道頂點
-            for i in range(len(branch_points)):
-                pos_b = branch_points[i]
-                orient_xz_b = np.asarray(branch_orientations[i]) # 確保是 numpy array
-                right_vec_xz_b = np.array([-orient_xz_b[1], 0, orient_xz_b[0]])
-
-                p_rail_left_b = pos_b + right_vec_xz_b * half_track_width + np.array([0, rail_height_offset, 0])
-                p_rail_right_b = pos_b - right_vec_xz_b * half_track_width + np.array([0, rail_height_offset, 0])
-
-                branch_def['rail_left_vertices'].extend(p_rail_left_b.tolist())
-                branch_def['rail_right_vertices'].extend(p_rail_right_b.tolist())
-        # --- END OF MODIFICATION ---
+    def _take_buffers(self, other):
+        """接手形狀相同的另一段的頂點與緩衝區；other 之後不再擁有它們。"""
+        for name in self._BUFFER_FIELDS:
+            setattr(self, name, getattr(other, name))
+            setattr(other, name, None)
+        for mine, theirs in zip(self.visual_branches, other.visual_branches):
+            for name in self._BUFFER_FIELDS:
+                mine[name] = theirs.get(name)
+                theirs[name] = None
+        self.is_buffer_ready, other.is_buffer_ready = True, False
 
     def setup_buffers(self):
         # --- 修改：在 setup_buffers 的開頭假設緩衝區尚未就緒 ---
@@ -749,16 +691,36 @@ class Track:
         rows = np.arange(len(path))
         return gap[rows, best], stations[best] + ratio[rows, best] * np.diff(stations)[best]
 
-    def create_all_segment_buffers(self):
-        """Creates OpenGL buffers for all segments in the track."""
+    def create_all_segment_buffers(self, previous=None):
+        """
+        Creates OpenGL buffers for all segments in the track.
+        previous: 即將丟棄的舊 Track（編輯器重新整理預覽時）。形狀沒變的段直接接手它的緩衝區，
+        全部沒變時連合併緩衝區也一併接手；剩下的仍由呼叫者以 previous.clear() 釋放。
+        """
         print(f"Creating GL buffers for {len(self.segments)} track segments...")
+        reusable = {}  # {形狀: [(在舊軌道中的順序, 段), ...]}
+        for i, segment in enumerate(previous.segments if previous else ()):
+            if segment.is_buffer_ready:
+                reusable.setdefault(segment._shape_key(), []).append((i, segment))
+        reused_order = []
         for i, segment in enumerate(self.segments):
+            same = reusable.get(segment._shape_key()) if reusable else None
+            if same:
+                old_index, old_segment = same.pop(0)
+                segment._take_buffers(old_segment)
+                reused_order.append(old_index)
+                continue
             # print(f"  Processing segment {i+1}/{len(self.segments)} ({type(segment).__name__})")
             if hasattr(segment, 'create_gl_buffers') and callable(segment.create_gl_buffers):
                 segment.create_gl_buffers() # Call the method to create buffers
             else:
                 print(f"  Warning: Segment {type(segment)} has no create_gl_buffers method.")
-        self._create_merged_buffers()
+        if previous and len(self.segments) == len(previous.segments) and reused_order == list(range(len(self.segments))):
+            self._cleanup_merged_buffers()
+            self.merged_ballast, self.merged_rails = previous.merged_ballast, previous.merged_rails
+            previous.merged_ballast = previous.merged_rails = None
+        else:
+            self._create_merged_buffers()
 
     def _create_merged_buffers(self):
         """把所有段（含視覺分岔）的道碴與軌條各合併成一個 VBO，讓 draw_track 只需兩次繪製。"""

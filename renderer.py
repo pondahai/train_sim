@@ -15,7 +15,7 @@ from numba import jit, njit # Keep numba imports
 import shaders_inline 
 import terrain
 from frustum_culling import Frustum 
-from static_batching import StaticBatches, view_planes
+from static_batching import StaticBatches, vertex_bounds, view_planes
 
 # --- Drawing Parameters (General) ---
 # (保持不變)
@@ -2204,15 +2204,17 @@ def _has_valid_size(attr, data):
     return True  # 圓柱與樹一定會產生網格
 
 
-def create_static_batches(scene, vertex_cache=None, needs_own_buffers=True):
+def create_static_batches(scene, vertex_cache=None, needs_own_buffers=True, previous=None):
     """
     為場景的靜態物件建立合併批次，存入 scene.static_batches。
     沒有批次的類別會退回逐物件繪製，那時才會用到各物件自己的緩衝區。
     needs_own_buffers: True 時須在各物件的緩衝區建立之後呼叫，沒有緩衝區的物件不併入；
         False 時不需要緩衝區，呼叫者只需替沒有批次的類別建立（編輯器用，可省下大半開檔時間）。
     vertex_cache: 反覆重建時（編輯器）傳入同一個 dict，參數沒變的物件沿用上次算好的頂點。
+    previous: 即將丟棄的舊場景。內容沒變的類別直接接手它的批次，其餘在此釋放；須與 vertex_cache 一起使用。
     """
     cleanup_static_batches(scene)
+    old_batches = previous.static_batches if previous else {}
     for attr, world_vertices, attribute_sizes, vao_index, texture_index, alpha_index in _STATIC_BATCH_SPECS:
         try:
             # 沒有自己緩衝區的物件在逐物件繪製時也不會出現
@@ -2223,23 +2225,31 @@ def create_static_batches(scene, vertex_cache=None, needs_own_buffers=True):
                 materials = [(data[texture_index] or None, alpha_index is None or bool(data[alpha_index]))
                              for data in drawable]
                 if vertex_cache is None:
-                    vertex_arrays = [world_vertices(data) for data in drawable]
-                else:
-                    previous = vertex_cache.get(attr, {})
-                    current = vertex_cache[attr] = {}
-                    vertex_arrays = []
-                    for data in drawable:
-                        key = data[:texture_index]  # 紋理索引之前即位置、旋轉、尺寸與貼圖變換
-                        vertices = current.get(key)
-                        if vertices is None:
-                            vertices = previous.get(key)
-                        if vertices is None:
+                    scene.static_batches[attr] = StaticBatches(
+                        materials, [world_vertices(data) for data in drawable], attribute_sizes)
+                    continue
+                keys = [data[:texture_index] for data in drawable]  # 紋理索引之前即位置、旋轉、尺寸與貼圖變換
+                last_keys, last_materials, meshes = vertex_cache.get(attr, (None, None, {}))
+                if attr in old_batches and keys == last_keys and materials == last_materials:
+                    scene.static_batches[attr] = old_batches.pop(attr)
+                    continue
+                current = {}  # {參數: (頂點, 包圍盒)}
+                for key, data in zip(keys, drawable):
+                    if key not in current:
+                        mesh = meshes.get(key)
+                        if mesh is None:
                             vertices = world_vertices(data)
-                        current[key] = vertices
-                        vertex_arrays.append(vertices)
-                scene.static_batches[attr] = StaticBatches(materials, vertex_arrays, attribute_sizes)
+                            mesh = vertices.astype(np.float32), vertex_bounds(vertices)
+                        current[key] = mesh
+                vertex_cache[attr] = keys, materials, current
+                if attr in old_batches:
+                    old_batches.pop(attr).delete()
+                scene.static_batches[attr] = StaticBatches(
+                    materials, [current[key][0] for key in keys], attribute_sizes, [current[key][1] for key in keys])
         except Exception as e:
             print(f"警告: 合併 {attr} 失敗，改用逐物件繪製: {e}")
+    if previous:
+        cleanup_static_batches(previous)
 
 
 def cleanup_static_batches(scene):

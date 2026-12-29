@@ -4,6 +4,9 @@
 高度格檔是文字檔:第一行為「格距」,之後每行一列高度(沿 x 遞增),列與列之間沿 z 遞增。
 高度寫成 - 的點不畫,該點周圍的格子會留空。以 # 開頭的行是註解。
 """
+import os
+from functools import lru_cache
+
 import numpy as np
 
 TILE = 32  # 每塊的格數;分塊後看不到的部分才能略過不畫
@@ -54,6 +57,18 @@ def build_tiles(cell, heights, origin, angle, texture_size):
                           float(np.hypot(high[0] - low[0], high[2] - low[2]) / 2), float(max(high[1] - low[1], 0.01)),
                           triangles.astype(np.float32).tobytes()))
     return tiles
+
+
+@lru_cache(maxsize=32)
+def _cached_tiles(path, _version, origin, angle, texture_size):
+    return build_tiles(*load_grid(path), origin, angle, texture_size)
+
+
+def load_tiles(path, origin, angle, texture_size):
+    """讀檔並返回 build_tiles 的結果；檔案與擺放位置都沒變時沿用上次的（編輯器每次修改都會重新解析）。"""
+    info = os.stat(path)
+    return _cached_tiles(os.path.abspath(path), (info.st_mtime_ns, info.st_size),
+                         tuple(map(float, origin)), float(angle), texture_size)
 
 
 def tile_vertices(data):

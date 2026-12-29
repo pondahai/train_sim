@@ -2752,13 +2752,10 @@ class SceneEditorWindow(QMainWindow):
                 parsed_scene.embedded_editor_settings_str = self._current_scene_specific_settings_str
             # >>> 結束新增 <<<
 
-            # --- 2. 清理舊的預覽資源 ---
-            if self.preview_widget._scene_data:
-                # ... (清理軌道、山丘、建築物等 VBO/VAO 的程式碼) ...
-                old_scene_to_cleanup = self.preview_widget._scene_data
-                renderer.cleanup_static_batches(old_scene_to_cleanup)
-                if hasattr(old_scene_to_cleanup, 'track') and old_scene_to_cleanup.track:
-                    old_scene_to_cleanup.track.clear()
+            # --- 2. 舊的預覽資源 ---
+            # 沒有改變的軌道與批次由第 3 步接手，其餘在那之後釋放
+            old_scene = self.preview_widget._scene_data
+            old_track = old_scene.track if old_scene else None
             # 物件緩衝區不在這裡清理：第 3 步會沿用沒有改變的，其餘才刪除
 
             # --- 3. 為新解析的 parsed_scene 創建資源 ---
@@ -2766,11 +2763,16 @@ class SceneEditorWindow(QMainWindow):
                 # ... (為軌道、山丘、建築物等創建 VBO/VAO 的程式碼) ...
                 if parsed_scene.track:
                     try:
-                        parsed_scene.track.create_all_segment_buffers()
+                        parsed_scene.track.create_all_segment_buffers(previous=old_track)
                     except Exception as e_track_buf:
                         print(f"  Error creating track buffers for preview in _perform_preview_update_logic: {e_track_buf}")
-                renderer.create_static_batches(parsed_scene, self._world_vertex_cache, needs_own_buffers=False)
+                renderer.create_static_batches(parsed_scene, self._world_vertex_cache,
+                                               needs_own_buffers=False, previous=old_scene)
                 self._reuse_or_create_object_buffers(parsed_scene)
+            if old_scene:
+                renderer.cleanup_static_batches(old_scene)
+                if old_track:
+                    old_track.clear()
 
         finally:
             self.preview_widget.doneCurrent() # << --- 在所有GL相關操作完成後才釋放上下文

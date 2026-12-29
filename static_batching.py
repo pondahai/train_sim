@@ -102,17 +102,23 @@ def view_planes(view, projection):
     return np.concatenate([(clip[:, 3:] + clip[:, :3]).T, (clip[:, 3:] - clip[:, :3]).T])
 
 
+def vertex_bounds(vertices):
+    """返回頂點的 (最小, 最大) 座標。"""
+    position = vertices[:, :3]
+    return position.min(axis=0), position.max(axis=0)
+
+
 class StaticBatches:
     """一類物件合併後的 VAO/VBO 與繪製清單。"""
 
-    def __init__(self, materials, vertex_arrays, attribute_sizes):
+    def __init__(self, materials, vertex_arrays, attribute_sizes, bounds=None):
         """
         materials: 每個物件的 (紋理 ID 或 None, 是否有 alpha)。
         vertex_arrays: 每個物件的世界座標頂點，形狀 (n, sum(attribute_sizes))，前三欄為位置。
         attribute_sizes: 依 location 順序的各屬性分量數，例如 (3, 3, 2)。
+        bounds: 每個物件的 vertex_bounds；省略時在此計算。
         """
-        low = np.array([v[:, :3].min(axis=0) for v in vertex_arrays])
-        high = np.array([v[:, :3].max(axis=0) for v in vertex_arrays])
+        low, high = np.array(bounds or [vertex_bounds(v) for v in vertex_arrays]).swapaxes(0, 1)
         plan = plan_batches(materials, low, high)
         cells = cull_cells(low, high)
         self.draws = []  # [(texture_id, has_alpha), ...]
