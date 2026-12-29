@@ -43,7 +43,9 @@ button kbd { display: block; margin-top: 3px; font: 11px/1 system-ui, sans-serif
 #lock-hint { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 4px 14px; font-size: 13px; opacity: .8; pointer-events: none; }
 /* 畫面窄時倒車放在上排,避免和左側按鈕重疊 */
 @media (max-width: 960px) { #pedals { flex-wrap: wrap; justify-content: flex-end; width: 188px; } #pedals #btn-reverse { height: 48px; } }
-@media (max-width: 640px) { #tools { flex-direction: column; } }
+@media (max-width: 960px) { #tools { flex-wrap: wrap;
+  max-width: calc(100vw - 232px - env(safe-area-inset-left) - env(safe-area-inset-right)); } }
+@media (max-width: 640px) and (orientation: portrait) { #tools { flex-direction: column; max-width: none; max-height: calc(100vh - 140px); } }
 #help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
   overflow: auto; padding: 18px 22px; background: rgba(18, 24, 32, .94); }
 #help h1 { margin: 0 0 8px; font-size: 20px; overflow-wrap: anywhere; }
@@ -59,9 +61,11 @@ button kbd { display: block; margin-top: 3px; font: 11px/1 system-ui, sans-serif
 #stations button { min-height: 44px; padding: 0 12px; touch-action: manipulation; }
 #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; background: #16202b; }
 [hidden] { display: none !important; }
+/* 按 H 或「隱藏」切換:info 只留速度與站名,none 全部隱藏 */
+body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[data-display="none"] #dash { display: none; }
 </style>
 </head>
-<body>
+<body data-display="all">
 <canvas id="view" aria-label="3D 場景"></canvas>
 <div id="dash" class="panel"><div id="speed">0 <small>km/h</small></div><div id="distance"></div><div id="station"></div></div>
 <div id="mapbox" class="panel"><canvas id="map" aria-label="小地圖"></canvas><div id="credit"></div></div>
@@ -74,6 +78,7 @@ button kbd { display: block; margin-top: 3px; font: 11px/1 system-ui, sans-serif
   <button id="btn-prev" type="button" aria-keyshortcuts="P">上一站<kbd>P</kbd></button>
   <button id="btn-next" type="button" aria-keyshortcuts="N">下一站<kbd>N</kbd></button>
   <button id="btn-pick" type="button" aria-keyshortcuts="T">選站<kbd>T</kbd></button>
+  <button id="btn-hide" type="button" aria-keyshortcuts="H">隱藏<kbd>H</kbd></button>
 </div>
 <div id="lock-hint" class="panel" hidden>按 Esc 顯示滑鼠</div>
 <div id="pedals">
@@ -95,6 +100,7 @@ button kbd { display: block; margin-top: 3px; font: 11px/1 system-ui, sans-serif
     <dt>N / P</dt><dd>跳到下一站/上一站</dd>
     <dt>T</dt><dd>選擇路線與車站</dd>
     <dt>M</dt><dd>開關小地圖</dd>
+    <dt>H</dt><dd>切換畫面:全部顯示/只留速度與站名/全部隱藏;觸控按「隱藏」,之後點一下畫面切換</dd>
     <dt>PgUp / PgDn</dt><dd>縮放小地圖</dd>
     <dt>F</dt><dd>開關光影(陰影與霧),不順時可關閉</dd>
     <dt>O</dt><dd>開關聲音</dd>

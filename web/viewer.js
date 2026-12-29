@@ -807,6 +807,12 @@ function bindInput(tram, view, effects, sounds, stations, track) {
     } else if (relock) { relock = false; lockMouse(); }
   };
   const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
+  // 畫面顯示分三段循環:全部 → 只留速度與站名 → 全部隱藏;各段隱藏哪些元件寫在 template.html 的樣式
+  const displays = ['all', 'info', 'none'];
+  const cycleDisplay = () => {
+    const { dataset } = document.body;
+    dataset.display = displays[(displays.indexOf(dataset.display) + 1) % displays.length];
+  };
   const keys = { KeyW: 'go', ArrowUp: 'go', KeyS: 'brake', ArrowDown: 'brake', KeyX: 'reverse' };
 
   addEventListener('keydown', event => {
@@ -815,6 +821,7 @@ function bindInput(tram, view, effects, sounds, stations, track) {
     if (event.repeat) return;
     if (event.code === 'KeyV') lookAhead();
     else if (event.code === 'KeyM') toggleMap();
+    else if (event.code === 'KeyH') cycleDisplay();
     else if (event.code === 'KeyT') togglePicker();
     else if (event.code === 'KeyR') { tram.distance = tram.speed = 0; lookAhead(); }
     else if (event.code === 'KeyN') jumpStation(1);
@@ -843,6 +850,7 @@ function bindInput(tram, view, effects, sounds, stations, track) {
   $('btn-pick').hidden = !picker.childElementCount;
   $('btn-pick').addEventListener('click', togglePicker);
   $('btn-map').addEventListener('click', toggleMap);
+  $('btn-hide').addEventListener('click', cycleDisplay);
   $('btn-fx').addEventListener('click', () => effects.toggle());
   $('btn-sound').addEventListener('click', () => sounds.toggle());
   $('btn-help').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
@@ -853,7 +861,7 @@ function bindInput(tram, view, effects, sounds, stations, track) {
 
   // 滑鼠:點一下鎖定,移動即可轉頭,Esc 解除;觸控,或瀏覽器不允許鎖定時,改用拖曳
   const canvas = $('view');
-  let pointer = null, lastX = 0, lastY = 0;
+  let pointer = null, lastX = 0, lastY = 0, startX = 0, startY = 0, tapping = false;
   const isLocked = () => document.pointerLockElement === canvas;
   const endDrag = () => { pointer = null; canvas.classList.remove('dragging'); };
   const lockMouse = async () => {
@@ -873,19 +881,24 @@ function bindInput(tram, view, effects, sounds, stations, track) {
   });
   canvas.addEventListener('pointerdown', event => {
     if (pointer !== null || isLocked()) return;
-    pointer = event.pointerId; lastX = event.clientX; lastY = event.clientY;
+    pointer = event.pointerId; lastX = startX = event.clientX; lastY = startY = event.clientY;
+    tapping = event.pointerType !== 'mouse';
     canvas.setPointerCapture(pointer); canvas.classList.add('dragging');
     if (event.pointerType === 'mouse' && event.button === 0) lockMouse();
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerId !== pointer || isLocked()) return;
+    if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) tapping = false;
     // 抓著景物拖動:往右拖,視線轉向左
     const perPixel = Math.PI / 2 / Math.max(400, Math.min(innerWidth, innerHeight));
     look((event.clientX - lastX) * perPixel, (event.clientY - lastY) * perPixel);
     lastX = event.clientX; lastY = event.clientY;
   });
   for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, event => {
-    if (event.pointerId === pointer) endDrag();
+    if (event.pointerId !== pointer) return;
+    endDrag();
+    // 按鈕隱藏後,觸控裝置點一下畫面切到下一段,才回得來
+    if (tapping && type === 'pointerup' && document.body.dataset.display !== 'all') cycleDisplay();
   });
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
