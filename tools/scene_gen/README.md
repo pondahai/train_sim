@@ -23,6 +23,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `dh_dem.py` | `dh_dem.json`(國土測繪中心等高線數化成 25 公尺格標高;參數:圖磚暫存資料夾);資料改了再跑 `dh.py` |
 | `dh_sta.py` | `輕軌站_竿蓁林.txt` 到 `輕軌站_崁頂.txt` 十站;`dh.py` 重跑後要再跑 |
 | `dh_town.py` | 參數 1:`街景_竿蓁林至淡金鄧公.txt`;參數 2:`街景_淡金鄧公至淡水行政中心.txt`;參數 3:`街景_淡水行政中心至崁頂.txt`(平面段,另含平交路口、藍海線岔線與工地)(道路、橋、溪流、房屋、樹、路燈、車輛);在 `dh_sta.py` 之後依序跑 1、2、3;再帶 Overpass JSON 檔會重新擷取 `dh_osm.json`、`dh_osm_2.json` 或 `dh_osm_3.json` |
+| `dh_dep.py` | `淡海機廠.txt`(崁頂站後方的機廠:股道、廠房、停放列車、場地圖)與 `textures/沿線/機廠_*.png`;資料在 `dh_dep.json`,房屋高度與外觀依介紹影片估計;`dh.py` 整平機廠範圍、`dh_town.py` 讓出範圍,改了 `dh_dep.json` 三支都要重跑 |
 | `dh_map.py` | `dh_map.json`、`dh_map_2.json`、`dh_map_3.json`(國土測繪中心電子地圖的房屋輪廓與車道位置、正射影像的樹林範圍;參數:圖磚暫存資料夾、第幾段);資料改了依序重跑 `dh.py`、`dh_sta.py`、`dh_town.py` |
 | `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `mq.py` | `民權西路站.txt`(地下月台、地面層大廳、對向軌道出站隧道)與 `室內_*.png` 貼圖;電扶梯、閘門的數量與位置是示意 |
@@ -31,7 +32,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `near.py` | `近軌_民權西路至淡水_校正.txt`(全線直結道床、第三軌護蓋、電纜架、隔音板、電纜溝、圍籬、灌木、綠帶、號誌)與貼圖;參數 `--tex` 只重畫貼圖 |
 | `gnd.py` | `軌旁_北投至淡水.txt`(枕木、草地、行道樹、紅樹林、泥灘)與貼圖 |
 | `snd.py` | `聲音_民權西路至淡水_校正.txt`(沿線音源) |
-| `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`、`天空_紅樹林.png`(後者是前者加畫淡江大橋遠景,淡海輕軌紅樹林到竿蓁林用);遠山輪廓依 `horizon2.json`、`horizon3.json` |
+| `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`、`天空_紅樹林.png`(後者是前者加畫淡江大橋遠景,淡海輕軌紅樹林到竿蓁林用)、`天空_淡海.png`(淡水行政中心到崁頂用,只重做這張帶參數 `淡海`);遠山輪廓依 `horizon2.json` 到 `horizon4.json` |
 | `ter.py` | `地形_紅樹林.txt` 與兩個高度格檔(`地形_紅樹林_高度.txt` 樹林坡面、`地形_淡水街區_高度.txt` 淡水站周圍街區),並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供,淡水站 500 公尺內依等高線、850 公尺外依 SRTM;需要保持平地的獨立場景列在 `ground.py` 的 `FLAT` |
 | `park.py` | `圓山摩天輪.txt`、`圓山旋轉木馬.txt`(各自獨立,可單獨開啟)、`圓山兒童樂園_草地.txt` 與 `樂園_*.png` 貼圖;平面大小取自 OSM,高度依照片估算,樹是示意;參數 `--tex` 只重畫貼圖 |
 | `shell.py` | `淡水殼牌倉庫.txt`(獨立場景:兩座紅磚倉庫、製罐工廠、油槽遺址、支線遺址)與 `殼牌_*.png` 貼圖;平面取自 OSM,高度、門窗與樹是示意;參數 `--tex` 只重畫貼圖 |
@@ -73,7 +74,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 `lay.py` 會依房屋分布決定地面是市區還是草地,`hs.py` 改了之後要再跑一次 `lay.py`。
 
-`north.json`、`stq.json`、`dep.json`、`lrt.json`、`dh.json`、`dh_osm.json`、`dh_osm_2.json`、`dh_osm_3.json`、`yh.json`、`kl.json`、`yp.json`、`gdp.json`、`ys.json`、`pac.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
+`north.json`、`stq.json`、`dep.json`、`lrt.json`、`dh.json`、`dh_osm.json`、`dh_osm_2.json`、`dh_osm_3.json`、`dh_dep.json`、`yh.json`、`kl.json`、`yp.json`、`gdp.json`、`ys.json`、`pac.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
 `guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`yp_dem.json` 是 20 公尺格的高程,`yp_contour.json` 是圓山西側的等高線(國土測繪中心,目視數化),`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
 

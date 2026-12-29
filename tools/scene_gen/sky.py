@@ -1,10 +1,13 @@
-"""北投以北的兩張天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站)。
+"""北投以北的天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站)、
+天空_紅樹林.png(加畫淡江大橋)、天空_淡海.png(淡海輕軌淡水行政中心站到崁頂,觀景點在淡海新市鎮站附近)。
+參數:只做檔名含這個字的圖,不給就全部重做。
 
-遠山輪廓依 NASA SRTM(公有領域,horizon2.json、horizon3.json)由觀景點推算,顏色、水面與市區剪影為示意。
+遠山輪廓依 NASA SRTM(公有領域,horizon2.json 到 horizon4.json)由觀景點推算,顏色、水面與市區剪影為示意。
 圖寬對應方位:u=0 正南、0.25 正東、0.5 正北、0.75 正西;圖高中央是地平線。
 """
 import json
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -33,8 +36,8 @@ def texture():
     return out
 
 
-def make(name, data, river, city):
-    """river、city:(方位起, 方位訖) 度,由北順時針;city 為遠方市區剪影。"""
+def make(name, data, river, city, eye=EYE, coast=None):
+    """river、city:(方位起, 方位訖) 度,由北順時針;city 為遠方市區剪影。coast=(方位起, 方位訖, 距離):地平線以下依高程資料的海岸距離分成海面與陸地,這個方位範圍是河口。"""
     d = json.load(open(os.path.join(HERE, data)))
     azimuth = (180 - 360 * (np.arange(W) + .5) / W) % 360
     rows = np.arange(H)[:, None]
@@ -45,14 +48,14 @@ def make(name, data, river, city):
     source = np.append(d["azimuth"], 360.0)
     for distance, heights in reversed(list(zip(d["distance"], d["h"]))):
         ridge = np.interp(azimuth, source, np.append(heights, heights[0]))
-        ridge = np.maximum(ridge - EYE, 0) * (1 + .035 * fbm(W, 5, 40)) + (ridge > 25) * 4 * fbm(W, 4, 300)
+        ridge = np.maximum(ridge - eye, 0) * (1 + .035 * fbm(W, 5, 40)) + (ridge > (50 if coast else 25)) * 4 * fbm(W, 4, 300)
         angle = np.degrees(np.arctan2(ridge - distance ** 2 / 1.5e7, distance))
         crest = H / 2 - angle / 180 * H
         depth = np.clip(rows - crest, 0, None)
         far = 1 - np.exp(-distance / 11000)
         shade = 1 + .13 * grain + .10 * np.clip(1 - depth / 30, 0, 1) - .10 * np.clip(depth / 60, 0, 1)
         color = FOREST * shade[..., None] * (1 - far) + HAZE * np.array((.86, .93, 1.0)) * far
-        cover = (np.clip(rows - crest + .5, 0, 1) * (angle > .05))[..., None]
+        cover = (np.clip(rows - crest + .5, 0, 1) * (angle > (.12 if coast else .05)))[..., None]
         image = image * (1 - cover) + color * cover
     # 遠方市區
     inside = lambda a, b: ((azimuth - a) % 360) < ((b - a) % 360)
@@ -73,23 +76,40 @@ def make(name, data, river, city):
     water = np.array((112, 152, 158.)) + (HAZE - (112, 152, 158)) * np.clip(1 - (rows - H / 2) / 40, 0, 1)[..., None] * .7
     blend = np.convolve(np.r_[[inside(*river)[-1]] * 20, inside(*river), [inside(*river)[0]] * 20].astype(float), np.ones(41) / 41, "valid")[None, :, None]
     below = ground * (1 - blend) + water * blend
+    if coast:                                                         # 每個方位的海岸在地平線下幾度,沿方位平滑
+        heights, distance = np.array(d["h"], float), np.array(d["distance"])
+        shore = []
+        for bearing, column in zip(d["azimuth"], heights.T):
+            last = np.flatnonzero(column > 1)
+            last = distance[last[-1]] * 1.15 if len(last) else distance[0] * .8
+            if coast[0] < bearing < coast[1]:                         # 河口:對岸有陸地,近岸距離直接給
+                last = coast[2]
+            shore.append(np.degrees(np.arctan(eye / last)) if last < 9000 else 0)
+        shore = np.interp(azimuth, source, np.append(shore, shore[0]))
+        width = W // 90
+        shore = np.convolve(np.r_[shore[-width:], shore, shore[:width]], np.hanning(2 * width + 1) / width, "valid")
+        shore = shore * (1 + .05 * fbm(W, 5, 25)) / 180 * H
+        land = np.clip(rows - H / 2 - shore + .5, 0, 1)[..., None]
+        field = np.array((126, 146, 104.)) + (HAZE - (126, 146, 104)) * np.exp(-(rows - H / 2) / 12.0).clip(0, 1)[..., None] * .4
+        sea = np.array((98, 142, 158.)) + (HAZE - (98, 142, 158)) * np.exp(-(rows - H / 2) / 9.0).clip(0, 1)[..., None] * .5
+        below = field * land + sea * (1 - land)
     image = np.where((rows >= H / 2)[..., None], below, image)
     image += rng.normal(0, .8, (H, W, 1))
     Image.fromarray(np.clip(image, 0, 255).astype("uint8")).save(os.path.join("textures", name), optimize=True)
-    print(name, "山頂仰角", max(np.degrees(np.arctan((max(h) - EYE) / r)) for r, h in zip(d["distance"], d["h"])).round(1))
+    print(name, "山頂仰角", max(np.degrees(np.arctan((max(h) - eye) / r)) for r, h in zip(d["distance"], d["h"])).round(1))
 
 
-def bridge(source, name, lat, lon, eye):
+def bridge(source, name, lat, lon, eye, first=280, last=316, high=48):
     """
-    在 source 上加畫淡江大橋的遠景,存成 name;lat、lon、eye(海拔)是觀景點。
+    在 source 上加畫淡江大橋的遠景,存成 name;lat、lon、eye(海拔)是觀景點;first、last 是放大繪製的方位範圍。
     兩端與橋塔座標: © OpenStreetMap contributors (ODbL);主跨 450、背跨 175、塔高 211 公尺依新聞報導,橋面高度為估計。
     """
     south, tower, north = (25.1676, 121.4142), (25.17558, 121.41782), (25.1798, 121.4195)
     metres = lambda p: np.array(((p[1] - lon) * 111320 * np.cos(np.radians(lat)), (p[0] - lat) * 110770))
     a, t, b = map(metres, (south, tower, north))
     zoom, deck, peak = 8, 26.0, 205.0
-    left = int(((180 - 316) % 360) / 360 * W)                   # 只放大方位 280 到 316 度這一塊
-    wide, high, top = int(36 / 360 * W), 48, H // 2 - 44
+    left = int(((180 - last) % 360) / 360 * W)                  # 只放大橋附近這一塊
+    wide, top = int((last - first) / 360 * W), H // 2 - high + 4
     layer = Image.new("L", (wide * zoom, high * zoom), 0)
     draw = ImageDraw.Draw(layer)
 
@@ -118,6 +138,12 @@ def bridge(source, name, lat, lon, eye):
 
 
 if __name__ == "__main__":
-    make("天空_關渡平原.png", "horizon2.json", (230, 290), (100, 235))
-    make("天空_淡水河.png", "horizon3.json", (150, 340), (130, 185))
-    bridge("天空_淡水河.png", "天空_紅樹林.png", 25.1554, 121.4589, 17.0)      # 淡海輕軌紅樹林站看出去
+    wanted = sys.argv[1] if len(sys.argv) > 1 else ""
+    if not wanted:
+        make("天空_關渡平原.png", "horizon2.json", (230, 290), (100, 235))
+        make("天空_淡水河.png", "horizon3.json", (150, 340), (130, 185))
+        bridge("天空_淡水河.png", "天空_紅樹林.png", 25.1554, 121.4589, 17.0)      # 淡海輕軌紅樹林站看出去
+    if wanted in "天空_淡海.png":
+        rng = np.random.default_rng(41)
+        make("天空_淡海.png", "horizon4.json", (200, 20), (150, 196), 38.0, (198, 238, 2300))
+        bridge("天空_淡海.png", "天空_淡海.png", 25.19557, 121.43279, 38.0, 200, 236, 80)

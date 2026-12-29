@@ -84,6 +84,8 @@ DETAILED = {"V02": (857.0, 904.0), "V03": (1780.0, 1841.0), "V04": (2777.0, 2839
             "V06": (3860.0, 3923.0), "V07": (4698.0, 4743.0), "V08": (5429.0, 5466.0),
             "V09": (6019.0, 6057.0), "V10": (6665.0, 6702.0), "V11": (7289.0, 7326.0)}   # 由 dh_sta.py 製作的車站:月台起訖里程(OSM)
 PASSAGES = 2831.0, 3405.0, 3912.0, 4697.5       # V04 到 V07 橫向連通道的里程(航照)
+DEPOT_CROSSING = 8393.6, 14990.9, 10.0            # 機廠前新市六路口的黃色鋪面(dh_dep.py 畫):中心、這個半徑內不畫柏油
+DEPOT_MARGIN = 6.0, 42.0                         # 淡海機廠平台:範圍外幾公尺內整平、多遠回到原地勢
 SEAM = 690.0                                     # 這個里程以後,軌道兩旁改用自己的地形
 FLOOR, GROUND_END = 4850.0, 5119.0               # 開始下坡、落到平面的里程(後者依 OSM)
 BUFFER = 24.0                                    # 紅樹林站止衝擋的里程,軌道從這裡開始
@@ -664,6 +666,22 @@ def streams():
             yield (points, 11.0, 3.6) if item["name"] == "公司田溪" else (points, 9.0, 2.6)
 
 
+def depot_distance(points):
+    """離淡海機廠範圍(dh_dep.json 的 ring)多遠,範圍內是 0"""
+    ring = np.array(json.load(open(SP + "/dh_dep.json", encoding="utf-8"))["ring"])
+    points = np.atleast_2d(np.asarray(points, float))
+    inside, near = np.zeros(len(points), bool), np.full(len(points), np.inf)
+    for a, b in zip(ring, np.roll(ring, -1, 0)):
+        side = b - a
+        if not side.any():
+            continue
+        t = np.clip((points - a) @ side / (side @ side), 0, 1)
+        near = np.minimum(near, np.hypot(*(points - a - t[:, None] * side).T))
+        if a[1] != b[1]:
+            inside ^= ((a[1] > points[:, 1]) != (b[1] > points[:, 1])) & (points[:, 0] < side[0] * (points[:, 1] - a[1]) / side[1] + a[0])
+    return np.where(inside, 0, near)
+
+
 @functools.lru_cache(1)
 def heights():
     """整片坡面的高度格,以及要畫出來的格點"""
@@ -693,6 +711,9 @@ def heights():
     base = np.where(stations[index].reshape(gx.shape) > GROUND_END, road(stations[index].reshape(gx.shape)) - 0.35, base)
     weight = 1 - ground._ease(near.reshape(gx.shape), 26, 70)
     height = np.where(has, old - 0.05, height * (1 - weight) + base * weight)
+    depot = depot_distance(flat).reshape(gx.shape)               # 淡海機廠平台,與軌道終點同高
+    weight = np.where(has, 0, 1 - ground._ease(depot, *DEPOT_MARGIN))
+    height = height * (1 - weight) + (yt(LENGTH) - 0.4) * weight
     for line, reach, depth in streams():                        # 溪流:離中線 reach 公尺內的格點往下挖
         away = cKDTree(line).query(flat)[0].reshape(gx.shape)
         height = np.where(~has & (away < reach), height - depth * (1 - ground._ease(away, reach * 0.55, reach)), height)
@@ -737,6 +758,8 @@ def land():
         close = cKDTree(spots).query(np.c_[gx.ravel(), gz.ravel()])[0].reshape(gx.shape) < 22
         built = {1: (s < 960) & (s > SEAM - 40), 2: (s > 3090) & (s < 5150), 3: (s >= 5150) & (s < 5880)}[number]
         town |= built & (close | (d < 30)) & ~wood
+    depot = depot_distance(np.c_[gx.ravel(), gz.ravel()]).reshape(gx.shape) < 8
+    wood &= ~depot
     chainage = OUT[OUT_TREE.query(np.c_[gx.ravel(), gz.ravel()])[1], 0].reshape(gx.shape)
     for title, visible in (("地形_淡海輕軌", show), ("地形_淡海輕軌_南段", show & (chainage < SHARED_END + 60))):
         terrain_files(title, height, visible, wood, town)
@@ -856,11 +879,12 @@ def main():
     track = [BEGIN]
     back = float(IN[IN_TREE.query(at(BUFFER)[0])[1], 0])
     for title, route, first, last in (("紅樹林往崁頂", D["out"], BUFFER, None), ("崁頂往紅樹林", D["in"], 0.0, back)):
-        near, away = "skydome 天空_紅樹林.png", "skydome 天空_淡水河.png"      # 前者畫有淡江大橋,在竿蓁林站頂棚下切換
+        skies = ["skydome 天空_%s.png" % k for k in ("紅樹林", "淡水河", "淡海")]   # 各以當地為觀景點,在竿蓁林、淡水行政中心兩站的頂棚下切換
         if route is D["in"]:
-            near, away = away, near
-        begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], away)])
-        track += ["#" + title, begin, near] + rows
+            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[0]), (STATIONS[6][2], skies[1])])
+        else:
+            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[1]), (STATIONS[6][2], skies[2])])
+        track += ["#" + title, begin, skies[2] if route is D["in"] else skies[0]] + rows
     track.append(END)
     if os.path.exists(MAIN):
         text = open(MAIN, encoding="utf-8").read()

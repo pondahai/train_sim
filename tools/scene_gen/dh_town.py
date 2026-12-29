@@ -87,6 +87,11 @@ def nearest(p):
 
 
 # --- 矩形工具:(x, z, 寬, 深, 角度),角度與 building 的 ry 相同 ---
+def in_depot(p, grow=0.0):
+    """淡海機廠範圍內的東西都由 dh_dep.py 產生"""
+    return LEVEL and bool(dh.depot_distance(p)[0] <= grow)
+
+
 def corners(x, z, w, d, ry, grow=0.0):
     r = math.radians(ry)
     w, d = w / 2 + grow, d / 2 + grow
@@ -475,7 +480,7 @@ def raised(rows, p, q, y, width):
 
 
 def branch(rows):
-    """往藍海線的三角線、站前橫渡線與崁頂站後往機廠的軌道(OSM);只供觀看"""
+    """往藍海線的三角線、站前橫渡線(OSM);只供觀看,崁頂站後的機廠由 dh_dep.py 產生"""
     rows.append("#岔線軌道")
     end, heading = dh.at(dh.LENGTH)
     ahead = np.array((math.cos(heading), math.sin(heading)))
@@ -491,19 +496,18 @@ def branch(rows):
                 beyond = float((m - end) @ ahead)
                 main = min(((*tree.query(m), line) for tree, line in ((dh.OUT_TREE, dh.OUT), (dh.IN_TREE, dh.IN))), key=lambda k: k[0])
                 turn = math.atan2(*(q - p)[::-1]) - main[2][main[1], 3]
-                if distance > 200 or main[0] < 0.9 and abs(math.sin(turn)) < 0.06 and beyond < 0.5 or s < 6060:   # 正線由引擎畫
+                if distance > 200 or beyond > 0.5 or main[0] < 0.9 and abs(math.sin(turn)) < 0.06 or s < 6060:   # 正線由引擎畫
                     continue
                 y = []
                 for r in (p, q):
                     far, k = nearest(r)
                     lift = bridge_height(r)
-                    y.append(float(ground_at(*r)) + 0.22 if beyond > 0.5 else dh.yt(k) if far < 14 else (float(road(6105)) if lift is None else lift) - SURFACE)
-                paved = beyond <= 0.5 and on_apron(m)
+                    y.append(dh.yt(k) if far < 14 else (float(road(6105)) if lift is None else lift) - SURFACE)
+                paved = on_apron(m)
                 if not paved:
-                    low = 0.025 if beyond <= 0.5 and distance < 14 else 0  # 橫渡線的道床壓在正線道床下面
+                    low = 0.025 if distance < 14 else 0  # 橫渡線的道床壓在正線道床下面
                     beam(rows, p, q, y[0] - 0.4, y[1] - 0.4, 2.6, 0.4 + 0.135 - low, "沿線/輕軌道床.png", "0 0 0 2 4 %.2f" % (3 * size / n / 2.8))
-                    if beyond <= 0.5:
-                        raised(rows, p, q, y, 2.9)
+                    raised(rows, p, q, y, 2.9)
                 d = (q - p) / math.hypot(*(q - p))
                 side = np.array((d[1], -d[0])) * 0.75
                 for k in (-1, 1):
@@ -559,7 +563,7 @@ def side_roads(rows):
                 p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
                 m = (p + q) / 2
                 distance, s = nearest(m)
-                if distance > SIDE or not SEAMED < s < LAST + 30:
+                if distance > SIDE or not SEAMED < s < LAST + 30 or in_depot(m) or LEVEL and math.hypot(*(m - dh.DEPOT_CROSSING[:2])) < dh.DEPOT_CROSSING[2]:
                     continue
                 if LEVEL and s < dh.LENGTH - 0.5 and (LANES["east"](s) - LANE / 2 < side_of(m, s) < LANES["west"](s) + LANE / 2 or not item["name"] and distance < 20):
                     continue                                     # 軌道帶與主車道由 main_road、level_median 畫
@@ -790,7 +794,7 @@ def houses(rows):
     for ring, levels, kind, name, number in queue:
         center = np.mean(ring, axis=0)
         distance, s = nearest(center)
-        if distance > SIDE or not SEAMED < s < LAST + 40:
+        if distance > SIDE or not SEAMED < s < LAST + 40 or in_depot(center, 1.0):
             continue
         area, parts = split(ring)
         left = float((center - dh.at(s)[0]) @ np.array((math.sin(dh.at(s)[1]), -math.cos(dh.at(s)[1]))))
@@ -804,6 +808,8 @@ def houses(rows):
             continue
         key = zlib.crc32(("%.0f,%.0f" % tuple(center)).encode())
         floors, style = guess(area, s, left, distance, key) if SECTION == 1 else (guess_level if LEVEL else guess_north)(area, s, left, kind, name, key)
+        if LEVEL and not in_depot(center) and (center - dh.at(dh.LENGTH)[0]) @ (np.cos(dh.at(dh.LENGTH)[1]), np.sin(dh.at(dh.LENGTH)[1])) > 22:
+            floors, style = (1, "factory") if area > 330 or key % 3 == 0 else (2 + key % 2, "house")   # 新市六路以北、機廠周圍都是矮房子
         try:
             floors = max(1, round(float(levels)))
             count["有樓層"] += 1
@@ -855,7 +861,7 @@ def trees(rows):
             p = off(s, left) + rng.uniform(-3, 3, 2)
             distance, _ = nearest(p)
             i, j = int((p[0] - MAP["wood"]["x"]) / 10 + 0.5), int((p[1] - MAP["wood"]["z"]) / 10 + 0.5)
-            if not (0 <= j < wood.shape[0] and 0 <= i < wood.shape[1]) or not wood[j, i] or distance < 17:
+            if not (0 <= j < wood.shape[0] and 0 <= i < wood.shape[1]) or not wood[j, i] or distance < 17 or in_depot(p, 4.0):
                 continue
             c = corners(*p, 3.4, 3.4, 0)
             if SOLID.hit(c) or PAVED.hit(c):
