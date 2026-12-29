@@ -54,6 +54,8 @@ COPLANAR_TOLERANCE = 0.002  # 兩個面的距離小於此值即視為共面（�
 WEB_CULL_CELL = 500.0  # 網頁視野剔除的分區邊長
 MAX_COPLANAR_LEVEL = 20
 STATION_RADIUS = 40.0  # 軌道離站名看板中心多近才算經過該站（世界單位）
+POSITION_SCALE = 2000  # 頂點座標每公尺的格數,取整誤差最多 0.25 公釐
+UV_SCALE = 16384
 SKYBOX_SUFFIXES = ("px", "nx", "py", "ny", "pz", "nz")
 
 
@@ -80,6 +82,51 @@ class BinaryPack:
 
     def to_bytes(self):
         return b"".join(self._chunks)
+
+
+# --- 精簡存放 ---
+# 相鄰頂點的數值很接近:先換成整數、只記與前一列的差,再把各位元組分開排列,gzip 才壓得小。
+# 還原在 web/viewer.js 的 createReader。
+def _byte_planes(rows):
+    rows = np.ascontiguousarray(rows)
+    return rows.view(np.uint8).reshape(len(rows), rows.shape[1] * rows.itemsize).T.tobytes()
+
+
+def _pack_numbers(geometry, rows, scale):
+    """存放 (n, 欄數) 的數值,精度為 1/scale;數值太大時自動降低精度,避免超出 32 位元。"""
+    rows = np.asarray(rows, dtype=np.float64)
+    largest = float(np.abs(rows).max()) if rows.size else 0.0
+    if largest * scale > 2 ** 29:
+        scale = 2 ** 29 / largest
+    grid = np.round(rows * scale).astype(np.int64)
+    steps = np.diff(grid, axis=0, prepend=np.zeros((1, grid.shape[1]), dtype=np.int64))
+    zigzag = np.where(steps < 0, -2 * steps - 1, 2 * steps).astype("<u4")  # 正負交錯編號,小的差值高位元組才會是 0
+    return {"data": geometry.add(_byte_planes(zigzag)), "width": grid.shape[1], "scale": scale}
+
+
+def _pack_small(geometry, rows):
+    """存放 (n, 欄數) 的 int8,完全不失真。"""
+    steps = np.diff(rows.astype(np.int16), axis=0, prepend=np.zeros((1, rows.shape[1]), dtype=np.int16))
+    return {"data": geometry.add(_byte_planes(steps.astype(np.int8))), "width": rows.shape[1]}
+
+
+def _unique_corners(geometry, *columns):
+    """
+    每兩個三角形(6 個頂點)一組,組內重複的頂點只留一個。
+    返回 (每列是否保留, 還原方式);還原方式的 patterns 是每種組合裡各頂點取第幾個保留的頂點。
+    """
+    rows = np.concatenate(columns, axis=1)
+    size = 6 if len(rows) % 6 == 0 else 3
+    groups = rows.reshape(len(rows) // size, size, rows.shape[1])
+    first = np.tile(np.arange(size), (len(groups), 1))
+    for i in range(1, size):
+        for j in range(i - 1, -1, -1):
+            first[(groups[:, i] == groups[:, j]).all(axis=1), i] = j
+    patterns, which = np.unique(first, axis=0, return_inverse=True)
+    # 6 個頂點最多只有 203 種組合,一個位元組放得下
+    kept = first == np.arange(size)
+    ranks = [[sorted(set(pattern)).index(corner) for corner in pattern] for pattern in patterns.tolist()]
+    return kept.ravel(), {"patterns": ranks, "which": geometry.add(which.ravel().astype(np.uint8))}
 
 
 # --- 紋理 ---
@@ -235,13 +282,15 @@ def _export_objects(scene, textures, geometry):
         normals = np.empty((len(merged), 4), dtype=np.int8)  # 第四欄是共面層級
         normals[:, 3] = np.repeat(levels[order], [len(arrays[i]) for i in order])
         normals[:, :3] = np.round(np.clip(merged[:, 3:6], -1, 1) * 127)
+        kept, corners = _unique_corners(geometry, merged[:, :3].astype(np.float32), normals, merged[:, 6:8].astype(np.float32))
         exported.append({
             "kind": attr,
             "color": list(fallback_color),
             "zones": zones,  # 每區的包圍球 [x, y, z, 半徑] 與 [起始頂點, 頂點數, 紋理編號]
-            "position": geometry.add(merged[:, :3].astype(np.float32)),
-            "normal": geometry.add(normals),
-            "uv": geometry.add(merged[:, 6:8].astype(np.float32)),
+            "corners": corners,
+            "position": _pack_numbers(geometry, merged[kept, :3], POSITION_SCALE),
+            "normal": _pack_small(geometry, normals[kept]),
+            "uv": _pack_numbers(geometry, merged[kept, 6:8], UV_SCALE),
         })
     return exported
 
@@ -317,11 +366,14 @@ def _export_track(track, geometry):
             rows = rows[::-1] * [-1, 1, 1, 1, -1, -1] + [start + stop, 0, 0, 0, 0, 0]
         travel.append(rows)
     empty = np.zeros((0, 3), dtype=np.float32)
+    ballast = np.concatenate(ballast) if ballast else empty
+    kept, corners = _unique_corners(geometry, ballast)
     return {
         "length": float(track.total_length),
         "path": geometry.add((np.concatenate(travel) if travel else path).astype(np.float32)),
-        "ballast": geometry.add(np.concatenate(ballast) if ballast else empty),
-        "rails": geometry.add(np.concatenate(rails) if rails else empty),
+        "ballastCorners": corners,
+        "ballast": _pack_numbers(geometry, ballast[kept], POSITION_SCALE),
+        "rails": _pack_numbers(geometry, np.concatenate(rails) if rails else empty, POSITION_SCALE),
         "branches": branches,
         "breaks": [round(float(route[0]), 3) for route in routes[1:]],  # 軌道不相接處的里程，把整條里程分成數條路線
         "ballastColor": list(renderer.BALLAST_COLOR),
@@ -348,8 +400,8 @@ def _export_background(info, textures):
 
 
 # --- 小地圖 ---
-def _footprints(scene):
-    """建築與屋頂在地面的投影輪廓 [[x, z, x, z, ...], ...]。"""
+def _footprints(scene, geometry):
+    """建築與屋頂在地面的投影輪廓:所有輪廓的點 (x, z) 接成一串,sizes 是每個輪廓的點數。"""
     outlines = []
     for attr in ("buildings", "gableroofs", "flexroofs"):
         world_vertices = next(spec[1] for spec in OBJECT_SPECS if spec[0] == attr)
@@ -365,8 +417,11 @@ def _footprints(scene):
             except Exception:
                 continue  # 無法計算的物件已在匯出幾何時警告
             if hull is not None and len(hull) >= 3:
-                outlines.append([round(float(c), 2) for p in hull for c in p[:2]])
-    return outlines
+                outlines.append(np.array([p[:2] for p in hull], dtype=float))
+    return {
+        "sizes": [len(outline) for outline in outlines],
+        "points": _pack_numbers(geometry, np.concatenate(outlines) if outlines else np.zeros((0, 2)), 100),
+    }
 
 
 def _export_maps(scene, images):
@@ -526,7 +581,7 @@ def build_html(scene, title, external=None):
         "textures": textures.entries,
         "backgrounds": [[float(d), _export_background(info, textures)] for d, info in _travel_backgrounds(_split_routes(scene.track), backgrounds)],
         "maps": _export_maps(scene, images),
-        "footprints": _footprints(scene),
+        "footprints": _footprints(scene, geometry),
         "credit": "© OpenStreetMap contributors" if _uses_osm(scene) else "",
     }
     if not meta["objects"] and not scene.track.segments:

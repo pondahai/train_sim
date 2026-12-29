@@ -38,7 +38,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const headerLength = new DataView(sceneBuffer).getUint32(0, true);
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sceneBuffer, 4, headerLength)));
   const floats = ([offset, size]) => new Float32Array(sceneBuffer, 4 + headerLength + offset, size / 4);
-  const bytes = ([offset, size]) => new Int8Array(sceneBuffer, 4 + headerLength + offset, size);
+  const read = createReader(sceneBuffer, 4 + headerLength);
   const loadImage = ([offset, size]) => new Promise((resolve, reject) => {
     const image = new Image();
     const url = URL.createObjectURL(new Blob([imageBytes.subarray(offset, offset + size)], { type: 'image/webp' }));
@@ -72,15 +72,15 @@ export async function start(THREE, sceneBuffer, imageBytes) {
 
   const sky = createSky(THREE, meta, textures, effects.setHorizon);
   scene.add(sky.group);
-  addTrack(THREE, scene, meta.track, floats);
-  for (const object of meta.objects) scene.add(...createObject(THREE, object, meta.textures, textures, floats, bytes));
+  addTrack(THREE, scene, meta.track, read);
+  for (const object of meta.objects) scene.add(...createObject(THREE, object, meta.textures, textures, read));
 
   const route = createRoute(meta, floats);
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
   const sounds = createSounds(meta.sounds, sceneBuffer, 4 + headerLength);
   const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track);
-  const minimap = createMinimap(meta, route, await Promise.all(meta.maps.map(async map => cutMap(await loadImage(map.image), map))));
+  const minimap = createMinimap(meta, read.outlines(meta.footprints), route, await Promise.all(meta.maps.map(async map => cutMap(await loadImage(map.image), map))));
   $('credit').textContent = meta.credit;
   const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
   for (const [title, author, source, license, licenseUrl, changes] of meta.sounds.credits) {
@@ -138,6 +138,46 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   $('help').hidden = false;
   $('btn-start').focus();
   window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, draw }; // 供除錯與自動測試使用
+}
+
+// 還原 web_export.py「精簡存放」的資料:數值是與前一列的差,各位元組分開排列
+function createReader(buffer, base) {
+  const numbers = ({ data: [offset, size], width, scale }) => {
+    const source = new Uint8Array(buffer, base + offset, size), count = size / 4 / width;
+    const out = new Float32Array(count * width);
+    for (let column = 0; column < width; column++) {
+      const a = column * 4 * count, b = a + count, c = b + count, d = c + count;
+      for (let i = 0, value = 0, o = column; i < count; i++, o += width) {
+        const step = source[a + i] | source[b + i] << 8 | source[c + i] << 16 | source[d + i] << 24;
+        value += step >>> 1 ^ -(step & 1);
+        out[o] = value / scale;
+      }
+    }
+    return out;
+  };
+  const small = ({ data: [offset, size], width }) => {
+    const source = new Int8Array(buffer, base + offset, size), count = size / width, out = new Int8Array(size);
+    for (let column = 0; column < width; column++) {
+      for (let i = 0, value = 0, o = column; i < count; i++, o += width) out[o] = value += source[column * count + i];
+    }
+    return out;
+  };
+  // 依每組的組合把合併過的頂點展開回來
+  const expand = ({ patterns, which: [offset, size] }, source, width) => {
+    const which = new Uint8Array(buffer, base + offset, size), kept = patterns.map(pattern => Math.max(...pattern) + 1);
+    const out = new source.constructor(size * (patterns[0]?.length ?? 0) * width);
+    for (let i = 0, from = 0, o = 0; i < size; i++) {
+      for (const corner of patterns[which[i]]) for (let k = 0; k < width; k++) out[o++] = source[from + corner * width + k];
+      from += kept[which[i]] * width;
+    }
+    return out;
+  };
+  const outlines = ({ sizes, points }) => {
+    const all = numbers(points);
+    let from = 0;
+    return sizes.map(size => all.subarray(from, from += size * 2));
+  };
+  return { numbers, small, expand, outlines };
 }
 
 const REVERSE_SPEED = 25 / 3.6; // 倒車按鈕的最高速度(m/s);滾輪不受此限
@@ -292,13 +332,13 @@ function createMaterial(THREE, options, ambientScale = 1, sunlitScale = 1) {
   return material;
 }
 
-function createObject(THREE, object, entries, textures, floats, bytes) {
-  const normals = new THREE.InterleavedBuffer(bytes(object.normal), 4);
+function createObject(THREE, object, entries, textures, read) {
+  const normals = new THREE.InterleavedBuffer(read.expand(object.corners, read.small(object.normal), 4), 4);
   const attributes = {
-    position: new THREE.BufferAttribute(floats(object.position), 3),
+    position: new THREE.BufferAttribute(read.expand(object.corners, read.numbers(object.position), 3), 3),
     normal: new THREE.InterleavedBufferAttribute(normals, 3, 0, true),
     level: new THREE.InterleavedBufferAttribute(normals, 1, 3, false),
-    uv: new THREE.BufferAttribute(floats(object.uv), 2),
+    uv: new THREE.BufferAttribute(read.expand(object.corners, read.numbers(object.uv), 2), 2),
   };
   const materials = [], materialOf = new Map();
   const materialIndex = texture => {
@@ -328,7 +368,7 @@ function createObject(THREE, object, entries, textures, floats, bytes) {
   });
 }
 
-function addTrack(THREE, scene, track, floats) {
+function addTrack(THREE, scene, track, read) {
   const add = (object, name, receiveShadow = false) => { object.name = name; object.receiveShadow = receiveShadow; object.frustumCulled = false; object.matrixAutoUpdate = false; scene.add(object); };
   const withUpNormals = positions => {
     const geometry = new THREE.BufferGeometry();
@@ -338,7 +378,7 @@ function addTrack(THREE, scene, track, floats) {
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     return geometry;
   };
-  const ballast = floats(track.ballast), rails = floats(track.rails);
+  const ballast = read.expand(track.ballastCorners, read.numbers(track.ballast), 3), rails = read.numbers(track.rails);
   if (!ballast.length) return;
   add(new THREE.Mesh(withUpNormals(ballast), createMaterial(THREE, { color: new THREE.Color(...track.ballastColor) }, AMBIENT_SCALE.track)), 'ballast', true);
 
@@ -488,12 +528,12 @@ async function cutMap(image, { leftX, topZ, width, height }) {
   return result;
 }
 
-function createMinimap(meta, route, maps) {
+function createMinimap(meta, footprints, route, maps) {
   const canvas = $('map'), context = canvas.getContext('2d');
   const branches = new Path2D(), mains = [];
   // 輪廓依位置分塊:全線有數萬個,放進同一條 Path2D 時建立很慢,每次也得全部描邊
   const blocks = new Map();
-  for (const outline of meta.footprints) {
+  for (const outline of footprints) {
     const key = `${Math.floor(outline[0] / FOOTPRINT_BLOCK)},${Math.floor(outline[1] / FOOTPRINT_BLOCK)}`;
     if (!blocks.has(key)) blocks.set(key, { path: new Path2D(), minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
     const block = blocks.get(key);
