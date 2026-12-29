@@ -422,7 +422,7 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 | 種類 | 規則 | 指令 |
 | --- | --- | --- |
 | 全線設定 | 同一項目第一個生效，後面的忽略並提示，主場景因此優先於匯入的子場景 | `map`、`latlon`、`vehiclesound`、`vvvfnotes`、`vvvfmodes` |
-| 狀態 | 從寫的那一行起往後生效，直到下一個同類指令；`import` 結束後還原成匯入前的狀態 | `start`、`skybox`、`skydome`、`turnoutsound` |
+| 狀態 | 從寫的那一行起往後生效，直到下一個同類指令；`import` 結束後還原成匯入前的狀態 | `start`、`skybox`、`skydome`、`turnoutsound`、`farview` |
 | 物件 | 只影響自己，座標相對於前一個 `start` 或軌道指令（`hill` 用世界座標） | `building`、`tree`、`sound` 等 |
 | 軌道 | 接在前一段軌道的末端，並更新相對原點；`vbranch` 只掛在前一段的末端，不更新原點 | `straight`、`curve`、`vbranch` |
 
@@ -557,6 +557,12 @@ vvvfmodes <from_km/h> <to_km/h> <note_from> <note_to> [...]
 #   vehiclesound ：馬達、滾動、煞車聲的音檔與音量 (0~1，預設 1)。<motor_hz> 只用於 motor，是音檔本身的音高 (預設 220)。
 #   vvvfnotes    ：起步音階。車速每增加 <step_km/h> 換一個音；音高是從 F3 起算的半音數 (-24~36)。
 #   vvvfmodes    ：起步之後隨車速滑升的各段，四個數一段，全部寫在同一行；不要滑升則寫 vvvfmodes off。
+
+# 13d. 遠景物件 (狀態指令：對之後的物件有效)
+farview <distance>
+# 參數說明：
+#   <distance>：之後的物件在這個距離 (公尺) 內都看得到，用於大橋、高塔等地標；0 恢復一般可視距離 (約 800)。
+#              網頁版的霧跟著拉長，到這個距離時完全淡出。寫在地標的子場景檔開頭即可，import 結束後自動還原。
 
 # 備註：
 # - `skybox` 或 `skydome` 指令會設定其後的軌道段開始時的背景。第一個出現的背景指令也會作為初始背景。

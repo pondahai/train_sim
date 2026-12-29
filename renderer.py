@@ -7,6 +7,7 @@ import numpy as math # Keep consistent with other files for now
 from track import TRACK_WIDTH, BALLAST_WIDTH, BALLAST_HEIGHT  # Keep track constants if used by draw_track
 import texture_loader # Keep for loading general textures
 import pygame # Keep for font loading and potentially _draw_text_texture
+import copy
 import os
 from functools import lru_cache
 
@@ -2256,6 +2257,39 @@ def cleanup_static_batches(scene):
     for batches in scene.static_batches.values():
         batches.delete()
     scene.static_batches = {}
+    far_scene = scene.__dict__.pop('_far_scene', None)
+    if far_scene:
+        cleanup_static_batches(far_scene)
+
+
+def draw_far_objects(scene, fov, aspect):
+    """
+    畫 farview 物件超出一般可視距離的部分。在背景之後、其他東西之前呼叫，投影矩陣須已設好。
+    只畫一般遠平面以外的部分，畫完清除深度，近處再照常繪製，前後遮擋與深度精度都不受影響。
+    """
+    if not scene or not scene.far_views:
+        return
+    near = GROUND_SIZE * 4
+    far_scene = scene.__dict__.get('_far_scene')
+    if far_scene is None:
+        far_scene = copy.copy(scene)
+        far_scene.static_batches = {}
+        for attr in ('buildings', 'cylinders', 'trees', 'spheres', 'hills', 'gableroofs', 'flexroofs'):
+            setattr(far_scene, attr, [entry for entry in getattr(scene, attr) if scene.far_views.get(entry[0], 0) > near])
+        far_scene.__dict__.pop('_far_scene', None)
+        create_static_batches(far_scene, needs_own_buffers=False)
+        scene._far_scene = far_scene
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluPerspective(fov, aspect, near, max(near + 1, *scene.far_views.values()))
+    glMatrixMode(GL_MODELVIEW)
+    glEnable(GL_DEPTH_TEST)
+    draw_scene_objects(far_scene)
+    glClear(GL_DEPTH_BUFFER_BIT)
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
 
 
 def draw_scene_objects(scene):

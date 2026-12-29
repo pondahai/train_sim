@@ -575,6 +575,7 @@ class PreviewGLWidget(QGLWidget):
 
         # --- 繪製場景內容 ---
         try:
+            renderer.draw_far_objects(self._scene_data, 45, self.width() / max(1, self.height()))
             renderer.draw_ground(self.show_ground_flag)
             if self._scene_data:
                 if self._scene_data.track:

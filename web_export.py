@@ -254,8 +254,10 @@ def _coplanar_levels(order, group_of, arrays):
 
 def _export_objects(scene, textures, geometry):
     exported = []
-    for attr, world_vertices, file_index, fallback_color in OBJECT_SPECS:
-        entries = getattr(scene, attr)
+    far_views = scene.far_views  # farview 之後的物件依可視距離另外成組
+    for attr, world_vertices, file_index, fallback_color, view in (
+            (*spec, view) for spec in OBJECT_SPECS for view in [0.0, *sorted(set(far_views.values()))]):
+        entries = [entry for entry in getattr(scene, attr) if far_views.get(entry[0], 0.0) == view]
         arrays, materials = [], []
         for line_id, data in entries:
             try:
@@ -299,6 +301,7 @@ def _export_objects(scene, textures, geometry):
         kept, corners = _unique_corners(geometry, merged[:, :3].astype(np.float32), normals, merged[:, 6:8].astype(np.float32))
         exported.append({
             "kind": attr,
+            **({"far": view} if view else {}),
             "color": list(fallback_color),
             "zones": zones,  # 每區的包圍球 [x, y, z, 半徑] 與 [起始頂點, 頂點數, 紋理編號]
             "corners": corners,

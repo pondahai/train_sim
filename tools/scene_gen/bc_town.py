@@ -139,8 +139,8 @@ def side_roads(rows):
     count, drawn = 0, []
     order = sorted(town.OSM["roads"], key=lambda r: -WIDTH[r["kind"]])
     for item in order:
-        if item["bridge"] or item["name"] == "淡江大橋":
-            continue                                             # 藍海橋旁的自行車道在 bc_bridge.py;淡江大橋另成一檔
+        if item["bridge"] or item["name"] in ("淡江大橋", "公車專用道", "機車專用道"):
+            continue                                             # 藍海橋旁的自行車道在 bc_bridge.py;淡江大橋與它的專用道在 tj_bridge.py
         cycle, width = item["kind"] == "cycleway", WIDTH[item["kind"]]
         points = np.array(item["line"])
         for a, b in zip(points, points[1:]):
@@ -181,6 +181,22 @@ def side_roads(rows):
     for c in drawn:
         PAVED.add(c)
     return count
+
+
+# 位置與面積估不準的房屋,樓層改依 2024 年正射影像的屋頂樣式與影長判讀:(樓層, 房屋中心)
+SEEN = {1: [(9653, 14132), (9128, 13623), (10041, 12869), (10083, 12803), (10024, 12761), (9947, 12834), (9855, 12821), (9849, 12844), (10237, 12850)],
+        2: [(9854, 13521), (9230, 14087), (9276, 13649), (9715, 13067), (9776, 13001), (9785, 12924), (9771, 12918), (9882, 12844), (10001, 12927), (10041, 12942)],
+        3: [(10089, 12865), (10081, 12874), (9796, 13121), (9849, 12982)],
+        4: [(9798, 13238), (9769, 13224), (9820, 13227), (9817, 13213), (9768, 13170), (9786, 13123), (9740, 13186), (9774, 13184), (9815, 13075), (9232, 13991), (9320, 13975),
+            (9854, 12986), (9898, 12973), (9873, 12947)],
+        5: [(9192, 13620), (9170, 13622), (9146, 13599)],
+        7: [(9887, 13264), (9908, 13268), (9881, 13089), (9923, 12994), (9918, 12997)]}
+
+
+def seen_floors(center):
+    near = [(math.hypot(center[0] - x, center[1] - z), floors) for floors, spots in SEEN.items() for x, z in spots]
+    distance, floors = min(near)
+    return (floors, "factory" if floors == 1 else "house") if distance < 5 else None
 
 
 def guess(area, s, left, kind, name, key):
@@ -297,7 +313,7 @@ def occupied():
 
 
 def main():
-    town.in_depot, town.SEAMED, town.guess_level = outside, 60.0, guess
+    town.in_depot, town.SEAMED, town.guess_level, town.seen_floors = outside, 60.0, guess, seen_floors
     rows = ["#淡海輕軌藍海線(濱海沙崙站到淡水漁人碼頭站)兩旁的街景(世界座標子場景),由 tools/scene_gen/bc_town.py 產生;樓層多為估計",
             "#資料來源: © OpenStreetMap contributors (ODbL)、內政部國土測繪中心"]
     occupied()

@@ -293,6 +293,7 @@ def cmd_shot(args):
                                pitch=math.degrees(math.asin(direction[1])))
         if background:
             renderer.draw_background(background, view)
+        renderer.draw_far_objects(scene, args.fov, width / height)
         renderer.draw_track(scene.track)
         renderer.draw_scene_objects(scene)
         pixels = glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE)

@@ -41,6 +41,7 @@ COMMAND_HINTS = {
     "vvvfnotes": ["    cmd    ", "step_km/h", "note1"] + [f"note{i}?" for i in range(2, 17)],
     "vvvfmodes": ["    cmd    ", "from_km/h|off", "to_km/h", "note_from", "note_to"] + ["from?", "to?", "note_from?", "note_to?"] * 3,
     "turnoutsound": ["    cmd    ", "file", "volume?"],
+    "farview": ["    cmd    ", "distance(0=預設)"],
     "sphere": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "radius", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "terrain": ["    cmd    ", "height_file", "rel_x", "rel_y", "rel_z", "tex?", "tex_size?"],
     "hill": ["    cmd    ", "cx", "base_y", "cz", "radius", "peak_h_off", "tex?", "uSc?", "vSc?", "uOf?", "vOf?"], # <--- 新增這一行
@@ -132,6 +133,8 @@ class Scene:
         self.spheres = []
         self.sounds = []    # [(line_num, ("sound", 世界 x, y, z, 半徑, 音量, "loop"/"once", 檔名, 父原點角度)), ...]
         self.turnout_sound = DEFAULT_TURNOUT_SOUND  # 之後的 vbranch 使用的 (音效檔名, 音量)
+        self.far_view = 0.0   # 目前的 farview 距離,0 為一般可視距離
+        self.far_views = {}   # {物件行號: 可視距離},只列 farview 之後的物件
         self.route_reversed = False  # 目前的 start 是否標了 reverse
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)  # 列車行駛聲的設定
         self.hills = [] # [(line_num, (center_x, peak_height, center_z, base_radius, tex_id, uscale, vscale, tex_file)), ...]
@@ -209,6 +212,8 @@ class Scene:
         self.spheres = [] # Ensure spheres are cleared
         self.sounds = []
         self.turnout_sound = DEFAULT_TURNOUT_SOUND
+        self.far_view = 0.0
+        self.far_views = {}
         self.route_reversed = False
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
@@ -245,6 +250,8 @@ class Scene:
         self.spheres = []
         self.sounds = []
         self.turnout_sound = DEFAULT_TURNOUT_SOUND
+        self.far_view = 0.0
+        self.far_views = {}
         self.route_reversed = False
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
@@ -438,6 +445,8 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
         command = parts[0].lower()
 
         line_identifier_for_object = f"{current_filename_for_display}:{line_num_in_file}" if is_parsing_imported_file else line_num_in_file
+        if scene_to_populate.far_view:
+            scene_to_populate.far_views[line_identifier_for_object] = scene_to_populate.far_view
         
         try:
             if command == "import":
@@ -516,6 +525,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 old_parse_angle_rad = scene_to_populate.current_parse_angle_rad
                 old_last_background_info = scene_to_populate.last_background_info
                 old_turnout_sound = scene_to_populate.turnout_sound
+                old_far_view = scene_to_populate.far_view
                 old_route_reversed = scene_to_populate.route_reversed
                 old_map_offset = getattr(scene_to_populate, 'current_map_offset', (0.0, 0.0))
 
@@ -587,6 +597,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 scene_to_populate.current_parse_angle_rad = old_parse_angle_rad
                 scene_to_populate.last_background_info = old_last_background_info # 恢復背景觸發器狀態
                 scene_to_populate.turnout_sound = old_turnout_sound
+                scene_to_populate.far_view = old_far_view
                 scene_to_populate.route_reversed = old_route_reversed
                 scene_to_populate.current_map_offset = old_map_offset
                 print(f"信息: 导入 '{import_filename_param}' 完成後，恢复原点至 ({old_relative_origin_pos[0]:.1f}, {old_relative_origin_pos[1]:.1f}, {old_relative_origin_pos[2]:.1f}) 角度 {math.degrees(old_relative_origin_angle_rad):.1f}°")
@@ -981,6 +992,16 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                     scene_to_populate.turnout_sound = (parts[1], volume)
                 except (IndexError, ValueError):
                     print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'turnoutsound' 參數無效(檔名 [音量 0~1])。")
+
+            elif command == "farview":
+                # farview 公尺:之後的物件在這個距離內都看得到;0 恢復一般可視距離
+                try:
+                    distance = float(parts[1])
+                    if not 0 <= distance <= 20000:
+                        raise ValueError
+                    scene_to_populate.far_view = distance
+                except (IndexError, ValueError):
+                    print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'farview' 參數無效(公尺 0~20000,0 為一般可視距離)。")
 
             elif command == "tree":
                 # ... (tree 解析邏輯) ...

@@ -52,6 +52,11 @@ SEAWALL = _PIXEL([(800, 180), (700, 145), (600, 95), (500, 60), (440, 35), (400,
 BAR = _PIXEL([(930, 440), (962, 446), (990, 500), (1004, 560), (980, 566), (945, 500)])               # 退潮時露出的沙洲
 DUNE = _PIXEL([(-1000, 1420), (-700, 1260), (-400, 1080), (-150, 950), (0, 870), (80, 850), (150, 790), (300, 760), (400, 660), (540, 570), (590, 490), (680, 400), (800, 325),
                (860, 370), (888, 388)])                                                                # 沙灘內側的草叢線
+# 淡水河北岸,由東往西: © OpenStreetMap contributors (ODbL)
+RIVER_BANK = [(8780, 12080), (8886, 12098), (8966, 12098), (9041, 12121), (9170, 12160), (9314, 12180), (9381, 12166), (9462, 12148), (9527, 12155), (9577, 12186), (9616, 12215),
+              (9657, 12238), (9685, 12244), (9760, 12278), (9803, 12319), (9880, 12316), (9907, 12316), (9924, 12341), (9932, 12374), (9954, 12382), (9974, 12428), (9956, 12459),
+              (9986, 12524), (10022, 12591), (10066, 12649), (10096, 12720), (10114, 12737), (10206, 12758), (10451, 12799), (10583, 12822), (10807, 12859), (10955, 12883),
+              (11092, 12907), (11222, 12926), (11349, 12925), (11400, 13022), (11470, 12972)]
 # 電子地圖的標高點
 SPOTS = [(*p, h) for p, h in zip(_PIXEL([(803, 72), (1248, 88), (1420, 206), (1396, 395), (1450, 22), (808, 425), (690, 533), (662, 598), (772, 676), (831, 738), (546, 710),
                                          (436, 717), (480, 859), (790, 812), (906, 918), (132, 990), (6, 1126), (463, 1110), (1391, 773), (1498, 690), (1051, 970), (1484, 935),
@@ -151,16 +156,25 @@ def water_ring():
 
 
 @functools.lru_cache(None)
+def river_ring():
+    return np.vstack([dense(RIVER_BANK), [(14000, 11900), (14000, 10500), (8780, 10500)]])
+
+
+def wet(points):
+    return inside(water_ring(), points) | inside(river_ring(), points)
+
+
+@functools.lru_cache(None)
 def shore_lines():
-    lines = [dense(BEACH), dense(WEST_BANK + EAST_BANK[:1])[:-1], dense(EAST_BANK), dense(SEAWALL)]
-    return cKDTree(np.vstack(lines)), np.concatenate([np.full(len(p), k) for p, k in zip(lines, (0, 1, 1, 2))])
+    lines = [dense(BEACH), dense(WEST_BANK + EAST_BANK[:1])[:-1], dense(EAST_BANK), dense(SEAWALL), dense(RIVER_BANK)]
+    return cKDTree(np.vstack(lines)), np.concatenate([np.full(len(p), k) for p, k in zip(lines, (0, 1, 1, 2, 2))])
 
 
 def shore(points):
     """離水邊的距離(陸地為正)與岸的種類:0 沙灘、1 河岸、2 海堤"""
     tree, kind = shore_lines()
     d, i = tree.query(points)
-    return np.where(inside(water_ring(), points), -d, d), kind[i]
+    return np.where(wet(points), -d, d), kind[i]
 
 
 def streams():
@@ -191,7 +205,7 @@ def base_land(flat):
     s = np.arange(START, line.LENGTH, 15.0)
     s = s[(s < 1040) | (s > 1470)]
     rail = np.array([line.at(k)[0] for k in s])
-    coast = np.vstack([dense(BEACH, 25), dense(WEST_BANK, 25), dense(EAST_BANK, 25), dense(SEAWALL, 25)])
+    coast = np.vstack([dense(BEACH, 25), dense(WEST_BANK, 25), dense(EAST_BANK, 25), dense(SEAWALL, 25), dense(RIVER_BANK, 25)])
     spots = np.array(SPOTS, float)
     p = np.vstack([np.c_[gx[high], gz[high]][::3], rail, coast, spots[:, :2]])
     h = np.concatenate([dh_[high][::3], np.interp(s, table[:, 0], table[:, 1]) - 0.4, np.full(len(coast), 2.6), spots[:, 2]])
@@ -314,12 +328,12 @@ def ocean():
     rows = ["#公司田溪出海口與沙崙海面(世界座標子場景),由 tools/scene_gen/bc.py 產生;岸線依 2024 年正射影像,水面高度為平均海平面", "#海面"]
     ring = water_ring()
     size, surface, river = 80.0, [], []
-    for x in np.arange(9300, 11200, size):
-        for z in np.arange(12900, 14900, size):
+    for x in np.arange(8900, 11200, size):
+        for z in np.arange(11940, 14900, size):
             q = np.array([(x + a * size, z + b * size) for a in np.linspace(0, 1, 9) for b in np.linspace(0, 1, 9)])
-            if not inside(ring, q).any() or line.OUT_TREE.query((x + size / 2, z + size / 2))[0] > 960:
+            if not wet(q).any() or line.OUT_TREE.query((x + size / 2, z + size / 2))[0] > 960:
                 continue
-            up = x + size / 2 < 9990                             # 河道裡水色較濁
+            up = x + size / 2 < 9990 and z > 12900                             # 河道裡水色較濁
             (river if up else surface).append("building %.0f %.2f %.0f 0 0 0 %g %g 0.4 沿線/%s.png 0 0 0 2 %.2f %.2f" % (
                 x + size / 2, SEA - 0.4 - (0.0 if up else 0.02), z + size / 2, size, size, "河口水面" if up else "海面", 4 * size / 40, 3 * size / 40))
     rows += surface + ["#公司田溪(林子溪)河口"] + river + ["#碎浪"]
@@ -345,7 +359,7 @@ def ocean():
             run += length
     # 海堤的消波塊與河岸拋石
     rows.append("#消波塊與拋石")
-    for points, step, big in ((dense(SEAWALL, 3.4), 1, 2.1), (dense(EAST_BANK[9:], 4.6), 1, 1.0)):
+    for points, step, big in ((dense(SEAWALL, 3.4), 1, 2.1), (dense(EAST_BANK[9:], 4.6), 1, 1.0), (dense(RIVER_BANK, 4.6), 1, 1.2)):
         for p in points:
             if line.OUT_TREE.query(p)[0] > 620:
                 continue
@@ -446,7 +460,7 @@ def track():
     green.write("軌道結構_藍海線.txt", rows)
 
 
-IMPORTS = ["地形_藍海線", "沙崙出海口", "軌道結構_藍海線", "藍海橋", "輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "街景_濱海沙崙至淡水漁人碼頭"]
+IMPORTS = ["地形_藍海線", "沙崙出海口", "軌道結構_藍海線", "藍海橋", "淡江大橋", "輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "街景_濱海沙崙至淡水漁人碼頭"]
 
 
 def on_main(rows):

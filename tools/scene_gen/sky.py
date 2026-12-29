@@ -149,8 +149,6 @@ if __name__ == "__main__":
     if wanted in "天空_淡海.png":
         rng = np.random.default_rng(41)
         make("天空_淡海.png", "horizon4.json", (200, 20), (150, 196), 38.0, (198, 238, 2300))
-        bridge("天空_淡海.png", "天空_淡海.png", 25.19557, 121.43279, 38.0, 200, 236, 80)
     if wanted in "天空_藍海.png":
         rng = np.random.default_rng(43)
         make("天空_藍海.png", "horizon5.json", (182, 15), (140, 176), 14.0, (180, 244, 900, 60))
-        bridge("天空_藍海.png", "天空_藍海.png", 25.19024, 121.42058, 14.0, 168, 222, 100)

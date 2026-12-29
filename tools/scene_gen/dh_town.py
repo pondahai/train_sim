@@ -794,6 +794,11 @@ def guess_level(area, s, left, kind, name, key):
     return 14 + key % 4, "house"
 
 
+def seen_floors(center):
+    """影像上判讀過的樓層與樣式;沒有就回傳 None。bc_town.py 換成自己的表"""
+    return None
+
+
 def houses(rows):
     rows.append("#房屋")
     count = dict(有樓層=0, 估計=0, 已有略過=0, 壓到道路略過=0)
@@ -816,6 +821,7 @@ def houses(rows):
             continue
         key = zlib.crc32(("%.0f,%.0f" % tuple(center)).encode())
         floors, style = guess(area, s, left, distance, key) if SECTION == 1 else (guess_level if LEVEL else guess_north)(area, s, left, kind, name, key)
+        floors, style = seen_floors(center) or (floors, style)
         if SECTION == 3 and not in_depot(center) and (center - dh.at(dh.LENGTH)[0]) @ (np.cos(dh.at(dh.LENGTH)[1]), np.sin(dh.at(dh.LENGTH)[1])) > 22:
             floors, style = (1, "factory") if area > 330 or key % 3 == 0 else (2 + key % 2, "house")   # 新市六路以北、機廠周圍都是矮房子
         try:

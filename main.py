@@ -573,6 +573,8 @@ def main():
             # glClear(GL_DEPTH_BUFFER_BIT) # Uncomment if background uses disable depth test
 
 
+        renderer.draw_far_objects(scene, 45, SCREEN_WIDTH / SCREEN_HEIGHT)
+
         # --- Draw 3D Scene (Keep) ---
         renderer.draw_ground(show_ground_flag)
         if scene and scene.track:
