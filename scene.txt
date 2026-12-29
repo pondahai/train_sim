@@ -54,6 +54,8 @@ import 圓山飯店牌樓.txt -764.3 10.2 1255.5 201.8
 #劍潭福正宮(tools/scene_gen/fz.py;廟埕整平在 ys.py 的 TEMPLE)
 import 福正宮.txt -642.7 0.95 1621 270
 import 房屋_圓山站.txt 25.0657556 121.5181223
+#臺北市立美術館(tools/scene_gen/tfam.py;位置與角度要和 ORG、TURN 相同)
+import 臺北市立美術館.txt -655 0 685 13.8
 #花博公園圓山園區(tools/scene_gen/yp.py)
 import 圓山公園.txt 25.0657556 121.5181223
 import 花博爭豔館.txt -314.3 0 426.7 0

@@ -65,6 +65,7 @@ for id_,t,P in E:
     c=P.mean(0)
     if not(X0<c[0]<X1 and Z0<c[1]<Z1): continue
     # 699007108 是護國禪寺後方坡腳的小屋,估計樓層會過高,不做
+    if id_ in(11736180,857123141): continue           # 臺北市立美術館由 tfam.py 負責
     if id_==699007108 or any(inpoly(P_,*c) for P_ in OWN): C['公園內略過']+=1;continue
     dist=np.hypot(S[:,0]-c[0],S[:,2]-c[1]).min()
     if dist>NEARD: C['太遠略過']+=1;continue
