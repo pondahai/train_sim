@@ -1,8 +1,9 @@
 """北投以北的天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站)、
-天空_紅樹林.png(加畫淡江大橋)、天空_淡海.png(淡海輕軌淡水行政中心站到崁頂,觀景點在淡海新市鎮站附近)。
+天空_紅樹林.png(加畫淡江大橋)、天空_淡海.png(淡海輕軌淡水行政中心站到崁頂,觀景點在淡海新市鎮站附近)、
+天空_藍海.png(藍海線台北海洋大學站以西,觀景點在藍海橋)。
 參數:只做檔名含這個字的圖,不給就全部重做。
 
-遠山輪廓依 NASA SRTM(公有領域,horizon2.json 到 horizon4.json)由觀景點推算,顏色、水面與市區剪影為示意。
+遠山輪廓依 NASA SRTM(公有領域,horizon2.json 到 horizon5.json)由觀景點推算,顏色、水面與市區剪影為示意。
 圖寬對應方位:u=0 正南、0.25 正東、0.5 正北、0.75 正西;圖高中央是地平線。
 """
 import json
@@ -37,7 +38,7 @@ def texture():
 
 
 def make(name, data, river, city, eye=EYE, coast=None):
-    """river、city:(方位起, 方位訖) 度,由北順時針;city 為遠方市區剪影。coast=(方位起, 方位訖, 距離):地平線以下依高程資料的海岸距離分成海面與陸地,這個方位範圍是河口。"""
+    """river、city:(方位起, 方位訖) 度,由北順時針;city 為遠方市區剪影。coast=(方位起, 方位訖, 距離):地平線以下依高程資料的海岸距離分成海面與陸地,這個方位範圍是河口;第四個值是沒有陸地的方位(外海)的近岸距離。"""
     d = json.load(open(os.path.join(HERE, data)))
     azimuth = (180 - 360 * (np.arange(W) + .5) / W) % 360
     rows = np.arange(H)[:, None]
@@ -81,7 +82,7 @@ def make(name, data, river, city, eye=EYE, coast=None):
         shore = []
         for bearing, column in zip(d["azimuth"], heights.T):
             last = np.flatnonzero(column > 1)
-            last = distance[last[-1]] * 1.15 if len(last) else distance[0] * .8
+            last = distance[last[-1]] * 1.15 if len(last) else (coast[3] if len(coast) > 3 else distance[0] * .8)
             if coast[0] < bearing < coast[1]:                         # 河口:對岸有陸地,近岸距離直接給
                 last = coast[2]
             shore.append(np.degrees(np.arctan(eye / last)) if last < 9000 else 0)
@@ -117,7 +118,7 @@ def bridge(source, name, lat, lon, eye, first=280, last=316, high=48):
         distance = np.hypot(*p)
         u = ((180 - np.degrees(np.arctan2(p[0], p[1]))) % 360) / 360 * W
         v = H / 2 - np.degrees(np.arctan2(height - eye - distance ** 2 / 1.5e7, distance)) / 180 * H
-        return (u - left) * zoom, (v - top) * zoom
+        return ((u - left + W / 2) % W - W / 2) * zoom, (v - top) * zoom
 
     along = lambda d: t + (a - t) / np.hypot(*(a - t)) * d if d >= 0 else t + (b - t) / np.hypot(*(b - t)) * -d
     for side, count in ((450, 27), (-175, 20)):                 # 鋼纜
@@ -131,8 +132,10 @@ def bridge(source, name, lat, lon, eye, first=280, last=316, high=48):
     draw.polygon([(x0 - 9, y0), (x0 + 9, y0), (x1 + 4, y1), (x1 - 4, y1)], fill=255)
     mask = np.asarray(layer.resize((wide, high), Image.BOX), float)[..., None] / 255
     image = np.asarray(Image.open(os.path.join("textures", source)).convert("RGB"), float).copy()
-    part = image[top:top + high, left:left + wide]
+    image = np.roll(image, -left, 1)                             # 範圍可以跨過圖的左右接縫(正南)
+    part = image[top:top + high, :wide]
     part += (np.array((104, 122, 138.)) - part) * mask * .9
+    image = np.roll(image, left, 1)
     Image.fromarray(image.round().astype("uint8")).save(os.path.join("textures", name), optimize=True)
     print(name, "橋塔方位 %.1f 仰角 %.1f" % (np.degrees(np.arctan2(*t)) % 360, np.degrees(np.arctan2(peak - eye, np.hypot(*t)))))
 
@@ -147,3 +150,7 @@ if __name__ == "__main__":
         rng = np.random.default_rng(41)
         make("天空_淡海.png", "horizon4.json", (200, 20), (150, 196), 38.0, (198, 238, 2300))
         bridge("天空_淡海.png", "天空_淡海.png", 25.19557, 121.43279, 38.0, 200, 236, 80)
+    if wanted in "天空_藍海.png":
+        rng = np.random.default_rng(43)
+        make("天空_藍海.png", "horizon5.json", (182, 15), (140, 176), 14.0, (180, 244, 900, 60))
+        bridge("天空_藍海.png", "天空_藍海.png", 25.19024, 121.42058, 14.0, 168, 222, 100)

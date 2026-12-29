@@ -20,7 +20,7 @@ import dh
 from osm_buildings import latlon_to_en
 
 SECTION = int(sys.argv[2]) if len(sys.argv) > 2 else 1
-FIRST, LAST = {1: (560.0, 2250.0), 2: (2150.0, 5180.0), 3: (5080.0, 7346.0)}[SECTION]
+FIRST, LAST = {1: (560.0, 2250.0), 2: (2150.0, 5180.0), 3: (5080.0, 7346.0)}.get(SECTION, (0.0, dh.LENGTH))
 SIDE = 300.0                                     # 里程範圍、離軌道最遠距離
 ZOOM = 18
 SIZE = 2 ** ZOOM * 256
@@ -134,7 +134,7 @@ def main():
             if len(found) > 12 and np.ptp(found) < 14:
                 roads[name].append([float(s), round(float(np.median(found)), 2)])
     # 樹林:10 公尺格,正射影像偏綠偏暗
-    grid = np.arange(4980.0, 9181.0, 10.0), np.arange(*{1: (10300.0, 11901.0), 2: (11300.0, 14301.0), 3: (12900.0, 15481.0)}[SECTION], 10.0)
+    grid = dh.SECTIONS[SECTION].get("grid") or (np.arange(4980.0, 9181.0, 10.0), np.arange(*{1: (10300.0, 11901.0), 2: (11300.0, 14301.0), 3: (12900.0, 15481.0)}[SECTION], 10.0))
     smooth = [ndimage.uniform_filter(photo[..., i].astype(float), 19) for i in range(3)]
     gx, gz = np.meshgrid(*grid)
     a, c = pixel(gx, gz)
@@ -144,7 +144,7 @@ def main():
     red, green, blue = (m[c, a] for m in smooth)
     wood = inside & (green > red + 2) & (green > blue - 2) & (green < 112)
     result = {"source": "內政部國土測繪中心 通用版電子地圖、正射影像(WMTS)", "houses": houses, "roads": roads,
-              "wood": {"x": 4980, "z": int(grid[1][0]), "cell": 10, "rows": ["".join("1" if q else "0" for q in row) for row in wood]}}
+              "wood": {"x": int(grid[0][0]), "z": int(grid[1][0]), "cell": 10, "rows": ["".join("1" if q else "0" for q in row) for row in wood]}}
     with open(SP + "/" + dh.SECTIONS[SECTION]["map"], "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
     print("房屋", len(houses), "車道點", {k: len(q) for k, q in roads.items()},

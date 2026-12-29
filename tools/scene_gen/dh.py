@@ -88,6 +88,7 @@ DEPOT_CROSSING = 8393.6, 14990.9, 10.0            # 機廠前新市六路口的�
 DEPOT_MARGIN = 6.0, 42.0                         # 淡海機廠平台:範圍外幾公尺內整平、多遠回到原地勢
 SEAM = 690.0                                     # 這個里程以後,軌道兩旁改用自己的地形
 FLOOR, GROUND_END = 4850.0, 5119.0               # 開始下坡、落到平面的里程(後者依 OSM)
+BLUE_X = 8880.0                                  # 濱海沙崙以西這條南北向的線以外是藍海線的範圍,地形與街景由 bc.py、bc_town.py 產生
 BUFFER = 24.0                                    # 紅樹林站止衝擋的里程,軌道從這裡開始
 EDGE = 1.72                                      # 站台邊緣離軌道中心
 KNOT = 25.0                                      # 坡度變化點的間距
@@ -717,7 +718,7 @@ def heights():
     for line, reach, depth in streams():                        # 溪流:離中線 reach 公尺內的格點往下挖
         away = cKDTree(line).query(flat)[0].reshape(gx.shape)
         height = np.where(~has & (away < reach), height - depth * (1 - ground._ease(away, reach * 0.55, reach)), height)
-    show = (distance < 600) & grow(~has)
+    show = (distance < 600) & grow(~has) & (gx <= BLUE_X)
     return height, show
 
 

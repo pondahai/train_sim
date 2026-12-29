@@ -23,7 +23,7 @@ OUT_FILE = dh.SECTIONS[SECTION]["out"]
 FIRST, LAST = dh.SECTIONS[SECTION]["first"], dh.SECTIONS[SECTION]["last"]   # 主要道路起訖;722 以前由 道路_北投至淡水.txt 提供
 SEAMED = 640.0 if SECTION == 1 else FIRST + 30     # 巷道、房屋、樹從這個里程開始
 SIDE = 280.0
-NORTH, LEVEL = SECTION > 1, SECTION == 3                    # 淡金鄧公以北;平面段
+NORTH, LEVEL = SECTION > 1, SECTION >= 3                    # 淡金鄧公以北;平面段
 LANE = dh.LEVEL_WIDTH if LEVEL else dh.ROAD_WIDTH          # 單側車道寬
 WIDTH = {"secondary": 9, "tertiary": 8, "residential": 6, "unclassified": 6, "service": 4}
 if NORTH:
@@ -88,8 +88,8 @@ def nearest(p):
 
 # --- 矩形工具:(x, z, 寬, 深, 角度),角度與 building 的 ry 相同 ---
 def in_depot(p, grow=0.0):
-    """淡海機廠範圍內的東西都由 dh_dep.py 產生"""
-    return LEVEL and bool(dh.depot_distance(p)[0] <= grow)
+    """淡海機廠範圍內的東西由 dh_dep.py 產生,濱海沙崙以西的由藍海線的程式產生"""
+    return SECTION == 3 and (bool(dh.depot_distance(p)[0] <= grow) or p[0] > dh.BLUE_X - 12)
 
 
 def corners(x, z, w, d, ry, grow=0.0):
@@ -136,7 +136,9 @@ def load_existing():
     names = ["沿線_北投至淡水", "道路_北投至淡水", "房屋_北投至淡水", "輕軌站_竿蓁林", "輕軌站_淡金鄧公"]
     if NORTH:
         names = ["街景_竿蓁林至淡金鄧公", "輕軌站_淡江大學", "輕軌站_淡金北新", "輕軌站_新市一路", "輕軌站_淡水行政中心"]
-    if LEVEL:
+    if SECTION == 4:
+        names = []                                               # 藍海線,見 bc_town.py
+    elif LEVEL:
         names = ["街景_淡金鄧公至淡水行政中心", "輕軌站_濱海義山", "輕軌站_濱海沙崙", "輕軌站_淡海新市鎮", "輕軌站_崁頂"]
     for name in names:
         for line in open(name + ".txt", encoding="utf-8"):
@@ -451,7 +453,7 @@ def crossroads(rows):
             low = float(ground_at(np.linspace(a, b, 5), np.full(5, z)).min())
             if low < y - 0.5:
                 beam(rows, np.array((a, z)), np.array((b, z)), low - 1, low - 1, 1.98, y - 0.41 - low + 1, WALL)
-    for p, q in (((8846, 13785), (8846, 13826)), ((8800, 13771), (8838, 13771))):         # 西側與南側的行人穿越道
+    for p, q in (((8840.0, 13783.4), (8834.4, 13826)), ((8800, 13771), (8838, 13771))):         # 西側與南側的行人穿越道
         p, q = np.array(p, float), np.array(q, float)
         beam(rows, p, q, y - 0.2, y - 0.2, 3.6, 0.212, "沿線/穿越道_綠.png", "0 0 0 2 4 %.1f" % (3 * math.hypot(*(q - p)) / 1.8))
 
@@ -479,6 +481,10 @@ def raised(rows, p, q, y, width):
         beam(rows, p, q, low - 0.5, low - 0.5, width + 0.6, min(y) - 0.4 - low + 0.5, WALL)
 
 
+_BLUE = json.load(open(SP + "/bc.json", encoding="utf-8"))
+BLUE_TREE = cKDTree(np.vstack([dh.trace(_BLUE[way], 0.5)[:, 1:3] for way in ("out", "in")]))
+
+
 def branch(rows):
     """往藍海線的三角線、站前橫渡線(OSM);只供觀看,崁頂站後的機廠由 dh_dep.py 產生"""
     rows.append("#岔線軌道")
@@ -496,6 +502,8 @@ def branch(rows):
                 beyond = float((m - end) @ ahead)
                 main = min(((*tree.query(m), line) for tree, line in ((dh.OUT_TREE, dh.OUT), (dh.IN_TREE, dh.IN))), key=lambda k: k[0])
                 turn = math.atan2(*(q - p)[::-1]) - main[2][main[1], 3]
+                if BLUE_TREE.query(m)[0] < 0.9 or in_depot(m):         # 藍海線正線由引擎畫,往西的部分在 bc.py
+                    continue
                 if distance > 200 or beyond > 0.5 or main[0] < 0.9 and abs(math.sin(turn)) < 0.06 or s < 6060:   # 正線由引擎畫
                     continue
                 y = []
@@ -808,7 +816,7 @@ def houses(rows):
             continue
         key = zlib.crc32(("%.0f,%.0f" % tuple(center)).encode())
         floors, style = guess(area, s, left, distance, key) if SECTION == 1 else (guess_level if LEVEL else guess_north)(area, s, left, kind, name, key)
-        if LEVEL and not in_depot(center) and (center - dh.at(dh.LENGTH)[0]) @ (np.cos(dh.at(dh.LENGTH)[1]), np.sin(dh.at(dh.LENGTH)[1])) > 22:
+        if SECTION == 3 and not in_depot(center) and (center - dh.at(dh.LENGTH)[0]) @ (np.cos(dh.at(dh.LENGTH)[1]), np.sin(dh.at(dh.LENGTH)[1])) > 22:
             floors, style = (1, "factory") if area > 330 or key % 3 == 0 else (2 + key % 2, "house")   # 新市六路以北、機廠周圍都是矮房子
         try:
             floors = max(1, round(float(levels)))
@@ -843,7 +851,7 @@ def water(rows):
         level = np.maximum(np.convolve(np.pad(level, size, "edge"), np.ones(2 * size + 1) / (2 * size + 1), "valid"), level - 0.4)
         for p, q, a, b in zip(line, line[1:], level, level[1:]):
             distance, s = nearest((p + q) / 2)
-            if distance > SIDE or not SEAMED < s < LAST + 60 or not 0.5 < math.hypot(*(q - p)) < 14:   # 暗渠處中斷
+            if distance > SIDE or not SEAMED < s < LAST + 60 or in_depot((p + q) / 2) or not 0.5 < math.hypot(*(q - p)) < 14:   # 暗渠處中斷
                 continue
             beam(rows, p, q, a - 0.2, b - 0.2, reach * 0.85, 0.2, "沿線/河水.png", "%.2f %.2f 0 2 2 2" % tuple(rng.random(2)))
 

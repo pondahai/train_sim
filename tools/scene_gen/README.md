@@ -24,6 +24,10 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `dh_sta.py` | `輕軌站_竿蓁林.txt` 到 `輕軌站_崁頂.txt` 十站;`dh.py` 重跑後要再跑 |
 | `dh_town.py` | 參數 1:`街景_竿蓁林至淡金鄧公.txt`;參數 2:`街景_淡金鄧公至淡水行政中心.txt`;參數 3:`街景_淡水行政中心至崁頂.txt`(平面段,另含平交路口、藍海線岔線與工地)(道路、橋、溪流、房屋、樹、路燈、車輛);在 `dh_sta.py` 之後依序跑 1、2、3;再帶 Overpass JSON 檔會重新擷取 `dh_osm.json`、`dh_osm_2.json` 或 `dh_osm_3.json` |
 | `dh_dep.py` | `淡海機廠.txt`(崁頂站後方的機廠:股道、廠房、停放列車、場地圖)與 `textures/沿線/機廠_*.png`;資料在 `dh_dep.json`,房屋高度與外觀依介紹影片估計;`dh.py` 整平機廠範圍、`dh_town.py` 讓出範圍,改了 `dh_dep.json` 三支都要重跑 |
+| `bc_fit.py` | `bc.json`(藍海線兩個方向的線形,濱海沙崙月台段沿用 `dh.json`);參數:走廊的 Overpass JSON |
+| `bc_data.py` | `bc_osm.json`、`bc_map.json`(藍海線的道路、溪流、房屋輪廓與樹林範圍);參數:圖磚暫存資料夾、同一份 Overpass JSON |
+| `bc.py` | `scene_淡海輕軌.txt` 的藍海線軌道、`地形_藍海線*.txt`、`沙崙出海口.txt`(河口、海面、碎浪、消波塊)、`軌道結構_藍海線.txt`;把 `dh.py` 另載入一份、換上藍海線的資料來用。世界 X 8880(`dh.py` 的 `BLUE_X`)以西歸藍海線,以東由 `dh.py`、`dh_town.py` 產生 |
+| `bc_bridge.py`、`bc_sta.py`、`bc_town.py` | 依序為 `藍海橋.txt`;`輕軌站_台北海洋大學.txt`、`輕軌站_沙崙.txt`、`輕軌站_淡水漁人碼頭.txt`;`街景_濱海沙崙至淡水漁人碼頭.txt`。在 `bc.py` 之後依序跑;`dh_town.py` 3 也會讀 `bc.json` |
 | `dh_map.py` | `dh_map.json`、`dh_map_2.json`、`dh_map_3.json`(國土測繪中心電子地圖的房屋輪廓與車道位置、正射影像的樹林範圍;參數:圖磚暫存資料夾、第幾段);資料改了依序重跑 `dh.py`、`dh_sta.py`、`dh_town.py` |
 | `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `mq.py` | `民權西路站.txt`(地下月台、地面層大廳、對向軌道出站隧道)與 `室內_*.png` 貼圖;電扶梯、閘門的數量與位置是示意 |
@@ -32,7 +36,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `near.py` | `近軌_民權西路至淡水_校正.txt`(全線直結道床、第三軌護蓋、電纜架、隔音板、電纜溝、圍籬、灌木、綠帶、號誌)與貼圖;參數 `--tex` 只重畫貼圖 |
 | `gnd.py` | `軌旁_北投至淡水.txt`(枕木、草地、行道樹、紅樹林、泥灘)與貼圖 |
 | `snd.py` | `聲音_民權西路至淡水_校正.txt`(沿線音源) |
-| `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`、`天空_紅樹林.png`(後者是前者加畫淡江大橋遠景,淡海輕軌紅樹林到竿蓁林用)、`天空_淡海.png`(淡水行政中心到崁頂用,只重做這張帶參數 `淡海`);遠山輪廓依 `horizon2.json` 到 `horizon4.json` |
+| `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`、`天空_紅樹林.png`(後者是前者加畫淡江大橋遠景,淡海輕軌紅樹林到竿蓁林用)、`天空_淡海.png`(淡水行政中心到崁頂用,只重做這張帶參數 `淡海`)、`天空_藍海.png`(藍海線用,參數 `藍海`);遠山輪廓依 `horizon2.json` 到 `horizon5.json` |
 | `ter.py` | `地形_紅樹林.txt` 與兩個高度格檔(`地形_紅樹林_高度.txt` 樹林坡面、`地形_淡水街區_高度.txt` 淡水站周圍街區),並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供,淡水站 500 公尺內依等高線、850 公尺外依 SRTM;需要保持平地的獨立場景列在 `ground.py` 的 `FLAT` |
 | `park.py` | `圓山摩天輪.txt`、`圓山旋轉木馬.txt`(各自獨立,可單獨開啟)、`圓山兒童樂園_草地.txt` 與 `樂園_*.png` 貼圖;平面大小取自 OSM,高度依照片估算,樹是示意;參數 `--tex` 只重畫貼圖 |
 | `shell.py` | `淡水殼牌倉庫.txt`(獨立場景:兩座紅磚倉庫、製罐工廠、油槽遺址、支線遺址)與 `殼牌_*.png` 貼圖;平面取自 OSM,高度、門窗與樹是示意;參數 `--tex` 只重畫貼圖 |
@@ -44,15 +48,16 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `yp.py` | `圓山公園.txt`(花博公園圓山園區的地面、集食行樂、植生牆、涼亭、小屋、路燈、樹,以及圓山坡地)、`花博爭豔館.txt`、`花博農民市集.txt`、`花博流行館.txt`(各自獨立,可單獨開啟)、`圓山公園_高度.txt`、`地形_圓山_高度.txt` 與 `花博_*` 貼圖;輪廓、草地、步道、樹列在 `yp.json`(OSM),山高在 `yp_dem.json`(NASA SRTM);`花博_地面.jpg` 是整座公園畫成一張的地面圖;建物高度、柱位、花圃、路燈與大部分的樹是示意;參數 `--tex` 只重畫貼圖 |
 | `kl.py` | `承德橋.txt`(獨立,可單獨開啟)、`基隆河沿岸.txt`(圓山到劍潭的河面、河岸、河濱公園、自行車道、堤防、北岸房屋)、`基隆河沿岸_高度.txt` 與 `河岸_*`、`承德橋_路面` 貼圖,資料在 `kl.json`(OSM);橋面高度、橋墩、樹、蘆葦、路燈、車輛與未標樓層的房屋是示意。也會改既有檔案:移除舊河面、讓地面與高速公路橋墩避開河道和承德橋、裁掉劍潭山地形、公園草地與高架橋下伸進河裡的部分;`沿線_民權西路至劍潭_校正.txt` 以外的來源程式重跑後,要再跑一次本程式。參數 `--tex` 只重畫貼圖 |
 | `mj.py` | `明治橋.txt`(獨立場景:1933 年的第二代明治橋,已拆除,放在現在中山橋的位置)與 `明治橋_*.png` 貼圖;全長、寬度依維基百科,外形依老照片,各拱跨距與高度是估計,引道與車輛是示意;位置改了要同時改 `kl.py` 的 `MJ`;參數 `--tex` 只重畫貼圖 |
-| `yh.py` | `房屋_圓山站.txt`(圓山站周邊 OSM 房屋,連同地面與道路;與既有物件重疊的略過,圓山公園範圍內的由 `yp.py` 負責),資料在 `yh.json`(OSM);未標樓層者為估計 |
+| `tfam.py` | `臺北市立美術館.txt`(獨立場景:館舍、廣場、玻璃廊、樹)與 `北美館_*` 貼圖;平面量自國土測繪中心正射影像並與 OSM 核對,高度由照片反推(誤差約半公尺),內院、東側與南側附屬部分、樹、燈與旗幟是示意;2024 年影像中南側正在施工的擴建工程沒有做;參數 `--tex` 只重畫貼圖 |
+| `yh.py` | `房屋_圓山站.txt`(圓山站周邊 OSM 房屋,連同地面與道路;與既有物件重疊的略過,圓山公園範圍內的由 `yp.py` 負責,臺北市立美術館由 `tfam.py` 負責),資料在 `yh.json`(OSM);未標樓層者為估計 |
 | `gdp.py` | `關渡平原.txt`(北投站到關渡站之間平原側的樹林、溪溝、池塘)與 `樹_平原*.png` 貼圖;範圍在 `gdp.json`(OSM),只做在現有地面以內;樹種、樹高與溝寬是示意;參數 `--tex` 只重畫貼圖 |
 | `zyp.py` | `忠義停車場.txt`(忠義站前平原側的網狀圍籬、停車場、路燈、站前大樹)與 `汽車_*.png`、`機車.png`、`網狀圍籬.png` 貼圖;依車窗影片,車輛、路燈與樹的位置是示意;會刪掉 `軌旁_北投至淡水.txt` 裡同範圍的樹,`gnd.py` 重跑後要再跑一次;參數 `--tex` 只重畫貼圖 |
 | `htd.py` | `紅樹林淡水_軌旁.txt`(紅樹林到淡水的路塹、擋土牆、42 巷路橋、紅樹林開闊段、兩側圍籬與隔板、自行車道、樹)、`地形_淡水小丘_高度.txt` 與 `藍色隔板.png`;自行車道與 42 巷在 `htd.json`(OSM),其餘依車窗影片,位置與高度是示意;沿用 `zyp.py` 的汽車、圍籬貼圖;會刪掉 `軌旁_北投至淡水.txt` 裡同範圍的樹,`gnd.py` 重跑後要再跑一次;參數 `--tex` 只重畫貼圖 |
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
 | `via.py` | `高架橋_民權西路至北投_校正.txt`(出土段坡道、橋面、護欄(含車站段)、橋墩,依 `scene.txt` 的軌道產生;北投站以北取自 `高架橋_劍潭至北投.txt`);軌道改了就重跑,再跑 `near.py` |
 
-執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `yp.py` → `park.py` → `jt.py` → `ys.py` → `fd.py` → `fz.py` → `pac.py` → `zyp.py` → `htd.py` → `via.py` → `near.py` → `kl.py` → `mj.py` → `gdp.py`。
-淡海輕軌的隔音牆路段(`dh.py` 的 `NOISE_WALLS`)、軌道旁鋪草或紅土的範圍(`SOIL`、`SLAB`)與兩軌間的樹(`dh_town.py` 的 `ISLAND_TREES`)依前方展望影片與航照估計;平交路口與穿越道(`LEVEL_JUNCTIONS`、`CROSSWALKS`)量自 2024 年航照。
+執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `tfam.py` → `yp.py` → `park.py` → `jt.py` → `ys.py` → `fd.py` → `fz.py` → `pac.py` → `zyp.py` → `htd.py` → `via.py` → `near.py` → `kl.py` → `mj.py` → `gdp.py`。
+淡海輕軌的隔音牆路段(`dh.py` 的 `NOISE_WALLS`)、軌道旁鋪草或紅土的範圍(`SOIL`、`SLAB`)與兩軌間的樹(`dh_town.py` 的 `ISLAND_TREES`)依前方展望影片與航照估計;平交路口與穿越道(`LEVEL_JUNCTIONS`、`CROSSWALKS`)量自 2024 年航照。藍海線的岸線、沙洲、車道位置同樣量自 2024 年航照;海面高度取平均海平面(場景高度 -6.45),藍海橋橋面高度與沿線地面標高為估計。
 
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
 `ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;道路、房屋重新產生後要再跑一次。坡高(`ground.py`)改了,要重跑 `rds.py`、`hs.py`,再跑兩次 `ter.py`(第二次用抬高後的路面修正坡面),然後跑 `htd.py`、`near.py`。
@@ -75,7 +80,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 `lay.py` 會依房屋分布決定地面是市區還是草地,`hs.py` 改了之後要再跑一次 `lay.py`。
 
-`north.json`、`stq.json`、`dep.json`、`lrt.json`、`dh.json`、`dh_osm.json`、`dh_osm_2.json`、`dh_osm_3.json`、`dh_dep.json`、`yh.json`、`kl.json`、`yp.json`、`gdp.json`、`ys.json`、`pac.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
+`north.json`、`stq.json`、`dep.json`、`lrt.json`、`dh.json`、`dh_osm.json`、`dh_osm_2.json`、`dh_osm_3.json`、`dh_dep.json`、`bc.json`、`bc_osm.json`、`yh.json`、`kl.json`、`yp.json`、`gdp.json`、`ys.json`、`pac.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
 `guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`yp_dem.json` 是 20 公尺格的高程,`yp_contour.json` 是圓山西側的等高線(國土測繪中心,目視數化),`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
 

@@ -1,6 +1,7 @@
 """dh_dem.json:把國土測繪中心等高線圖層(MOI_CONTOUR_2,10 公尺一條)數化成 25 公尺格的標高。
 
-用法: python tools/scene_gen/dh_dem.py 圖磚暫存資料夾
+用法: python tools/scene_gen/dh_dem.py 圖磚暫存資料夾 [X0 X1 Z0 Z1 輸出檔];不給範圍就是綠山線的 dh_dem.json,藍海線是
+      python tools/scene_gen/dh_dem.py 資料夾 8600 10900 11900 14900 bc_dem.json(兩個範圍要用不同的資料夾)
 圖上只有部分線有標高數字,所以由條件求解:同一塊空白兩側的線最多差 10 公尺、棕線是 50 的倍數,
 並以 NASA SRTM(opentopodata.org)的高度作初值;SRTM 在樓房密集處偏高,只用來判斷是哪一條線。
 範圍改了要重跑 dh.py。
@@ -20,7 +21,8 @@ sys.path[:0]=['tools']
 from osm_buildings import latlon_to_en
 e1,n1=latlon_to_en(25.1443073,121.5065158,25.1343073,121.4965158);KE,KN=e1/.01,n1/.01
 LL=lambda x,z:(25.1343073+(z-7577.7)/KN,121.4965158+(2177.5-x)/KE)
-X0,X1,Z0,Z1=5000,9200,9600,15500
+X0,X1,Z0,Z1=map(int,sys.argv[2:6]) if len(sys.argv)>2 else (5000,9200,9600,15500)
+OUT_FILE=sys.argv[6] if len(sys.argv)>2 else "dh_dem.json"
 def px(la,lo): return (lo+180)/360*n*256,(1-math.asinh(math.tan(math.radians(la)))/math.pi)/2*n*256
 a=px(*LL(X1,Z1));b=px(*LL(X0,Z0));tx=range(int(a[0]//256),int(b[0]//256)+1);ty=range(int(a[1]//256),int(b[1]//256)+1)
 def get(k):
@@ -81,6 +83,6 @@ res=milp(F,constraints=LinearConstraint(con.tocsr(),lo,hi),integrality=integ,bou
 print(res.message,'%.0fs'%(time.time()-t0));k=np.round(res.x[:N]).astype(int);v=res.x[o_v:]
 print('違反相鄰關係',(v>.5).sum(),'/',len(E),'SRTM-等高線 中位',np.median(med-10*k),'分位',np.percentile(med-10*k,[5,25,75,95]).round(1))
 big=np.argsort(size)[::-1][:12];print([(int(size[b]),bool(br[b]),int(k[b]*10),round(float(med[b]))) for b in big])
-ok=(size[lab-1]>25)&(np.arange(len(rows))%4==0);h=10.*k[lab-1];gx,gz=np.arange(5000,9201,25),np.arange(9600,15501,25);mx,mz=np.meshgrid(gx,gz)
+ok=(size[lab-1]>25)&(np.arange(len(rows))%4==0);h=10.*k[lab-1];gx,gz=np.arange(X0,X1+1,25),np.arange(Z0,Z1+1,25);mx,mz=np.meshgrid(gx,gz)
 H=LinearNDInterpolator(np.c_[wx[ok],wz[ok]],h[ok])(mx,mz);n=np.isnan(H);H[n]=NearestNDInterpolator(np.c_[wx[ok],wz[ok]],h[ok])(mx[n],mz[n])
-json.dump(dict(source='國土測繪中心 MOI_CONTOUR_2 等高線(線上 WMTS,2026-12-29),10 公尺等高線數化後線性內插,單位公尺標高',x=gx.tolist(),z=gz.tolist(),h=[[round(float(v),1) for v in r] for r in H]),open(os.path.dirname(os.path.abspath(__file__))+'/dh_dem.json','w',encoding='utf-8'),ensure_ascii=False)
+json.dump(dict(source='國土測繪中心 MOI_CONTOUR_2 等高線(線上 WMTS,2026-12-29),10 公尺等高線數化後線性內插,單位公尺標高',x=gx.tolist(),z=gz.tolist(),h=[[round(float(v),1) for v in r] for r in H]),open(os.path.dirname(os.path.abspath(__file__))+'/'+OUT_FILE,'w',encoding='utf-8'),ensure_ascii=False)
