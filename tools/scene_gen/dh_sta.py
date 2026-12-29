@@ -1,7 +1,8 @@
-"""輕軌站_竿蓁林.txt 到 輕軌站_淡水行政中心.txt:淡海輕軌六座高架側式車站。
+"""輕軌站_竿蓁林.txt 到 輕軌站_崁頂.txt:淡海輕軌六座高架側式車站與四座平面島式車站。
 
 月台起訖與西側連通道的位置依 OSM;弧形柱、兩側斜頂、中央露空的橫樑、玻璃電梯塔與天橋依實景照片。
 淡江大學到淡水行政中心四站的連通道、出入口位置依航照,樣式沿用前兩站。
+濱海義山到崁頂四站的月台起訖依 OSM,低月台、成對圓管拱架與屋頂依實景照片。
 尺寸、樓梯與穿堂的細部是示意。先跑 dh.py。
 """
 import math
@@ -201,10 +202,92 @@ def danjin_denggong():
     return rows
 
 
+LOW = 0.4                                        # 平面站的月台面高出軌道
+TUBE = [(2.35, 4.7), (2.1, 5.75), (1.35, 6.5), (0.1, 6.85), (-1.7, 6.95)]   # 拱架圓管的折線:(離軌道中心, 高度)
+
+
+def level_textures():
+    glass = np.full((64, 64, 3), (96, 178, 170.0))
+    glass[:, :3] = glass[:3] = (214, 220, 220)
+    dh.Image.fromarray(glass.astype("uint8")).save("textures/沿線/輕軌屋頂玻璃.png")
+
+
+def totem_texture(ref, name):
+    """平面站的直式站名柱:白底標誌、站號圓圈、直書站名"""
+    image = dh.Image.new("RGB", (128, 1024), (62, 65, 74))
+    draw = dh.ImageDraw.Draw(image)
+    font = lambda size: dh.ImageFont.truetype("C:/Windows/Fonts/msjhbd.ttc", size)
+    draw.rectangle((0, 0, 127, 190), fill=(200, 36, 48))
+    draw.rectangle((8, 8, 119, 182), fill="white")
+    for x in (28, 54, 80):                                      # 三道斜線
+        draw.polygon([(x, 130), (x + 14, 130), (x + 30, 62), (x + 16, 62)], fill=(0, 128, 128))
+    draw.ellipse((24, 215, 104, 295), fill="white")
+    draw.text((64, 255), ref, (206, 36, 52), font=font(34), anchor="mm")
+    for i, char in enumerate(name + "站"):
+        draw.text((64, 345 + i * 74), char, "white", font=font(64), anchor="mm")
+    image.save("textures/沿線/%s站名柱.png" % name)
+    return "沿線/%s站名柱.png" % name
+
+
+def level_station(ref, name, way):
+    """平面島式車站;way 是行人穿越道在月台的哪一端(1 往崁頂端、-1 往紅樹林端)"""
+    a, b = dh.DETAILED[ref]
+    texture = dh.sign(ref, name)
+    rows = ["#%s站 %s(世界座標子場景),由 tools/scene_gen/dh_sta.py 產生;月台位置依 OSM,外觀依照片,細部為示意" % (name, ref)]
+    steps = np.linspace(a, b, 8)
+    half = lambda s: gap(s) / 2 - dh.EDGE
+    put = lambda s0, s1, u, wide, y, high, tex, uv=PLAIN: bar(rows, s0, s1, gap(s0) / 2 + u, gap(s1) / 2 + u, wide, y, high, tex, uv)
+    for s0, s1 in zip(steps, steps[1:]):
+        h = min(half(s0), half(s1))
+        put(s0, s1, 0, 2 * h, -0.4, LOW + 0.4 - 0.1, dh.WALL)
+        put(s0, s1, 0, 2 * h, LOW - 0.1, 0.1, TILE, "0 0 0 2 6 5")
+        for side in (-1, 1):
+            put(s0, s1, side * (h - 0.4), 0.14, LOW, 0.015, YELLOW, "0 0 0 2 4 10")
+        put(s0, s1, 0, gap((s0 + s1) / 2) - 0.6, 6.45, 0.14, GREY, "0 0 0 2 8 3")        # 屋頂中段
+        for side, center in ((-1, lambda s: 0.0), (1, gap)):
+            bar(rows, s0, s1, center(s0) - side * 1.5, center(s1) - side * 1.5, 0.75, 6.43, 0.18, "沿線/輕軌屋頂玻璃.png", "0 0 0 2 4 12")
+            plate(rows, s0, s1, side, center, (1.35, 6.15), (-0.35, 6.52), 0.12, GREY, "0 0 0 2 4 3")
+            plate(rows, s0, s1, side, center, (1.95, 5.2), (1.35, 6.15), 0.12, GREY, "0 0 0 2 4 3")
+    for s in np.linspace(a + 1.5, b - 1.5, 5):                  # 每處兩支圓管並立
+        for q in (s - 0.42, s + 0.42):
+            for side, center in ((-1, lambda s: 0.0), (1, gap)):
+                p = off(q, center(q) + side * TUBE[0][0])
+                rows.append("cylinder %.2f %.2f %.2f 0 0 0 .17 %.2f %s 0 0 0 2 1 1" % (p[0], yt(q) - 0.2, p[1], TUBE[0][1] + 0.25, WHITE))
+                for low, high in zip(TUBE, TUBE[1:]):
+                    plate(rows, q - 0.16, q + 0.16, side, center, low, high, 0.32, WHITE)
+    middle = (a + b) / 2
+    for s in (middle - 11, middle + 11):                        # 月台中央的方柱
+        put(s - 0.3, s + 0.3, 0, 0.6, LOW, 6.1, GREY, "0 0 0 2 4 3")
+    put(middle - 6, middle + 6, 0, 0.14, 3.05, 0.75, texture)   # 站名牌與吊桿
+    for s in (middle - 5, middle + 5):
+        put(s - 0.05, s + 0.05, 0, 0.1, 3.8, 2.7, STEEL)
+    for s in np.arange(a + 8, b - 6, 9.0):                      # 長椅
+        if abs(s - middle) > 3:
+            put(s - 0.9, s + 0.9, 0, 0.5, LOW + 0.4, 0.08, STEEL)
+            put(s - 0.7, s + 0.7, 0, 0.3, LOW, 0.4, STEEL)
+    end = b if way > 0 else a                                   # 坡道、扶手與驗票柱
+    for k in range(4):
+        s0, s1 = sorted((end + way * k * 1.2, end + way * (k + 1) * 1.2))
+        put(s0, s1, 0, 2 * half(end), -0.4, 0.4 + LOW - 0.27 * (k + 1) / 4, TILE, "0 0 0 2 4 3")
+        for side in (-1, 1):
+            put(s0, s1, side * (half(end) - 0.15), 0.05, 1.2, 0.05, STEEL)
+            put(s0, s0 + 0.05, side * (half(end) - 0.15), 0.05, 0.1, 1.1, STEEL)
+    for u in (-0.8, 0.8):
+        put(end - way * 2.5 - 0.15, end - way * 2.5 + 0.15, u, 0.3, LOW, 0.55, "沿線/止衝擋紅.png")
+        put(end - way * 2.5 - 0.15, end - way * 2.5 + 0.15, u, 0.3, LOW + 0.55, 0.55, WHITE)
+    s = end + way * 1.0                                         # 對街人行道上的站名柱
+    left = dh.level_lanes(s)[1] + dh.LEVEL_WIDTH / 2 + 0.9
+    bar(rows, s - 0.12, s + 0.12, left, left, 0.62, 0.2, 4.6, totem_texture(ref, name), PLAIN)
+    return rows
+
+
 if __name__ == "__main__":
     panel_texture()
+    level_textures()
     dh.Image.new("RGB", (8, 8), (206, 36, 52)).save("textures/沿線/止衝擋紅.png")
     dh.write("輕軌站_竿蓁林.txt", ganzhenlin())
     dh.write("輕軌站_淡金鄧公.txt", danjin_denggong())
     for row in zip(("V04", "V05", "V06", "V07"), ("淡江大學", "淡金北新", "新市一路", "淡水行政中心"), dh.PASSAGES, (1, 1, 1, -1), (20.0, 20.5, 24.0, -22.5)):
         dh.write("輕軌站_%s.txt" % row[1], north_station(*row))
+    for ref, name, way in (("V08", "濱海義山", -1), ("V09", "濱海沙崙", 1), ("V10", "淡海新市鎮", 1), ("V11", "崁頂", 1)):
+        dh.write("輕軌站_%s.txt" % name, level_station(ref, name, way))

@@ -1,4 +1,4 @@
-"""dh_map.json、dh_map_2.json:淡海輕軌兩旁的房屋輪廓、淡金路兩側車道位置與樹林範圍;分段見 dh.py 的 SECTIONS。
+"""dh_map.json、dh_map_2.json、dh_map_3.json:淡海輕軌兩旁的房屋輪廓、淡金路兩側車道位置與樹林範圍;分段見 dh.py 的 SECTIONS。
 
 參數:圖磚暫存資料夾、第幾段(預設 1)。來源是國土測繪中心 WMTS 的電子地圖(EMAP:房屋、道路顏色)與正射影像(PHOTO2:樹林顏色)。
 正射影像裡高樓會傾斜,所以房屋位置只用電子地圖。資料改了再跑 dh.py、dh_town.py。
@@ -20,7 +20,7 @@ import dh
 from osm_buildings import latlon_to_en
 
 SECTION = int(sys.argv[2]) if len(sys.argv) > 2 else 1
-FIRST, LAST = {1: (560.0, 2250.0), 2: (2150.0, 5180.0)}[SECTION]
+FIRST, LAST = {1: (560.0, 2250.0), 2: (2150.0, 5180.0), 3: (5080.0, 7346.0)}[SECTION]
 SIDE = 300.0                                     # 里程範圍、離軌道最遠距離
 ZOOM = 18
 SIZE = 2 ** ZOOM * 256
@@ -134,7 +134,7 @@ def main():
             if len(found) > 12 and np.ptp(found) < 14:
                 roads[name].append([float(s), round(float(np.median(found)), 2)])
     # 樹林:10 公尺格,正射影像偏綠偏暗
-    grid = np.arange(4980.0, 9181.0, 10.0), np.arange(*{1: (10300.0, 11901.0), 2: (11300.0, 14301.0)}[SECTION], 10.0)
+    grid = np.arange(4980.0, 9181.0, 10.0), np.arange(*{1: (10300.0, 11901.0), 2: (11300.0, 14301.0), 3: (12900.0, 15481.0)}[SECTION], 10.0)
     smooth = [ndimage.uniform_filter(photo[..., i].astype(float), 19) for i in range(3)]
     gx, gz = np.meshgrid(*grid)
     a, c = pixel(gx, gz)
