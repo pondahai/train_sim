@@ -26,6 +26,7 @@ SCENE = "scene.txt"
 MARK = "#補道岔:"
 RELATIVE = ("import", "building", "cylinder", "tree", "sphere", "gableroof", "flexroof", "sound")
 TO_TAMSUI, TO_XIANGSHAN, FROM_XINBEITOU = 0, 1, 4           # 路線在 scene.txt 內的順序
+DEPOT_LOW, DEPOT_HIGH = 6, 5                                # 機廠進出線(flyover.py):由往象山線、由往淡水線分出
 
 # (名稱, 起點路線, 起點里程, 終點路線, 終點里程, 半徑);里程都以「起點路線」計,終點取另一條軌道上最近的點
 # 淡水站前實際約從 18850 開始,場景在 18892 之前還是上坡,岔軌會陷進正線道碴,所以縮到坡頂之後
@@ -39,6 +40,8 @@ CROSSOVERS = [
     ("竹圍站北側橫渡線", TO_TAMSUI, 15510, TO_XIANGSHAN, 15448, 140),
     ("淡水站前剪式交叉軌", TO_TAMSUI, 18895, TO_XIANGSHAN, 19033, 180),
     ("淡水站前剪式交叉軌", TO_TAMSUI, 19033, TO_XIANGSHAN, 18899, 180),
+    ("北投機廠進出線剪式交叉軌", DEPOT_LOW, 42581, DEPOT_HIGH, 42309, 140),
+    ("北投機廠進出線剪式交叉軌", DEPOT_LOW, 42667, DEPOT_HIGH, 42227, 140),
 ]
 # (名稱, 路線, 該路線里程, 目標點 x y z, 半徑):一段圓弧接直線,直接接到北投機廠.txt 畫的側線上
 SIDINGS = [("北投機廠北端側線", TO_XIANGSHAN, 31312, (4309.2, -0.42, 7370.1), 180)]
@@ -48,7 +51,7 @@ SIDINGS = [("北投機廠北端側線", TO_XIANGSHAN, 31312, (4309.2, -0.42, 737
 DECKS = ("北投站北側剪式交叉軌", "淡水站前剪式交叉軌")
 DECK_FILE = "道岔橋面.txt"
 OPEN = 3.0                                                 # 兩塊橋面之間的空隙小於這個寬度就補滿
-TRIM_FILES = ("新北投支線.txt", "路基_北投至淡水.txt", "高架橋_民權西路至北投_校正.txt", "近軌_民權西路至淡水_校正.txt")
+TRIM_FILES = ("新北投支線.txt", "北投機廠立體交叉.txt", "路基_北投至淡水.txt", "高架橋_民權西路至北投_校正.txt", "近軌_民權西路至淡水_校正.txt")
 # 貼圖: (離岔軌中心多近要截斷, 沿長度重複的是第幾個貼圖倍數)
 TRIM = {"高架護欄": (1.95, -2), "混凝土長面": (1.95, -1), "第三軌護蓋": (1.4, -2), "護蓋支腳": (1.4, -2),
         "電纜架": (1.8, -2), "金屬隔音板": (1.95, -2), "電纜溝蓋": (1.55, -1)}
@@ -406,7 +409,5 @@ def main():
             open(SCENE, "w", encoding="utf-8", newline="").write(original)
 
 
-if "--deck" in sys.argv:
-    deck_main()
-else:
-    main()
+if __name__ == "__main__":
+    deck_main() if "--deck" in sys.argv else main()

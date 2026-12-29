@@ -59,11 +59,14 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `trees.py` | 闊葉樹、水筆仔貼圖 |
 | `via.py` | `高架橋_民權西路至北投_校正.txt`(出土段坡道、橋面、護欄(含車站段)、橋墩,依 `scene.txt` 的軌道產生;北投站以北取自 `高架橋_劍潭至北投.txt`);軌道改了就重跑,再跑 `near.py` |
 | `turnouts.py` | 在 `scene.txt` 正線的岔尖處切開軌道並插入 `vbranch`(北投、復興崗、忠義、竹圍、淡水的橫渡線與交叉軌,位置依 2024 年正射影像);`--deck` 產生 `道岔橋面.txt`,並把岔軌經過處的護欄、第三軌、電纜架、溝蓋截斷 |
+| `flyover.py` | 北投機廠旁的立體交叉(往淡水線在上):改 `scene.txt` 的縱坡,放進機廠南端兩條進出線(`start` 軌道,線形由 OSM 擬合);`--bed` 產生 `北投機廠立體交叉.txt`,並拿掉 `路基_北投至淡水.txt`、`軌旁_北投至淡水.txt` 在這一段的舊物件。橋墩位置是示意 |
 
 執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `tfam.py` → `yp.py` → `park.py` → `jt.py` → `ys.py` → `fd.py` → `fz.py` → `pac.py` → `zyp.py` → `htd.py` → `via.py` → `near.py` → `kl.py` → `mj.py` → `wp.py` → `gdp.py`。
 紅樹林站外的剪式交叉軌(`dh.py` 的 `CROSSOVER`)兩端里程與電桿位置量自正射影像,道岔半徑 50 公尺為估計;經緯度要用 `osm_buildings.latlon_to_en` 換算,用別的公式沿線會差到 20 公尺。淡水漁人碼頭站前的交叉軌與電桿(`bc.py` 的 `CROSSOVER`、`PORTAL`)同樣量自正射影像,直走穿過路口的兩條留置軌(`TAILS`)位置依 OSM。淡海輕軌的隔音牆路段(`dh.py` 的 `NOISE_WALLS`)、軌道旁鋪草或紅土的範圍(`SOIL`、`SLAB`)與兩軌間的樹(`dh_town.py` 的 `ISLAND_TREES`)依前方展望影片與航照估計;平交路口與穿越道(`LEVEL_JUNCTIONS`、`CROSSWALKS`)量自 2024 年航照。藍海線的岸線、沙洲、車道位置同樣量自 2024 年航照;海面高度取平均海平面(場景高度 -6.45),藍海橋橋面高度與沿線地面標高為估計;淡水河北岸、淡江大橋的橋面輪廓與橋塔位置來自 OSM,大橋橋面高度、鋼纜數量與橋墩間距為估計。漁人碼頭的位置量自 2024 年正射影像與 OSM,建物各部高度依實景照片比例推算,碼頭高度、鋼纜位置與船、車數量為估計。
 
 改道岔的順序:`turnouts.py` → `via.py` → `near.py` → `turnouts.py --deck`;單獨重跑 `via.py`、`near.py`、`lay.py` 或 `nxb.py` 後也要再跑一次 `turnouts.py --deck`,被截斷的構件才不會長回來。
+
+改立體交叉的順序:`flyover.py` → `turnouts.py` → `flyover.py --bed` → `near.py` → `turnouts.py --deck`;重跑 `lay.py` 或 `gnd.py` 後也要再跑 `flyover.py --bed`,舊路基才不會長回來。
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
 `ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;道路、房屋重新產生後要再跑一次。坡高(`ground.py`)改了,要重跑 `rds.py`、`hs.py`,再跑兩次 `ter.py`(第二次用抬高後的路面修正坡面),然後跑 `htd.py`、`near.py`。
 `gnd.py` 會依道路與房屋的位置避讓,要用還沒抬高的檔案。

@@ -25,6 +25,7 @@ import 圓山旋轉木馬.txt -597 1 959 -100
 import 淡水殼牌倉庫.txt 7185 0 11065 0
 import 圓山兒童樂園_草地.txt 25.0657556 121.5181223
 import 路基_北投至淡水.txt 25.0657556 121.5181223
+import 北投機廠立體交叉.txt 25.0657556 121.5181223
 import 沿線_北投至淡水.txt 25.0657556 121.5181223
 import 輕軌站_紅樹林.txt 25.0657556 121.5181223
 import 輕軌站_紅樹林南端.txt 25.0657556 121.5181223
@@ -579,12 +580,13 @@ vbranch curve 180.000 7.4843 0.0000 forward 8.642
 import 北投站.txt 0 0 -52
 straight 50.339
 
-#北投到淡水(往淡水):先下坡到地面,從往象山線下方穿過
-curve 560.4 -12.087 -28.0000
-straight 105.07 -28.0000
+#北投到淡水(往淡水):走高架跨過往象山線,再下坡到地面
+curve 560.4 -12.087
+straight 105.07
 straight 111.83
-curve 433.8 -14.277
-straight 181.40
+curve 433.8 -14.277 -28.5284
+straight 111.00 -28.5284
+straight 70.40
 curve 393.5 -27.407
 curve 1147.6 -0.997182
 curve 1147.6 -0.997182
@@ -648,10 +650,10 @@ straight 148.20
 curve 381.2 -27.511
 straight 13.56
 straight 204.622
-#竹圍站
-import 竹圍站.txt
 #補道岔:竹圍站北側橫渡線
 vbranch curve 140.000 -6.9236 0.0000 forward 14.257
+#竹圍站
+import 竹圍站.txt
 straight 218.000
 #補道岔:竹圍站北側橫渡線
 vbranch curve 140.000 7.0354 0.0000 backward 13.928
@@ -702,7 +704,7 @@ straight 2.566
 vbranch curve 180.000 -5.4865 0.0000 forward 53.779
 straight 138.000
 #補道岔:淡水站前剪式交叉軌
-vbranch curve 180.000 4.5008 0.0000 backward 51.262
+vbranch curve 180.000 4.5007 0.0000 backward 51.262
 straight 34.434
 straight 238.66
 #淡水站
@@ -873,21 +875,21 @@ curve 2026.518 0.96086
 curve 2026.518 0.96086
 straight 180.921
 #補道岔:北投站北側剪式交叉軌
-vbranch curve 180.000 9.6883 0.0000 forward 42.336
+vbranch curve 180.000 9.6878 0.0000 forward 42.337
 straight 140.000
 #補道岔:北投站北側剪式交叉軌
 vbranch curve 180.000 -5.8178 0.0000 backward 50.027
 straight 78.579
 
-#北投到淡水(往象山側):從往淡水線上方跨過,再下坡到地面
+#北投到淡水(往象山側):先下坡到地面,從往淡水線下方穿過
 straight 12.890
 #補道岔:北投站北側橫渡線
 vbranch curve 180.000 7.4743 0.0000 backward 8.642
-straight 56.210
-curve 458.4 -23.616
+straight 56.210 -25.4961
+curve 458.4 -23.616 -25.4961
 straight 181.96
-straight 175.64 -16.6731
-curve 371.0 -30.785 -16.6731
+straight 175.64
+curve 371.0 -30.785
 curve 1049.3 -1.088
 curve 1049.3 -1.088
 curve 1049.3 -1.088
@@ -906,7 +908,7 @@ straight 382.334
 vbranch curve 180.000 -5.9617 0.0000 backward 13.495
 straight 58.078
 #補道岔:北投機廠北端側線
-vbranch curve 180.000 5.1937 -5.5770 backward 58.622
+vbranch curve 180.000 5.1935 -5.5986 backward 58.624
 straight 30.922
 #補道岔:忠義站南側橫渡線
 vbranch curve 180.000 5.4837 0.0000 forward 14.748
@@ -992,7 +994,7 @@ curve 2810.3 -0.6265 25.0084
 straight 127.10 25.0084
 straight 6.210
 #補道岔:淡水站前剪式交叉軌
-vbranch curve 180.000 5.6888 0.0000 forward 51.262
+vbranch curve 180.000 5.6887 0.0000 forward 51.262
 straight 133.972
 #補道岔:淡水站前剪式交叉軌
 vbranch curve 180.000 -4.2985 0.0000 backward 53.779
@@ -1044,7 +1046,7 @@ straight 75.68
 curve 262.3 -59.073
 curve 246.5 -50.093119
 #補道岔:北投站北側剪式交叉軌
-vbranch curve 180.000 -5.4456 0.0000 forward 42.336
+vbranch curve 180.000 -5.4453 0.0000 forward 42.337
 curve 246.5 -7.604881
 curve 241.6 -7.539
 straight 62.700
@@ -1060,3 +1062,33 @@ curve 3223.070 0.37566 2.1780
 curve 3223.070 0.42664 18.9531
 curve 3223.070 0.42664 18.9531
 curve 3223.070 0.42664 18.9531
+#北投機廠進出線:由往淡水線分出,下坡進機廠
+start 2279.0124 6.2500 7684.4846 41.60300
+skydome 天空_關渡平原.png
+curve 206.549 -7.63796
+straight 17.466
+straight 106.962 -21.9298
+curve 317.914 -4.32538 -21.9298
+straight 154.038 -21.9298
+straight 5.789
+#補道岔:北投機廠進出線剪式交叉軌
+vbranch curve 140.000 7.9037 0.0000 forward 23.382
+straight 82.000
+#補道岔:北投機廠進出線剪式交叉軌
+vbranch curve 140.000 -7.6297 0.0000 backward 23.206
+straight 71.455
+straight 40.000 -10.5000
+#北投機廠進出線:由往象山線分出
+start 2414.2488 -0.0004 7797.2280 30.08400
+skydome 天空_關渡平原.png
+curve 181.818 -12.23996
+straight 5.000
+curve 181.818 12.09485
+straight 78.321
+#補道岔:北投機廠進出線剪式交叉軌
+vbranch curve 140.000 -7.9289 0.0000 forward 23.206
+straight 86.000
+#補道岔:北投機廠進出線剪式交叉軌
+vbranch curve 140.000 7.6045 0.0000 backward 23.382
+straight 26.951
+straight 40.000 -10.5000
