@@ -68,6 +68,8 @@ import 基隆河沿岸.txt 25.0657556 121.5181223
 import 承德橋.txt -296 0 1330 0
 #明治橋(tools/scene_gen/mj.py;取代現在的中山橋,位置要和 ORG 相同)
 import 明治橋.txt -695.06 0 922.41 0
+#中山水管橋(tools/scene_gen/wp.py;位置要和 ORG 相同)
+import 中山水管橋.txt -483.01 0 1223.23 0
 import 高架橋_民權西路至北投_校正.txt 25.0657556 121.5181223
 import 道岔橋面.txt 25.0657556 121.5181223
 import 沿線_劍潭至北投_校正.txt 25.0657556 121.5181223
