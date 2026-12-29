@@ -1,6 +1,7 @@
 """北投以北的天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站)、
 天空_紅樹林.png(加畫淡江大橋)、天空_淡海.png(淡海輕軌淡水行政中心站到崁頂,觀景點在淡海新市鎮站附近)、
 天空_藍海.png(藍海線台北海洋大學站以西,觀景點在藍海橋)。
+天空_淡海_日落.jpg、天空_藍海_日落.jpg 是同樣的山與海換成日落;太陽位置 SUNSET 要和 bc.py 寫進 skydome 的一致。
 參數:只做檔名含這個字的圖,不給就全部重做。
 
 遠山輪廓依 NASA SRTM(公有領域,horizon2.json 到 horizon5.json)由觀景點推算,顏色、水面與市區剪影為示意。
@@ -19,6 +20,7 @@ TOP = np.array((126, 163, 204.))     # 與市區段 sky_dome.png 相同,切換�
 HAZE = np.array((196, 214, 226.))
 FOREST = np.array((58, 86, 48.))
 EYE = 12.0
+SUNSET = 256.0, 5.0                 # 太陽方位與仰角:北緯 25 度十月下旬,日落前約 25 分鐘
 rng = np.random.default_rng(17)
 
 
@@ -37,7 +39,51 @@ def texture():
     return out
 
 
-def make(name, data, river, city, eye=EYE, coast=None):
+def dusk(image, solid, sea, sun):
+    """把白天的圖換成日落。solid:山與市區的遮罩;sea:海面的遮罩;sun:(方位, 仰角)"""
+    rows = np.arange(H)[:, None]
+    rise = 90 - 180 * (rows + .5) / H                                  # 仰角
+    aside = np.abs(((180 - 360 * (np.arange(W) + .5) / W - sun[0]) + 180) % 360 - 180)[None, :]      # 與太陽的方位差
+    steps = (0, 4, 12, 26, 50, 90)
+    facing = np.array(((255, 158, 78), (255, 178, 98), (246, 180, 128), (192, 162, 160), (112, 126, 166), (74, 96, 148.)))
+    behind = np.array(((158, 146, 168), (198, 164, 174), (176, 162, 184), (126, 140, 178), (88, 110, 158), (74, 96, 148.)))
+    toward = (.5 + .5 * np.cos(np.radians(aside))) ** 1.6
+
+    def colour(height):
+        a, b = (np.stack([np.interp(height, steps, side[:, k]) for k in range(3)], -1) for side in (facing, behind))
+        return a * toward[..., None] + b * (1 - toward)[..., None]
+
+    r, s = np.radians(rise), np.radians(sun[1])
+    apart = np.degrees(np.arccos(np.clip(np.sin(r) * np.sin(s) + np.cos(r) * np.cos(s) * np.cos(np.radians(aside)), -1, 1)))
+    sky = colour(np.clip(rise, 0, 90))
+    # 長條薄雲:橫向拉長的雜訊,靠近太陽的雲邊是金色
+    f, g = np.fft.fftfreq(W)[None, :] * W, np.fft.fftfreq(H)[:, None] * H
+    cloud = 0
+    for wide, tall, weight in ((9, 26, 1), (28, 80, .6), (80, 200, .3)):
+        a = np.fft.ifft2(np.fft.fft2(rng.normal(size=(H, W))) * np.exp(-(f / wide) ** 2 - (g / tall) ** 2)).real
+        cloud = cloud + weight * a / a.std()
+    cover = np.clip((cloud - .55) / 1.5, 0, 1) * np.clip((rise - 1.5) / 5, 0, 1) * np.clip((46 - rise) / 26, 0, 1) * .75
+    lit = np.array((255, 196, 132.)) * toward[..., None] + np.array((168, 146, 172.)) * (1 - toward)[..., None]
+    sky = sky * (1 - cover[..., None]) + lit * (.80 + .24 * np.exp(-apart / 22))[..., None] * cover[..., None]
+    for reach, most, tint in ((15, .38, (255, 190, 112.)), (3.2, .80, (255, 226, 168.))):      # 太陽周圍的光暈
+        glow = (most * np.exp(-apart / reach))[..., None]
+        sky = sky * (1 - glow) + np.array(tint) * glow
+    disc = np.clip((.70 - apart) / .09, 0, 1)[..., None]                # 比真實的太陽大約一倍,畫面上才看得出來
+    sky = sky * (1 - disc) + np.array((255, 252, 238.)) * disc
+    # 逆光的山與平地:變暗,再混進當地地平線的顏色
+    edge = colour(np.zeros((1, 1)))
+    land = image * (.50, .43, .47) * .8 + edge * .20
+    # 海面映出上方的天空,太陽正下方有一道光
+    depth = np.clip(-rise, 0, None)
+    mirror = colour(np.clip(depth * 2.2, 0, 90)) * (.78, .74, .80) - np.clip(depth, 0, 20)[..., None] * (2.6, 2.0, 2.4)
+    ripple = np.fft.ifft2(np.fft.fft2(rng.normal(size=(H, W))) * np.exp(-(f / 330) ** 2 - (g / 900) ** 2)).real
+    path = np.exp(-(aside / (2.2 + depth * .5)) ** 2) * np.clip(.55 + .45 * ripple / ripple.std(), 0, 1.6) * np.exp(-depth / 16)
+    mirror = mirror + np.array((255, 196, 120.)) * path[..., None] * .62
+    out = np.where((rise > 0)[..., None], sky * (1 - solid) + land * solid, mirror * sea + land * (1 - sea))
+    return out
+
+
+def make(name, data, river, city, eye=EYE, coast=None, sun=None):
     """river、city:(方位起, 方位訖) 度,由北順時針;city 為遠方市區剪影。coast=(方位起, 方位訖, 距離):地平線以下依高程資料的海岸距離分成海面與陸地,這個方位範圍是河口;第四個值是沒有陸地的方位(外海)的近岸距離。"""
     d = json.load(open(os.path.join(HERE, data)))
     azimuth = (180 - 360 * (np.arange(W) + .5) / W) % 360
@@ -46,6 +92,7 @@ def make(name, data, river, city, eye=EYE, coast=None):
     glow = np.clip(1 - (H / 2 - rows) / (H * .075), 0, 1) ** 1.6      # 地平線附近較亮
     image += (HAZE - TOP) * (glow * .95)[..., None]
     grain = texture()
+    solid, open_sea = np.zeros((H, W, 1)), np.zeros((H, W, 1))        # 山與市區、海面的遮罩,只有日落版用到
     source = np.append(d["azimuth"], 360.0)
     for distance, heights in reversed(list(zip(d["distance"], d["h"]))):
         ridge = np.interp(azimuth, source, np.append(heights, heights[0]))
@@ -58,6 +105,7 @@ def make(name, data, river, city, eye=EYE, coast=None):
         color = FOREST * shade[..., None] * (1 - far) + HAZE * np.array((.86, .93, 1.0)) * far
         cover = (np.clip(rows - crest + .5, 0, 1) * (angle > (.12 if coast else .05)))[..., None]
         image = image * (1 - cover) + color * cover
+        solid = np.maximum(solid, cover)
     # 遠方市區
     inside = lambda a, b: ((azimuth - a) % 360) < ((b - a) % 360)
     x = 0
@@ -70,6 +118,7 @@ def make(name, data, river, city, eye=EYE, coast=None):
             top = int(H / 2 - rng.gamma(2.2, 4.5) - 2)
             tone = rng.uniform(.8, 1.08) * np.array((170, 178, 186.))
             image[top:H // 2, x:x + w] = tone
+            solid[top:H // 2, x:x + w] = 1
             image[top + 2:H // 2:3, x + 1:x + w - 1:2] *= .9
         x += w
     # 地平線以下:平原或水面。畫面只有在遠處沒有地面物件時才會看到
@@ -94,9 +143,12 @@ def make(name, data, river, city, eye=EYE, coast=None):
         field = np.array((126, 146, 104.)) + (HAZE - (126, 146, 104)) * np.exp(-(rows - H / 2) / 12.0).clip(0, 1)[..., None] * .4
         sea = np.array((98, 142, 158.)) + (HAZE - (98, 142, 158)) * np.exp(-(rows - H / 2) / 9.0).clip(0, 1)[..., None] * .5
         below = field * land + sea * (1 - land)
+        open_sea = 1 - land
     image = np.where((rows >= H / 2)[..., None], below, image)
+    if sun:
+        image = dusk(image, solid, open_sea, sun)
     image += rng.normal(0, .8, (H, W, 1))
-    Image.fromarray(np.clip(image, 0, 255).astype("uint8")).save(os.path.join("textures", name), optimize=True)
+    Image.fromarray(np.clip(image, 0, 255).astype("uint8")).save(os.path.join("textures", name), optimize=True, quality=93)
     print(name, "山頂仰角", max(np.degrees(np.arctan((max(h) - eye) / r)) for r, h in zip(d["distance"], d["h"])).round(1))
 
 
@@ -146,9 +198,9 @@ if __name__ == "__main__":
         make("天空_關渡平原.png", "horizon2.json", (230, 290), (100, 235))
         make("天空_淡水河.png", "horizon3.json", (150, 340), (130, 185))
         bridge("天空_淡水河.png", "天空_紅樹林.png", 25.1554, 121.4589, 17.0)      # 淡海輕軌紅樹林站看出去
-    if wanted in "天空_淡海.png":
-        rng = np.random.default_rng(41)
-        make("天空_淡海.png", "horizon4.json", (200, 20), (150, 196), 38.0, (198, 238, 2300))
-    if wanted in "天空_藍海.png":
-        rng = np.random.default_rng(43)
-        make("天空_藍海.png", "horizon5.json", (182, 15), (140, 176), 14.0, (180, 244, 900, 60))
+    for seed, place, options in ((41, "淡海", ("horizon4.json", (200, 20), (150, 196), 38.0, (198, 238, 2300))),
+                                 (43, "藍海", ("horizon5.json", (182, 15), (140, 176), 14.0, (180, 244, 900, 60)))):
+        for name, sun in (("天空_%s.png" % place, None), ("天空_%s_日落.jpg" % place, SUNSET)):
+            if wanted in name:
+                rng = np.random.default_rng(seed)
+                make(name, *options, sun=sun)

@@ -414,7 +414,10 @@ def _export_background(info, textures):
     indices = [textures.index(name) for name in _background_files(info)]
     if not indices or -1 in indices:
         return None
-    return {"type": info["type"], "textures": indices}
+    result = {"type": info["type"], "textures": indices}
+    if info.get("sun"):
+        result["sun"] = list(info["sun"])  # [方位, 仰角]
+    return result
 
 
 # --- 小地圖 ---

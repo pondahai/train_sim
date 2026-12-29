@@ -29,7 +29,7 @@ COMMAND_HINTS = {
     "latlon": ["    cmd    ", "lat°", "lon°"],
     "start": ["    cmd    ", "x", "y", "z", "angle°", "reverse?"],
     "skybox": ["    cmd    ", "base_name"], 
-    "skydome": ["    cmd    ", "texture_file"], 
+    "skydome": ["    cmd    ", "texture_file", "太陽方位°(可選)", "太陽仰角°(可選)"], 
     "straight": ["    cmd    ", "length", "grad‰"],
     "curve": ["    cmd    ", "radius", "angle°", "grad‰"],
     "vbranch": ["    cmd    ", "type(straight/curve)", "p1(angle°/radius)", "p2(length/angle°)", "grad‰?", "dir(fwd/bwd)?"], 
@@ -1403,6 +1403,12 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 tex_id = None
                 if load_textures and texture_loader: tex_id = texture_loader.load_texture(texture_file).get("id")
                 current_info = {'type': 'skydome', 'file': texture_file, 'id': tex_id}
+                if len(parts) > 2:  # 天空圖上的太陽位置;網頁版的陽光、影子與霧依它調整
+                    try:
+                        sun = tuple(map(float, parts[2:4]))
+                        if len(sun) != 2 or not 0 < sun[1] <= 90: raise ValueError
+                        current_info['sun'] = sun
+                    except ValueError: print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'skydome' 的太陽位置無效，已忽略。用法: skydome <texture_file> [太陽方位 太陽仰角(0~90)]")
                 if scene_to_populate.initial_background_info is None: scene_to_populate.initial_background_info = current_info
                 scene_to_populate.last_background_info = current_info
                 

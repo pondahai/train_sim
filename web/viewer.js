@@ -11,6 +11,8 @@ const NEAR = 0.1, FAR = 800;
 // 光影效果(陰影與霧);關閉時的光線與桌面版相同
 const FOG = { near: 200, far: FAR };
 const SUNLIGHT = { ambient: 0.52, direct: 0.68 }; // 環境光比桌面版高,背光面與陰影裡才看得清楚;總和相同
+// skydome 有寫太陽位置時,陽光依仰角變暖變暗;仰角 35 度以上與白天相同
+const DUSK = { below: 35, full: 5, lowest: 13, ambient: [0.78, 0.70, 0.80], direct: [1.16, 0.74, 0.42] }; // lowest:光線的最低仰角,再低影子會長到看不出形狀
 const SHADOW = {
   mapSize: 2048,
   radius: 170,        // 陰影涵蓋電車周圍的半徑
@@ -72,7 +74,7 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     return texture;
   }));
 
-  const sky = createSky(THREE, meta, textures, effects.setHorizon, farthest);
+  const sky = createSky(THREE, meta, textures, effects.setSky, farthest);
   scene.add(sky.group);
   addTrack(THREE, scene, meta.track, read);
   for (const object of meta.objects) scene.add(...createObject(THREE, object, meta.textures, textures, read));
@@ -262,9 +264,14 @@ function createRoute(meta, floats) {
 }
 
 // --- 光影效果 ---
+// 所有材質共用:朝太陽看時,霧換成那一側的顏色
+const FOG_GLOW = { color: { value: null }, toward: { value: null } };
+
 function createEffects(THREE, renderer, scene, lamp, ambient) {
+  FOG_GLOW.color.value = new THREE.Color();
+  FOG_GLOW.toward.value = new THREE.Vector3(1, 0, 0);
   // 桌面版的光源是固定位置的燈,離它遠的路段光線幾乎水平;投射陰影需要方向固定的陽光
-  const direction = new THREE.Vector3(...LIGHT_POSITION).normalize();
+  const daylight = new THREE.Vector3(...LIGHT_POSITION).normalize(), direction = daylight.clone();
   const sunlight = new THREE.DirectionalLight(0xffffff, SUNLIGHT.direct * Math.PI);
   const shadow = sunlight.shadow, box = shadow.camera;
   sunlight.castShadow = true;
@@ -283,8 +290,9 @@ function createEffects(THREE, renderer, scene, lamp, ambient) {
   const fog = new THREE.Fog(scene.background.clone(), FOG.near, FOG.far);
   const center = new THREE.Vector3(Infinity, 0, 0);
   const texel = 2 * SHADOW.radius / SHADOW.mapSize;
-  const right = new THREE.Vector3(0, 1, 0).cross(direction).normalize();
-  const up = new THREE.Vector3().crossVectors(direction, right);
+  const right = new THREE.Vector3(), up = new THREE.Vector3();
+  const aim = () => { right.set(0, 1, 0).cross(direction).normalize(); up.crossVectors(direction, right); };
+  aim();
   const effects = {
     enabled: false,
     set(enabled) {
@@ -297,8 +305,25 @@ function createEffects(THREE, renderer, scene, lamp, ambient) {
       $('btn-fx').setAttribute('aria-pressed', enabled);
     },
     toggle() { effects.set(!effects.enabled); },
-    // 霧的顏色取自天空的地平線,遠處物件才會自然融入背景
-    setHorizon(color) { fog.color.copy(color ?? scene.background); },
+    // 霧的顏色取自天空的地平線,遠處物件才會自然融入背景;sky = { horizon, glow, sun },glow 是太陽那一側的地平線顏色
+    setSky(sky) {
+      fog.color.copy(sky?.horizon ?? scene.background);
+      FOG_GLOW.color.value.copy(sky?.glow ?? fog.color);
+      direction.copy(daylight);
+      let dusk = 0;
+      if (sky?.sun) {
+        const [azimuth, elevation] = sky.sun, turn = azimuth * Math.PI / 180, rise = Math.max(elevation, DUSK.lowest) * Math.PI / 180;
+        direction.set(-Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise)); // +X 是西,+Z 是北
+        FOG_GLOW.toward.value.set(-Math.sin(turn), 0, Math.cos(turn));
+        dusk = clamp((DUSK.below - elevation) / (DUSK.below - DUSK.full), 0, 1);
+      }
+      const tint = values => values.map(value => 1 + (value - 1) * dusk);
+      ambient.color.setRGB(...tint(DUSK.ambient));
+      sunlight.color.setRGB(...tint(DUSK.direct));
+      lamp.color.copy(sunlight.color);
+      aim();
+      center.x = Infinity; // 重畫陰影
+    },
     update(position) {
       if (!effects.enabled || center.distanceTo(position) < SHADOW.step) return;
       center.copy(position);
@@ -333,8 +358,13 @@ function createMaterial(THREE, options, ambientScale = 1, sunlitScale = 1, far =
     patchChunk(shader, 'project_vertex', [['mvPosition = modelViewMatrix * mvPosition;',
       'mvPosition = vec4( mat3( viewMatrix ) * ( mvPosition.xyz - cameraPosition ), 1.0 );']], 'vertexShader');
     // 霧以直線距離計算,轉頭時濃淡才不會改變
-    patchChunk(shader, 'fog_vertex', [['- mvPosition.z', 'length( mvPosition.xyz )']], 'vertexShader');
-    if (far > FOG.far) patchChunk(shader, 'fog_fragment', [['fogFar', far.toFixed(1)]]); // farview 物件的霧拉長到它的可視距離
+    patchChunk(shader, 'fog_vertex', [['vFogDepth = - mvPosition.z;', 'vFogDepth = length( mvPosition.xyz );\n\tvFogWay = transformed - cameraPosition;']], 'vertexShader');
+    shader.uniforms.fogGlow = FOG_GLOW.color; shader.uniforms.fogToward = FOG_GLOW.toward;
+    shader.vertexShader = `varying vec3 vFogWay;\n${shader.vertexShader}`;
+    shader.fragmentShader = `varying vec3 vFogWay;\nuniform vec3 fogGlow, fogToward;\n${shader.fragmentShader}`;
+    const fogChanges = [['gl_FragColor.rgb, fogColor,', 'gl_FragColor.rgb, mix( fogColor, fogGlow, pow( 0.5 + 0.5 * dot( normalize( vFogWay ), fogToward ), 1.6 ) ),']];
+    if (far > FOG.far) fogChanges.push(['fogFar', far.toFixed(1)]); // farview 物件的霧拉長到它的可視距離
+    patchChunk(shader, 'fog_fragment', fogChanges);
     shader.vertexShader = shader.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;',
       `gl_Position = projectionMatrix * mvPosition;\n\tgl_Position.z += level * ${LEVEL_DEPTH} * gl_Position.w;`);
     // 場景常把方塊當成車站或隧道,從內側觀看;與桌面版相同,背面不翻轉法線
@@ -436,19 +466,25 @@ function addTrack(THREE, scene, track, read) {
 }
 
 // --- 天空 ---
-function createSky(THREE, meta, textures, onHorizon, farthest) {
+function createSky(THREE, meta, textures, onSky, farthest) {
   // 天空貼圖在地平線附近(略高於中線)的平均顏色
-  const horizonColor = background => {
+  const horizonColor = (background, from = 0, span = 1) => {
     const sides = background.type === 'skydome' ? background.textures : [0, 1, 4, 5].map(face => background.textures[face]);
     const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
     const total = [0, 0, 0];
     for (const index of sides) {
       const image = textures[index].image;
       context.imageSmoothingQuality = 'high';
-      context.drawImage(image, 0, image.height * 0.44, image.width, image.height * 0.06, 0, 0, 1, 1);
+      context.drawImage(image, image.width * from, image.height * 0.44, image.width * span, image.height * 0.06, 0, 0, 1, 1);
       context.getImageData(0, 0, 1, 1).data.forEach((value, channel) => { if (channel < 3) total[channel] += value / 255 / sides.length; });
     }
     return new THREE.Color(...total);
+  };
+  // 有太陽時分成兩側取色:太陽左右各 30 度,以及背對太陽的半邊
+  const describe = background => {
+    if (!background?.sun) return background && { horizon: horizonColor(background) };
+    const middle = ((180 - background.sun[0] + 360) % 360) / 360, side = from => horizonColor(background, clamp(from, 0, 0.75), 0.25);
+    return { horizon: side((middle + 0.5) % 1 - 0.125), glow: horizonColor(background, clamp(middle - 1 / 12, 0, 5 / 6), 1 / 6), sun: background.sun };
   };
   const group = new THREE.Group(), cache = new Map();
   if (farthest > FAR) group.scale.setScalar(farthest / 180); // 在遠景那次畫,天空盒的角(173)也要在遠平面內
@@ -519,7 +555,7 @@ function createSky(THREE, meta, textures, onHorizon, farthest) {
       if (current === active) return;
       active = current;
       group.clear();
-      onHorizon(current && horizonColor(current));
+      onSky(describe(current));
       if (!current) return;
       group.add(get(current));
     },

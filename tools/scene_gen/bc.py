@@ -17,6 +17,7 @@ from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
 from scipy.spatial import cKDTree
 
 import dh as green
+from sky import SUNSET
 
 SP = green.SP
 SEA = -6.45                                      # 海面的場景高度(平均海平面)
@@ -492,9 +493,10 @@ def scene():
     """兩條路線寫在綠山線軌道之後;匯入行只補缺少的"""
     track = [BEGIN]
     middle = sum(DETAILED["V28"]) / 2
+    sky = "skydome 天空_%s_日落.jpg {:g} {:g}".format(*SUNSET)            # 藍海線是日落,綠山線是白天;兩線要另外選站,途中不會突然變色
     for title, way, first, change in (("濱海沙崙往淡水漁人碼頭", "out", "淡海", "藍海"), ("淡水漁人碼頭往濱海沙崙", "in", "藍海", "淡海")):
-        begin, rows = line.commands(line.D[way], on_main, 0.0, None, [(middle, "skydome 天空_%s.png" % change)])
-        track += ["#" + title, begin, "skydome 天空_%s.png" % first] + rows
+        begin, rows = line.commands(line.D[way], on_main, 0.0, None, [(middle, sky % change)])
+        track += ["#" + title, begin, sky % first] + rows
     track.append(END)
     text = open(green.MAIN, encoding="utf-8").read()
     if BEGIN in text:

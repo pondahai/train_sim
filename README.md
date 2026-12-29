@@ -464,9 +464,11 @@ skybox <base_name>
 #   <base_name> ：天空盒貼圖的基礎名稱。程式會自動尋找 `textures/<base_name>_px.png`, `..._nx.png`, `..._py.png`, `..._ny.png`, `..._pz.png`, `..._nz.png` 這六個檔案。
 
 # 4. 天空圓頂背景 (同一時間場景中只有一個背景有效)
-skydome <texture_file>
+skydome <texture_file> [<sun_azimuth> <sun_elevation>]
 # 參數說明：
 #   <texture_file> ：用於天空圓頂的單張貼圖檔名（建議是等距柱狀投影圖），放置於 textures 資料夾。
+#   <sun_azimuth> <sun_elevation> ：貼圖上太陽的方位（度，由北順時針，正西 270）與仰角（0~90 度），可選，兩個要一起寫。
+#              網頁版的陽光方向、影子、光線顏色與霧依它調整，仰角越低越暖越暗；省略時是白天的光線。桌面版只換天空圖。
 
 # --- 軌道指令 (會更新當前位置和相對座標系原點) ---
 
