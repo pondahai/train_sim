@@ -42,7 +42,9 @@ def pieces(w,a,b):
             j=min(np.searchsorted(f[:,6],min(s+n,b)),len(f)-1);dh=abs(f[j,3]-f[i,3]);dg=np.ptp(f[i:j+1,4])
             if dh*n/8<.04 and dg<.5: break
             n-=3
-        e=min(s+n,b);yield s,e;s=e
+        e=min(s+n,b);k=[f[q,6] for q in range(i+1,len(f)) if s+.5<f[q,6]<e-.5 and abs(f[q,4]-f[q-1,4])>5]   # 坡度轉折處要斷開,平板才不會蓋過鋼軌
+        if k: e=k[0]
+        yield s,e;s=e
 O=['#軌旁(世界座標子場景):枕木、軌旁草地、樹木與水筆仔'];END={w:F[w][-1,6] for w in F}
 for w,sgn in(('out',1),('in',-1)):
     O.append('#枕木:'+w);oth=F['in' if w=='out' else 'out']

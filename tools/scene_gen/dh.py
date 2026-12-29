@@ -86,6 +86,7 @@ DETAILED = {"V02": (857.0, 904.0), "V03": (1780.0, 1841.0), "V04": (2777.0, 2839
 PASSAGES = 2831.0, 3405.0, 3912.0, 4697.5       # V04 到 V07 橫向連通道的里程(航照)
 DEPOT_CROSSING = 8393.6, 14990.9, 10.0            # 機廠前新市六路口的黃色鋪面(dh_dep.py 畫):中心、這個半徑內不畫柏油
 DEPOT_MARGIN = 6.0, 42.0                         # 淡海機廠平台:範圍外幾公尺內整平、多遠回到原地勢
+METRO_CLEAR = 17.0                               # 捷運軌道兩側壓低坡面的寬度;要大於格距的對角線加半個路基寬
 SEAM = 690.0                                     # 這個里程以後,軌道兩旁改用自己的地形
 FLOOR, GROUND_END = 4850.0, 5119.0               # 開始下坡、落到平面的里程(後者依 OSM)
 BLUE_X = 8880.0                                  # 濱海沙崙以西這條南北向的線以外是藍海線的範圍,地形與街景由 bc.py、bc_town.py 產生
@@ -795,6 +796,10 @@ def heights():
     for line, reach, depth in streams():                        # 溪流:離中線 reach 公尺內的格點往下挖
         away = cKDTree(line).query(flat)[0].reshape(gx.shape)
         height = np.where(~has & (away < reach), height - depth * (1 - ground._ease(away, reach * 0.55, reach)), height)
+    # 捷運軌道旁不能高過軌道:離軌道 METRO_CLEAR 公尺內壓到軌道以下,再往外才以緩坡升高
+    metro = np.vstack(metro_lines())
+    away, index = cKDTree(metro[:, [0, 2]]).query(flat)
+    height = np.minimum(height, (metro[index, 1] - 0.6 + 0.5 * np.maximum(away - METRO_CLEAR, 0)).reshape(gx.shape))
     show = (distance < 600) & grow(~has) & (gx <= BLUE_X)
     return height, show
 
@@ -897,18 +902,23 @@ def light_rails(first):
     return rows
 
 
-def metro_rails():
-    """紅樹林站前後的捷運軌道,只供觀看,不是可行駛的路線;線形取自 lay.py"""
+@functools.lru_cache(1)
+def metro_lines():
+    """捷運往淡水、往象山兩條軌道每 2 公尺一點的 (x, y, z);線形取自 lay.py"""
     space = {}
     keep, sys.argv = sys.argv, ["x", SP]
     with quiet():
         exec(open(SP + "/lay.py", encoding="utf-8").read().split("if __name__")[0], space)
     sys.argv = keep
+    return [space["trace"](way, 2.0) for way in ("out", "in")]
+
+
+def metro_rails():
+    """紅樹林站前後的捷運軌道,只供觀看,不是可行駛的路線"""
     # 引擎畫的鋼軌遠看至少有一像素寬;這裡只是方塊,所以加寬加亮,遠處才看得出是兩條軌道
     Image.new("RGB", (8, 8), (236, 231, 224)).save("textures/" + BRIGHT)
     rows = ["#紅樹林站前後的捷運軌道(世界座標子場景),由 tools/scene_gen/dh.py 產生;只供觀看,不能行駛"]
-    for way in ("out", "in"):
-        line = space["trace"](way, 2.0)
+    for line in metro_lines():
         inside = np.flatnonzero(OUT_TREE.query(line[:, [0, 2]])[0] < 900)
         line = line[inside[0]:inside[-1] + 1:4]
         for p, q in zip(line, line[1:]):

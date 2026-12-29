@@ -81,7 +81,7 @@ if __name__=='__main__':
                     if np.hypot(ot[:,0]-cx-sd*2.12*math.sin(hm),ot[:,2]-cz+sd*2.12*math.cos(hm)).min()<3 and abs(ot[np.hypot(ot[:,0]-cx,ot[:,2]-cz).argmin()][1]-cy)<2: continue
                     G.append(box(cx+sd*2.12*math.sin(hm),cy-1.1,cz-sd*2.12*math.cos(hm),rx,ry,.2,d+.5,1.75))
                 if k%2==0 and np.hypot(ot[:,0]-cx,ot[:,2]-cz).min()>4.6 or (k%2==0 and cy<ot[np.hypot(ot[:,0]-cx,ot[:,2]-cz).argmin()][1]-1): min(math.hypot(cx-a,cz-b) for a,b in SKIP)>1 and G.append(f'cylinder {cx:.2f} -.8 {cz:.2f} 0 0 0 1.1 {cy-.2:.2f}')
-            elif cy<.2: G.append(f'building {cx:.2f} {cy-.8:.2f} {cz:.2f} 0 {ry:.2f} 0 4.2 {d+.6:.1f} .8 沿線/道碴.png {rng.random():.1f} {rng.random():.1f} 0 2 7 {d*1.25:.1f}')
+            elif cy<.2: G.append(f'building {cx:.2f} {cy-.8:.2f} {cz:.2f} {round(rx,2):g} {ry:.2f} 0 4.2 {d+.6:.1f} .8 沿線/道碴.png {rng.random():.1f} {rng.random():.1f} 0 2 7 {d*1.25:.1f}')
             else: G.append(box(cx,-.8,cz,rx,ry,4.2,d+.6,round(cy+.8,2)))
     open('路基_北投至淡水.txt','w',encoding='utf-8',newline='\n').write('\n'.join(G)+'\n')
     # 地面與水面:依底圖顏色分類
