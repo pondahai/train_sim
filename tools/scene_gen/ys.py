@@ -2,7 +2,7 @@
 
 高程來自 ys_dem.json(NASA SRTM),飯店平台高度讀自國土測繪中心等高線(約標高 30 公尺);道路、房屋、水池輪廓來自 ys.json(OSM)。
 場景高度 = 標高 - 5.5。活動中心外觀參考實景照片,未標樓層者為估計,樹的位置是示意。參數 --tex 只重畫貼圖。
-先跑本程式,再跑 fd.py(飯店)、near.py。
+先跑本程式,再跑 fd.py(飯店)、fz.py(福正宮)、near.py、kl.py(基隆河沿岸,會讓地形讓開河道)。
 """
 import json,math,os,sys,zlib;sys.stdout.reconfigure(encoding='utf-8');SP=os.path.dirname(os.path.abspath(__file__));sys.path[:0]=[SP,'tools','.']
 import numpy as np
@@ -53,8 +53,10 @@ DI=signed(GP,HILL).reshape(GX.shape);DL=signed(GP,LAND).reshape(GX.shape)
 HC=np.array((-824.5,1428.));HT=math.radians(158.2);HF_=np.array((math.sin(HT),math.cos(HT)));HX=np.array((math.cos(HT),-math.sin(HT)));PLAT=24.5
 hloc=lambda P:((np.asarray(P)-HC)@HX,(np.asarray(P)-HC)@HF_)
 # ---- 既有場景(不含本程式的輸出)
+TEMPLE=(-653.,-638.,1598.,1632.)                                 # 福正宮(fz.py)的廟埕:整平、不種樹,OSM 的廟房由 福正宮.txt 負責
+PAD=(GX>TEMPLE[0])&(GX<TEMPLE[1]-5)&(GZ>TEMPLE[2])&(GZ<TEMPLE[3])
 def blank(f): return open(f,encoding='utf-8',newline='').read() if os.path.exists(f) else None
-OWN=[OUT,'圓山飯店.txt','圓山飯店牌樓.txt'];old={f:blank(f) for f in OWN}
+OWN=[OUT,'圓山飯店.txt','圓山飯店牌樓.txt','福正宮.txt'];old={f:blank(f) for f in OWN}
 for f in OWN:
     if old[f] is not None: open(f,'w').close()
 try: s_,_=cli.parse('scene.txt')
@@ -67,10 +69,11 @@ FP=[];OBJ=[];TOPL=np.full(GX.shape,np.nan);LOWS=np.zeros(GX.shape,bool)
 for l,b in s_.buildings:
     x,y,z,ry,w,d,h=[float(b[i]) for i in(1,2,3,5,7,8,9)];l=str(l);t=str(b[16])
     if not(-2100<x<-350 and 800<z<3100) or '近軌' in l: continue
+    if ('基隆河沿岸' in l or '承德橋' in l) and '河水' not in t: continue        # kl.py 的物件只看河面
     r=math.radians(ry);c,s=math.cos(r),math.sin(r)
-    if w*d>1200 and y+h<1.2:                                   # 既有的大片地面與河面
+    if (w*d>1200 or '河水' in t) and y+h<1.2:                                   # 既有的大片地面與河面
         dx,dz=GX-x,GZ-z;k=(abs(dx*c-dz*s)<w/2)&(abs(dx*s+dz*c)<d/2)
-        if y+h<-3: LOWS|=k
+        if y+h<-1.5: LOWS|=k
         else: TOPL=np.where(k,np.fmax(TOPL,y+h),TOPL)
         continue
     if '高速' in l or '高架橋' in l: continue
@@ -158,6 +161,7 @@ def put(R,n,style,h,v):
             if l[0]!='#': t=l.split();t[2]='%.2f'%(float(t[2])+h);O.append(('B',' '.join(t)))
 for e in E_:
     k=e['t'].get('building');name=e['t'].get('name','')
+    if name=='福正宮': G[PAD]=np.minimum(G,.85-LG)[PAD];continue
     if not k or k in('roof','carport','construction','no','train_station'): continue
     P=geo(e);P=P[:-1] if np.hypot(*(P[0]-P[-1]))<.01 else P
     if len(P)<3: continue
@@ -202,7 +206,7 @@ def poly(keys):
     return np.asarray(im)>0
 OPEN=poly([('landuse','farmland'),('landuse','cemetery'),('leisure','pitch'),('leisure','swimming_pool')])
 DB=cKDTree(np.array([o[:2] for o in HB+OBJ])).query(GP)[0].reshape(G.shape);HOTEL=(dd<4)&(hz>-93)
-M=(DB>17)&(RD>5)&(G0>1.6)&(DI>9)&~OPEN&~HOTEL;m=gaussian_filter(M.astype(float),.7)*(RD>3)*~HOTEL
+M=(DB>17)&(RD>5)&(G0>1.6)&(DI>9)&~OPEN&~HOTEL;m=gaussian_filter(M.astype(float),.7)*(RD>3)*~HOTEL*~PAD
 TOP=G+LG-.5-1.2+7.5*m+m*gaussian_filter(rng.normal(0,1,G.shape),1.)*3.
 NEED=binary_dilation((~SLAB|(G>.02)),iterations=1)
 Hh=G+LG;bank=ease(DL,0,-22);Hh=Hh*(1-bank)-11.6*bank                          # 河岸往水面下降
@@ -214,7 +218,7 @@ write(FF,TOP,'#劍潭山樹冠高度(公尺),由 tools/scene_gen/ys.py 產生')
 TR=[]
 def tree(p,a,b,clear=2.2,r=2.):
     p=np.asarray(p,float)
-    if TT.query(p)[0]<9 or road(p)[0]<clear or sg(p,LAND)<3: return
+    if TT.query(p)[0]<9 or road(p)[0]<clear or sg(p,LAND)<3 or TEMPLE[0]<p[0]<TEMPLE[1] and TEMPLE[2]+4<p[1]<TEMPLE[3]: return
     if any(hit(cor(p[0],p[1],3,3,0),p,2.2,L_,T_,R_) for L_,T_,R_ in((HB,HT_,HR),(OBJ,OT,OR))): return
     if any(math.hypot(q[0]-p[0],q[1]-p[1])<r for q in tree.near(p)): return
     tree.g.setdefault((int(p[0]//10),int(p[1]//10)),[]).append(p);TR.append('tree %.1f %.2f %.1f %.1f 沿線/樹_闊葉.png'%(p[0],grid(p,G)[0]+grid(p,LG)[0]-.2,p[1],rng.uniform(a,b)))
@@ -235,7 +239,7 @@ for i in range(420):                                                          # 
 for s in(-1,1):                                                               # 飯店庭園兩側
     for q in np.arange(62,165,8.): tree(HC+HX*s*(float(np.interp(q,[62,165],[52,20]))+rng.uniform(-2,2))+HF_*q,6,9,1.5,5.)
 key=lambda q:(q[0],q[1].split()[0],next(w for w in q[1].split() if w.endswith(('.png','.jpg'))))
-WATER='building -1445 -11.75 1110 0 0 0 920 440 1 沿線/河水.png 0 0 0 2 176 64'
+WATER='building -1445 -11.75 1110 0 0 0 920 440 9.7 沿線/河水.png 0 0 0 2 176 64'
 open(OUT,'w',encoding='utf-8',newline='').write('\n'.join(['#劍潭山、圓山飯店周邊(世界座標子場景),由 tools/scene_gen/ys.py 產生','#高程來源 NASA SRTM(公有領域);道路、房屋、水池輪廓: © OpenStreetMap contributors (ODbL);未標樓層者為估計,樹是示意',
  'terrain %s %g 0 %g 沿線/草地.png 48'%(HF,X[0],Z[0]),'terrain %s %g 0 %g 沿線/樹冠.png 30'%(FF,X[0],Z[0]),'terrain %s %g 0 %g 沿線/綠地.png 24'%(GF,*p0),'terrain %s %g 0 %g 沿線/水池_水面.png 14'%(PF,*w0),'#基隆河(圓山以東)',WATER]+[l for _,l in sorted(O,key=key)]+['#樹']+TR)+'\n')
 print(cnt,'物件',len(O),'樹',len(TR),'最高 %.0f'%np.nanmax(H))

@@ -51,6 +51,8 @@ import 地形_劍潭山.txt 25.0657556 121.5181223
 #圓山飯店(tools/scene_gen/fd.py;位置、高度要和 ys.py 的 HC、PLAT 相同,角度是 360-HT)
 import 圓山飯店.txt -824.5 24.2 1428 201.8
 import 圓山飯店牌樓.txt -764.3 10.2 1255.5 201.8
+#劍潭福正宮(tools/scene_gen/fz.py;廟埕整平在 ys.py 的 TEMPLE)
+import 福正宮.txt -642.7 0.95 1621 270
 import 房屋_圓山站.txt 25.0657556 121.5181223
 #花博公園圓山園區(tools/scene_gen/yp.py)
 import 圓山公園.txt 25.0657556 121.5181223
@@ -59,6 +61,9 @@ import 花博農民市集.txt -328.4 0 547.8 0
 import 花博流行館.txt -477.3 0 488 0
 import 士林橋_校正.txt 25.0657556 121.5181223
 import 高速公路_圓山_校正.txt 25.0657556 121.5181223
+#基隆河沿岸與承德橋(tools/scene_gen/kl.py;承德橋位置要和 ORG 相同)
+import 基隆河沿岸.txt 25.0657556 121.5181223
+import 承德橋.txt -296 0 1330 0
 import 高架橋_民權西路至北投_校正.txt 25.0657556 121.5181223
 import 沿線_劍潭至北投_校正.txt 25.0657556 121.5181223
 #表演藝術中心(tools/scene_gen/pac.py;位置要和 C0、RY 相同,角度是 360-RY)
