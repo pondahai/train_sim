@@ -245,7 +245,7 @@ for w in(0,1):
                 if rng.random()<.75: slab(w,a,b,sd*l,.05,-.05,rng.uniform(.9,1.7),'灌木帶.png',lambda L:'%.2f 0 0 2 %.2f 3'%(rng.random(),L/2),g);add('灌木')
             if wd>=8 and rng.random()<.7:
                 q=at(w,mid+rng.uniform(-4,4),sd*(wd-1.4))[0]
-                if tdist(q)>5.6 and not hit(q,g+.2,g+6,1.6): O.append('tree %.1f %.2f %.1f %.1f 沿線/樹_闊葉.png'%(*q,g,rng.uniform(5.5,8.5)));add('樹')
+                if tdist(q)>5.6 and not hit(q,g+.2,g+6,1.6): O.append('tree %.1f %.2f %.1f %.1f 沿線/樹_闊葉.png'%(q[0],g,q[1],rng.uniform(5.5,8.5)));add('樹')
             break
         if w==0 and 3.5<gap<14 and abs(oy-y)<1:
             q=[at(w,s,sg*l)[0] for s in(a,mid,b) for l in np.linspace(.3,gap-.3,4)]
