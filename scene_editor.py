@@ -2646,6 +2646,7 @@ class SceneEditorWindow(QMainWindow):
         """
         為場景物件準備 VBO/VAO。參數與上次完全相同的物件直接沿用緩衝區，
         只替新增或改過的物件建立，並刪除不再使用的。須在 OpenGL 上下文中呼叫。
+        已合併成批次的類別不會逐物件繪製，因此不建立；須先呼叫 renderer.create_static_batches。
         """
         for attr, shader_attr, create_name, cleanup_name in self._OBJECT_BUFFER_SPECS:
             if not getattr(renderer, shader_attr):
@@ -2654,7 +2655,8 @@ class SceneEditorWindow(QMainWindow):
             previous = self._object_buffer_pool.get(attr, {})
             current = self._object_buffer_pool[attr] = {}
             entries = []
-            for line_id, data in getattr(scene, attr):
+            batched = attr in scene.static_batches
+            for line_id, data in (() if batched else getattr(scene, attr)):
                 same = previous.get(data)
                 if same:
                     ready, success = same.pop(), True
@@ -2663,7 +2665,8 @@ class SceneEditorWindow(QMainWindow):
                 if success:
                     current.setdefault(data, []).append(ready)
                 entries.append((line_id, ready if success else data))
-            setattr(scene, attr, entries)
+            if not batched:
+                setattr(scene, attr, entries)
             for unused in previous.values():
                 for data in unused:
                     cleanup((None, data))
@@ -2766,8 +2769,8 @@ class SceneEditorWindow(QMainWindow):
                         parsed_scene.track.create_all_segment_buffers()
                     except Exception as e_track_buf:
                         print(f"  Error creating track buffers for preview in _perform_preview_update_logic: {e_track_buf}")
+                renderer.create_static_batches(parsed_scene, self._world_vertex_cache, needs_own_buffers=False)
                 self._reuse_or_create_object_buffers(parsed_scene)
-                renderer.create_static_batches(parsed_scene, self._world_vertex_cache)
 
         finally:
             self.preview_widget.doneCurrent() # << --- 在所有GL相關操作完成後才釋放上下文

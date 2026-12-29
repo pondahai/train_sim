@@ -399,6 +399,7 @@ def draw_track(track_obj):
     # (Logic unchanged)
     if not track_obj or not track_obj.segments: return
     glDisable(GL_TEXTURE_2D)
+    glNormal3f(0.0, 1.0, 0.0)  # 軌道頂點沒有法線；不指定會沿用上一個物件留下的，亮度忽明忽暗
 
     # 正常路徑：道碴與軌條各自分區合併成 VBO
     if track_obj.merged_ballast and track_obj.merged_rails:
@@ -2196,10 +2197,19 @@ _STATIC_BATCH_SPECS = [
 ]
 
 
-def create_static_batches(scene, vertex_cache=None):
+def _has_valid_size(attr, data):
+    """物件的尺寸能否產生網格；條件與各類別的 create_*_buffers 相同。"""
+    if attr == 'buildings':
+        return all(isinstance(size, (int, float)) and size > 0 for size in data[7:10])
+    return True  # 圓柱與樹一定會產生網格
+
+
+def create_static_batches(scene, vertex_cache=None, needs_own_buffers=True):
     """
     為場景的靜態物件建立合併批次，存入 scene.static_batches。
-    須在各物件自己的緩衝區建立之後呼叫；沒有批次的類別會退回逐物件繪製。
+    沒有批次的類別會退回逐物件繪製，那時才會用到各物件自己的緩衝區。
+    needs_own_buffers: True 時須在各物件的緩衝區建立之後呼叫，沒有緩衝區的物件不併入；
+        False 時不需要緩衝區，呼叫者只需替沒有批次的類別建立（編輯器用，可省下大半開檔時間）。
     vertex_cache: 反覆重建時（編輯器）傳入同一個 dict，參數沒變的物件沿用上次算好的頂點。
     """
     cleanup_static_batches(scene)
@@ -2207,7 +2217,8 @@ def create_static_batches(scene, vertex_cache=None):
         try:
             # 沒有自己緩衝區的物件在逐物件繪製時也不會出現
             drawable = [data for _line_id, data in getattr(scene, attr)
-                        if len(data) > vao_index + 2 and data[vao_index] is not None and data[vao_index + 2]]
+                        if (len(data) > vao_index + 2 and data[vao_index] is not None and data[vao_index + 2]
+                            if needs_own_buffers else _has_valid_size(attr, data))]
             if drawable:
                 materials = [(data[texture_index] or None, alpha_index is None or bool(data[alpha_index]))
                              for data in drawable]
