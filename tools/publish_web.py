@@ -18,9 +18,9 @@ import web_export
 URL = "https://pondahai.github.io/tamsui-line-sim/"
 # folder 是相對網站根目錄的資料夾;選站面板會列出其他頁,用 name 當按鈕文字
 PAGES = {
-    "tamsui": {"scene": "scene.txt", "folder": "", "name": "捷運淡水線", "title": "捷運淡水線網頁模擬器",
-               "description": "用瀏覽器駕駛列車,從民權西路站開到淡水站。不用安裝。",
-               "image": "images/share.jpg", "alt": "從空中俯瞰模擬器裡的關渡大橋"},
+    "tamsui": {"scene": "scene.txt", "folder": "", "name": "捷運淡水線", "title": "網頁電車模擬器",
+               "description": "用瀏覽器駕駛列車,沿著河岸一路開到終點。不用安裝。",
+               "image": "images/share-collage.jpg", "alt": "模擬器畫面拼貼:駕駛視角的彎道軌道與沿線的四個地標"},
     "danhai": {"scene": "scene_淡海輕軌.txt", "folder": "danhai/", "name": "淡海輕軌", "title": "淡海輕軌網頁模擬器",
                "description": "用瀏覽器駕駛輕軌列車,從紅樹林站開到崁頂站與淡水漁人碼頭站。不用安裝。",
                "image": "images/share-danhai.jpg", "alt": "模擬器裡的淡水漁人碼頭、情人塔與淡江大橋"},
