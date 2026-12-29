@@ -4,7 +4,7 @@
   花博爭豔館.txt、花博農民市集.txt、花博流行館.txt  獨立場景,原點在建物中心的地面,座標軸與世界座標平行
   圓山公園.txt                                  世界座標:草地與鋪面、山坡、集食行樂、涼亭與小屋、植生牆、路燈、樹
   圓山公園_高度.txt、地形_圓山_高度.txt          高度格檔;textures/沿線/花博_*  貼圖
-平面輪廓、草地、步道、樹列取自 yp.json(OSM),山高取自 yp_dem.json(NASA SRTM);
+平面輪廓、草地、步道、樹列取自 yp.json(OSM),山高取自 yp_dem.json(NASA SRTM)與 yp_contour.json(國土測繪中心等高線);
 外觀依實景照片,建物高度、柱位、路燈、長椅、花圃與大部分樹的位置是示意。參數 --tex 只重畫貼圖。
 先跑 yh.py(公園範圍內的房屋由本程式負責),再跑本程式、park.py(樹抬到坡面)、near.py。
 """
@@ -12,6 +12,7 @@ import json,math,os,sys;sys.stdout.reconfigure(encoding='utf-8');SP=os.path.dirn
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 from scipy.ndimage import gaussian_filter
+from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import cKDTree
 from park import Out                                           # 載入時會切到專案根目錄
 from osm_buildings import latlon_to_en,min_area_rect
@@ -95,6 +96,13 @@ def textures():
         x=k*128;d.rectangle((x,0,x+127,127),fill=c);[d.line((x+q,0,x+q,127),fill=tuple(int(v*.88) for v in c),width=2) for q in range(4,128,8)]
         d.rectangle((x+14,44,x+113,104),fill=(66,56,46));d.rectangle((x+14,34,x+113,46),fill=(240,236,222));d.rectangle((x+14,86,x+113,104),fill=(156,118,78))
     g.save(T+'花博_貨櫃.png')
+    # 足球場記分板:綠色板面、左側時鐘、熄滅的顯示幕
+    g=Image.new('RGB',(1024,384),(34,150,96));d=ImageDraw.Draw(g)
+    for y in range(0,384,24): d.line((0,y,1023,y),fill=(29,134,85),width=2)
+    for r in((350,96,890,158),(410,222,590,254),(650,222,830,254),(476,296,528,334),(712,296,764,334)): d.rectangle(r,fill=(24,34,32))
+    for k in range(12): t=k*math.pi/6;x,y=165+76*math.sin(t),165-76*math.cos(t);d.ellipse((x-6,y-6,x+6,y+6),fill=(226,232,222))
+    for t,r,w in((3.42,64,7),(4.0+3.2,42,10)): d.line((165,165,165+r*math.sin(t),165-r*math.cos(t)),fill=(240,242,236),width=w)
+    g.save(T+'花博_記分板.png')
 if __name__!='__main__': sys.exit('請直接執行')
 textures()
 if '--tex' in sys.argv: sys.exit()
@@ -149,7 +157,7 @@ def stadium():
     r=math.radians(RY)
     for i in range(-5,6): a,b=0,i*11.5;O.box(x+b*math.sin(r),9.9,z+b*math.cos(r),50,2.2,.9,tx('白屋面.png',24,1),0,RY)
     O.append('#捷運側看台的橘色斜屋頂');x,z=loc(-245.5,422)
-    for t in np.linspace(-46,46,9): O.cyl(x+3.5+t*math.sin(r),H-.2,z+t*math.cos(r),.22,4.6,'白');O.cyl(x-5+t*math.sin(r),H-3.2,z+t*math.cos(r),.22,6.,'白')
+    for t in np.linspace(-46,46,9): O.cyl(x+3.5+t*math.sin(r),H-.2,z+t*math.cos(r),.22,2.3,'白');O.cyl(x-5+t*math.sin(r),H-3.2,z+t*math.cos(r),.22,7.,'白')
     O.box(x-.6,H+3.,z,13.5,98,.35,'沿線/橘瓦屋頂.png 0 0 0 2 8 58',0,RY,12)
     O.append('#東側看台的白色薄膜頂棚')
     t=smooth(p,8.);u=shrink(t,3.);n=len(t)
@@ -157,6 +165,12 @@ def stadium():
         a,b=u[i],u[(i+1)%n];m=(a+b)/2;L=np.hypot(*(b-a));W_=m+C
         if W_[0]>-362 or not 346<W_[1]<516: continue
         rr=math.radians(deg(a,b));O.box(m[0],H+3.2,m[1],L+1.2,11,.2,tx('白屋面.png',2,2),-9 if math.sin(rr)*0+(np.array([math.sin(rr),math.cos(rr)])@-m)>0 else 9,deg(a,b));O.cyl(a[0],H-.2,a[1],.16,3.6,'白')
+    O.append('#南側看台頂的記分板(面向球場):位置依正射影像,尺寸依照片比例估計');x,z=loc(-320.5,333.)
+    u=np.array((math.cos(r),-math.sin(r)));f=np.array((math.sin(r),math.cos(r)))
+    O.box(x,H+2.2,z,25,2.2,9.,'沿線/素面.png 0 0 0 2 4 3',0,RY);m=np.array((x,z))+f*1.14;O.box(m[0],H+2.5,m[1],23.8,.1,8.5,tx('記分板.png',4,3),0,RY)
+    O.box(x,H-.1,z,6.4,1.8,2.4,'沿線/混凝土長面.jpg 0.4 0.1 0 2 2 1',0,RY)
+    for t in(-11.4,-4.6,4.6,11.4): m=np.array((x,z))+u*t;O.box(m[0],H-.1,m[1],.7,1.2,2.4,'沿線/混凝土長面.jpg 0.4 0.1 0 2 1 1',0,RY)
+    O.append('flexroof %.2f %.2f %.2f 0 %.1f 0 27.4 5.2 26 0.4 1.3 0 0 沿線/橘瓦屋頂.png'%(x,H+11.2,z,RY))
     write('花博爭豔館.txt',O,'花博爭豔館(原中山足球場;獨立子場景,原點在中心地面)');return C
 
 # ---------------------------------------------------------------- 農民市集
@@ -206,20 +220,33 @@ finally:
         if old[f] is None: os.remove(f)
         else: open(f,'w',encoding='utf-8',newline='').write(old[f])
 TK=cKDTree(np.array([g.get_position_orientation(t)[0] for r in cli.split_routes(sc)[:2] for _,g in r for t in np.arange(0,min(g.length,2000),4.)])[:,[0,2]])
-ST=10.;X=np.arange(-660,-199,ST);Z=np.arange(560,1141,ST);GX,GZ=np.meshgrid(X,Z);GP=np.c_[GX.ravel(),GZ.ravel()];sh=GX.shape
+ST=5.;X=np.arange(-660,-199,ST);Z=np.arange(560,1141,ST);GX,GZ=np.meshgrid(X,Z);GP=np.c_[GX.ravel(),GZ.ravel()];sh=GX.shape
 park,south,nature=geo(PARK),geo(SOUTH),geo(NATURE);inside=lambda P:np.maximum(signed(P,park),signed(P,nature))
 FP=[]
 for l,b in sc.buildings:
     x,y,z,ry,w,d,h=[float(b[i]) for i in(1,2,3,5,7,8,9)];l=str(l)
     if not(-720<x<-180 and 520<z<1200) or '草地' in l or '近軌' in l or '高架橋' in l or w*d>1200 or y>4: continue
+    if '素面' in str(b[-1]) or ('素面' in str(b) and w==5 and d==5): continue   # 地藏庵.txt 角落的定位方塊,埋在坡裡
     if inside((x,z))[0]>8 and y+h<1.2: continue                 # 公園內的平地道路由地面圖取代
     r=math.radians(ry);c,s=math.cos(r),math.sin(r);FP+=[(x+u*w*c+v*d*s,z-u*w*s+v*d*c) for u in np.linspace(-.5,.5,int(w/5)+2) for v in np.linspace(-.5,.5,int(d/5)+2)]
 for _,c in sc.cylinders:
     if -720<float(c[1])<-180 and 520<float(c[3])<1200 and float(c[2])<4: FP.append((float(c[1]),float(c[3])))
 DO=cKDTree(np.array(FP)).query(GP)[0].reshape(sh);DT=TK.query(GP)[0].reshape(sh);DI=inside(GP).reshape(sh)
 D=json.load(open(SP+'/yp_dem.json'));dh=np.array(D['h']).reshape(D['nz'],D['nx']);dx=D['x0']+D['step']*np.arange(D['nx']);dz=D['z0']+D['step']*np.arange(D['nz'])
-DEM=np.array([np.interp(X,dx,q) for q in dh]);DEM=np.array([np.interp(Z,dz,c) for c in DEM.T]).T;DEM=gaussian_filter(DEM,.7);DEM=np.where(DEM>20,20+(DEM-20)*1.35,DEM) # SRTM 山頂偏低,依等高線(山頂 30 公尺)修正
-HILL=np.maximum(DEM-6.5,0)*ease(DI,-1,24)*ease(DT,15,48)*ease(DO,2,20)*ease(GZ,672,705)
+DEM=np.array([np.interp(X,dx,q) for q in dh]);DEM=np.array([np.interp(Z,dz,c) for c in DEM.T]).T;DEM=gaussian_filter(DEM,7/ST);DEM=np.where(DEM>20,20+(DEM-20)*1.35,DEM) # SRTM 山頂偏低,依等高線(山頂 30 公尺)修正
+# 西半部(護國禪寺、地藏庵後方)改用國土測繪中心等高線:坡腳緊貼廟的後牆,不受公園界線限制
+CL=json.load(open(SP+'/yp_contour.json',encoding='utf-8'));cp=[];ch=[]
+for h,l in CL['lines']:
+    l=np.array(l,float)
+    for a,b in zip(l,l[1:]):
+        n=max(1,int(np.hypot(*(b-a))/4));cp+=[a+(b-a)*k/n for k in range(n)];ch+=[h]*n
+    cp.append(l[-1]);ch.append(h)
+foot=[np.array(l,float) for h,l in CL['lines'] if h==10][0];ring10=np.r_[foot,[(-700,foot[-1][1]),(-700,foot[0][1])]]
+cp+=[np.array(p[:2],float) for p in CL['tops']];ch+=[p[2] for p in CL['tops']]
+CON=LinearNDInterpolator(np.array(cp),np.array(ch,float))(GP);sd=signed(GP,ring10)
+CON=np.where(sd>0,np.where(np.isnan(CON),10,CON),10+.35*sd).reshape(sh)      # 10 公尺線以外往街道緩降
+wc=ease(GX,-445,-415)
+HILL=(np.maximum(DEM-6.5,0)*ease(DI,-1,24)*ease(DO,2,20)*(1-wc)+np.maximum(CON-6.5,0)*ease(DO,.5,7)*wc)*ease(DT,15,48)*ease(GZ,672,705)
 def bil(A,P):
     P=np.atleast_2d(np.asarray(P,float));i=np.clip((P[:,0]-X[0])/ST,0,len(X)-1.001);j=np.clip((P[:,1]-Z[0])/ST,0,len(Z)-1.001);a,b=i.astype(int),j.astype(int);u,v=i-a,j-b
     return (A[b,a]*(1-u)+A[b,a+1]*u)*(1-v)+(A[b+1,a]*(1-u)+A[b+1,a+1]*u)*v

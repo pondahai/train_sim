@@ -67,6 +67,6 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 `north.json`、`stq.json`、`dep.json`、`lrt.json`、`dh.json`、`yh.json`、`yp.json`、`gdp.json`、`ys.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
-`guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`yp_dem.json` 是 20 公尺格的高程,`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
+`guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`yp_dem.json` 是 20 公尺格的高程,`yp_contour.json` 是圓山西側的等高線(國土測繪中心,目視數化),`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
 
 `tamsui_dem.json` 是淡水站周圍 25 公尺格的高程,由國土測繪中心等高線圖層(MOI_CONTOUR_2,10 公尺間距)數化後內插;該處樓房密集,SRTM 會把樓高算進地面。
