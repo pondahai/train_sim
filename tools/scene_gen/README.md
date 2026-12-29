@@ -26,7 +26,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `gnd.py` | `軌旁_北投至淡水.txt`(枕木、草地、行道樹、紅樹林、泥灘)與貼圖 |
 | `snd.py` | `聲音_民權西路至淡水_校正.txt`(沿線音源) |
 | `sky.py` | `天空_關渡平原.png`、`天空_淡水河.png`;遠山輪廓依 `horizon2.json`、`horizon3.json` |
-| `ter.py` | `地形_紅樹林.txt` 與高度格檔,並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供 |
+| `ter.py` | `地形_紅樹林.txt` 與兩個高度格檔(`地形_紅樹林_高度.txt` 樹林坡面、`地形_淡水街區_高度.txt` 淡水站周圍街區),並把道路、房屋、樹木抬到坡面上;坡高由 `ground.py` 提供,淡水站 500 公尺內依等高線、850 公尺外依 SRTM;需要保持平地的獨立場景列在 `ground.py` 的 `FLAT` |
 | `park.py` | `圓山摩天輪.txt`、`圓山旋轉木馬.txt`(各自獨立,可單獨開啟)、`圓山兒童樂園_草地.txt` 與 `樂園_*.png` 貼圖;平面大小取自 OSM,高度依照片估算,樹是示意;參數 `--tex` 只重畫貼圖 |
 | `shell.py` | `淡水殼牌倉庫.txt`(獨立場景:兩座紅磚倉庫、製罐工廠、油槽遺址、支線遺址)與 `殼牌_*.png` 貼圖;平面取自 OSM,高度、門窗與樹是示意;參數 `--tex` 只重畫貼圖 |
 | `jt.py` | `劍潭站.txt`(懸吊屋頂、塔柱、鋼纜、月台、南北兩段站房、劍潭路與站前鋪面)與 `劍潭_*.png` 等貼圖;屋頂與塔柱讀自捷運技術第 53 期論文的設計圖,月台、出入口、道路位置取自 OSM,樓梯與站房內部是示意;橋面與橋墩由 `via.py` 產生;參數 `--tex` 只重畫貼圖 |
@@ -41,7 +41,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 執行順序:`lay.py` → `rds.py` → `hs.py` → `sta.py` → `gbr.py` → `lrt.py` → `mtn.py` → `gnd.py` → `ter.py` → `snd.py` → `mq.py` → `nxb.py` → `xbt.py` → `yh.py` → `jt.py` → `ys.py` → `fd.py` → `zyp.py` → `htd.py` → `via.py` → `near.py` → `gdp.py`。
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
-`ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;這三個檔案重新產生後要再跑一次。
+`ter.py` 會直接改寫道路、房屋、軌旁三個檔案,並在第一行加標記避免重複抬高;道路、房屋重新產生後要再跑一次。坡高(`ground.py`)改了,要重跑 `rds.py`、`hs.py`,再跑兩次 `ter.py`(第二次用抬高後的路面修正坡面),然後跑 `htd.py`、`near.py`。
 `gnd.py` 會依道路與房屋的位置避讓,要用還沒抬高的檔案。
 `mtn.py` 與 `gnd.py` 會讀目前的 `scene.txt`,避開軌道、道路和房屋;前面的檔案改了,這兩支都要重跑。
 
@@ -64,3 +64,5 @@ venv/Scripts/python tools/scene_gen/gbr.py
 `north.json`、`stq.json`、`dep.json`、`lrt.json`、`yh.json`、`gdp.json`、`ys.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
 `guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
+
+`tamsui_dem.json` 是淡水站周圍 25 公尺格的高程,由國土測繪中心等高線圖層(MOI_CONTOUR_2,10 公尺間距)數化後內插;該處樓房密集,SRTM 會把樓高算進地面。

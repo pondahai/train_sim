@@ -1,9 +1,10 @@
 """紅樹林一帶的山坡:產生 地形_紅樹林.txt 與高度格檔,並把道路、房屋、樹木抬到坡面上。
-最後才跑。已抬高過的檔案第一行會有標記,不會重複抬高;重新產生過的檔案要再跑一次本程式。"""
+最後才跑。道路、房屋已抬高過時第一行會有標記,不會重複抬高;坡高(ground.py)改了,要先重跑 rds.py、hs.py 再跑兩次本程式。
+樹木每次都依坡高重新定高度,可重複執行。淡水站周圍的街區另用市區地面貼圖。"""
 exec(open(__file__.replace('ter.py','sc.py'),encoding='utf-8').read())
 sys.path.insert(0,SP);import ground;from ground import G
 from scipy.spatial import cKDTree
-OUT='地形_紅樹林.txt';HF='地形_紅樹林_高度.txt';MARK='#已依山坡抬高(tools/scene_gen/ter.py)';IMP='import %s 25.0657556 121.5181223'%OUT
+OUT='地形_紅樹林.txt';HF='地形_紅樹林_高度.txt';HU='地形_淡水街區_高度.txt';MARK='#已依山坡抬高(tools/scene_gen/ter.py)';IMP='import %s 25.0657556 121.5181223'%OUT
 RF,HSF,TF='道路_北投至淡水.txt','房屋_北投至淡水.txt','軌旁_北投至淡水.txt'
 rd=lambda f:open(f,encoding='utf-8').read().splitlines();rng=np.random.default_rng(21)
 def wr(f,L): open(f,'w',encoding='utf-8',newline='').write('\n'.join(L)+'\n')
@@ -69,16 +70,14 @@ if not raw[0].startswith(MARK):
         if l.startswith('#') and blk and any(q.startswith('building') for q in blk): flush();blk=[]
         blk.append(l)
     flush();wr(HSF,O);print('房屋抬高',nb)
-# --- 樹木 ---
-raw=rd(TF)
-if not raw[0].startswith(MARK):
-    O=[MARK];n=0
-    for l in raw:
-        if l.startswith('tree'):
-            t=l.split();g=lift((float(t[1]),float(t[3])))
-            if g>.05: n+=1;t[2]=f(float(t[2])+g-.2);l=' '.join(t)
-        O.append(l)
-    wr(TF,O);print('樹木抬高',n)
+# --- 樹木:平地的樹底部在 -0.45,坡上的依坡高重設 ---
+raw=rd(TF);O=[MARK];n=0
+for l in raw:
+    if l.startswith('tree'):
+        t=l.split();g=lift((float(t[1]),float(t[3])));y=f(-.45+g-.2) if g>.05 else f(-.45)
+        if float(y)!=float(t[2]): n+=1;t[2]=y;l=' '.join(t)
+    if not l.startswith(MARK): O.append(l)
+wr(TF,O);print('樹木調整',n)
 # --- 地形面:道路底下與兩旁壓低,軌道附近與離軌道太遠處留空 ---
 LR=[l.split() for l in rd('輕軌_紅樹林.txt') if l.startswith('building')];LP=np.array([(float(t[1]),float(t[3])) for t in LR]);LT=cKDTree(LP)
 H=ground.GRID-.5;   # 比地面(-0.4)略低起算,坡腳平順沒入地面
@@ -93,8 +92,27 @@ for dj in(-1,0,1):
     for di in(-1,0,1): solid|=np.roll(np.roll(some,dj,0),di,1)
 H[~(keep&solid)]=np.nan
 ok=np.isfinite(H);js,iz=np.where(ok.any(1))[0],np.where(ok.any(0))[0];j0,j1,i0,i1=js[0],js[-1]+1,iz[0],iz[-1]+1
-wr(HF,['#紅樹林一帶山坡高度(公尺),由 tools/scene_gen/ter.py 產生;高程來源 NASA SRTM(公有領域)','%g'%ground.STEP]+[' '.join('-' if np.isnan(v) else '%.1f'%v for v in row) for row in H[j0:j1,i0:i1]])
-O=['#紅樹林一帶的山坡(世界座標子場景),由 tools/scene_gen/ter.py 產生','#高程來源 NASA SRTM(公有領域),軌道旁與淡水站周圍整平','terrain %s %g 0 %g 沿線/樹冠.png 32'%(HF,ground.X[i0],ground.Z[j0]),'#坡上的樹']
+# --- 淡水站周圍的街區:道路與房屋密集處改畫市區地面,其餘是樹林 ---
+END=F['out'][-1,[0,2]];town=np.zeros_like(keep)
+for q in(HSF,RF):
+    for l in rd(q):
+        t=l.split()
+        if not l.startswith('building') or float(t[7])<1.5: continue
+        x,z,r,w,d=float(t[1]),float(t[3]),math.radians(float(t[5])),float(t[7])/2+6,float(t[8])/2+6
+        if math.hypot(x-END[0],z-END[1])>900: continue
+        R=math.hypot(w,d);u0,u1,v0,v1=[int(v) for v in((x-R-ground.X[0])/10,(x+R-ground.X[0])/10+2,(z-R-ground.Z[0])/10,(z+R-ground.Z[0])/10+2)]
+        a,b=gx[v0:v1,u0:u1]-x,gz[v0:v1,u0:u1]-z
+        town[v0:v1,u0:u1]|=(np.abs(a*math.cos(r)-b*math.sin(r))<w)&(np.abs(a*math.sin(r)+b*math.cos(r))<d)
+from scipy.ndimage import binary_closing,binary_opening,binary_dilation
+town|=(ground.GRID<3)&(np.hypot(gx-END[0],gz-END[1])<520)   # 站前低緩處不是樹林
+town=binary_opening(binary_closing(town,np.ones((3,3)),2),np.ones((3,3)))&(np.hypot(gx-END[0],gz-END[1])<800)
+wood=binary_dilation(~town,np.ones((3,3)))    # 兩種地面共用交界的一圈格點,才不會有縫
+def sheet(name,m,title):
+    V=np.where(m,H,np.nan);ok=np.isfinite(V);js,iz=np.where(ok.any(1))[0],np.where(ok.any(0))[0];j0,j1,i0,i1=js[0],js[-1]+1,iz[0],iz[-1]+1
+    wr(name,['#%s(公尺),由 tools/scene_gen/ter.py 產生;高程來源 NASA SRTM(公有領域)與國土測繪中心等高線'%title,'%g'%ground.STEP]+[' '.join('-' if np.isnan(v) else '%.1f'%v for v in row) for row in V[j0:j1,i0:i1]])
+    return ground.X[i0],ground.Z[j0]
+w0,u0=sheet(HF,wood,'紅樹林到淡水一帶山坡高度'),sheet(HU,town,'淡水站周圍街區的坡面高度')
+O=['#紅樹林到淡水一帶的山坡(世界座標子場景),由 tools/scene_gen/ter.py 產生','#高程來源 NASA SRTM(公有領域);淡水站周圍依國土測繪中心等高線。軌道與車站旁整平','terrain %s %g 0 %g 沿線/樹冠.png 32'%(HF,*w0),'terrain %s %g .04 %g 沿線/市區地面.png 16'%(HU,*u0),'#坡上的樹']
 # --- 坡上的樹:靠近軌道的一側才種 ---
 B=[]
 for q in(HSF,RF):
@@ -105,7 +123,8 @@ B=np.array(B);BT=cKDTree(B[:,:2]);tr=0
 for x in np.arange(ground.X[i0],ground.X[i1-1],15.):
     for z in np.arange(ground.Z[j0],ground.Z[j1-1],15.):
         p=np.array((x,z))+rng.uniform(-6,6,2);g=G(p)[0];d=np.interp(0,[0],[ground.TRACK[int((p[1]-ground.Z[0])/10)%len(ground.Z),int((p[0]-ground.X[0])/10)%len(ground.X)]])
-        if g<1 or d>230 or rng.random()<.35 or LT.query(p)[0]<7: continue
+        if town[min(int((p[1]-ground.Z[0])/10),len(ground.Z)-1),min(int((p[0]-ground.X[0])/10),len(ground.X)-1)]: continue
+        if g<1 or d>(420 if math.hypot(*(p-END))<700 else 230) or rng.random()<.35 or LT.query(p)[0]<7: continue
         k=B[BT.query_ball_point(p,75)]
         if len(k):
             r=np.radians(k[:,2]);a,b=p[0]-k[:,0],p[1]-k[:,1]
