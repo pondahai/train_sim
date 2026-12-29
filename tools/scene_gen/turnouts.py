@@ -25,7 +25,7 @@ import scene_cli  # noqa: E402
 SCENE = "scene.txt"
 MARK = "#補道岔:"
 RELATIVE = ("import", "building", "cylinder", "tree", "sphere", "gableroof", "flexroof", "sound")
-TO_TAMSUI, TO_XIANGSHAN, FROM_XINBEITOU = 0, 1, 4           # 路線在 scene.txt 內的順序
+TO_TAMSUI, TO_XIANGSHAN, TO_XINBEITOU, FROM_XINBEITOU = 0, 1, 3, 4           # 路線在 scene.txt 內的順序
 DEPOT_LOW, DEPOT_HIGH = 6, 5                                # 機廠進出線(flyover.py):由往象山線、由往淡水線分出
 
 # (名稱, 起點路線, 起點里程, 終點路線, 終點里程, 半徑);里程都以「起點路線」計,終點取另一條軌道上最近的點
@@ -33,6 +33,7 @@ DEPOT_LOW, DEPOT_HIGH = 6, 5                                # 機廠進出線(fl
 CROSSOVERS = [
     ("北投站北側剪式交叉軌", TO_XIANGSHAN, 28580, FROM_XINBEITOU, 28716, 180),
     ("北投站北側剪式交叉軌", TO_XIANGSHAN, 28720, FROM_XINBEITOU, 28584, 180),
+    ("北投站北端新北投支線橫渡線", TO_XINBEITOU, 39538, FROM_XINBEITOU, 39474, 180),
     ("北投站北側橫渡線", TO_TAMSUI, 9442, TO_XIANGSHAN, 9506, 180),
     ("復興崗站北側橫渡線", TO_TAMSUI, 11890, TO_XIANGSHAN, 11954, 180),
     ("忠義站南側橫渡線", TO_TAMSUI, 12107, TO_XIANGSHAN, 12043, 180),
@@ -48,7 +49,7 @@ SIDINGS = [("北投機廠北端側線", TO_XIANGSHAN, 31312, (4309.2, -0.42, 737
 
 
 # 高架上的兩處剪式交叉軌:兩軌之間原本是空的,要補橋面
-DECKS = ("北投站北側剪式交叉軌", "淡水站前剪式交叉軌")
+DECKS = ("北投站北側剪式交叉軌", "北投站北端新北投支線橫渡線", "淡水站前剪式交叉軌")
 DECK_FILE = "道岔橋面.txt"
 OPEN = 3.0                                                 # 兩塊橋面之間的空隙小於這個寬度就補滿
 TRIM_FILES = ("新北投支線.txt", "北投機廠立體交叉.txt", "路基_北投至淡水.txt", "高架橋_民權西路至北投_校正.txt", "近軌_民權西路至淡水_校正.txt")
@@ -263,7 +264,7 @@ def decks(track):
         # 沿軌道 a 每 2 公尺一個橫斷面,找出各軌道的側移,相鄰橋面空隙小的地方補滿
         base = lines[ra]
         hit = trees[ra].query(np.concatenate(branch)[:, [0, 2]])
-        lo, hi = hit[1][hit[0] < 1].min(), hit[1][hit[0] < 1].max()
+        lo, hi = hit[1].min(), hit[1].max()             # 整條岔軌,單條渡線只有一端靠近軌道 a
         sections = []
         for i in range(lo, hi + 1, 4):
             p = base[i, [0, 2]]
@@ -310,7 +311,7 @@ def decks(track):
                 others = [t for k, t in enumerate(near) if k != n] + [trees[r] for r in trees]
                 free = area_tree.query(edge)[0] > 1.6
                 for t in others:
-                    free &= t.query(edge)[0] > 2.0
+                    free &= t.query(edge)[0] > 2.2         # 正線自己的護欄在 2.12
                 for a, b in runs(free):
                     for c in range(a, b, 12):
                         e = min(c + 12, b)

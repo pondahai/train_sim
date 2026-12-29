@@ -1024,7 +1024,10 @@ straight 52.7
 #北投站
 straight 125
 #北投站到新北投站:線形依 OSM
-straight 105
+straight 63.011
+#補道岔:北投站北端新北投支線橫渡線
+vbranch curve 180.000 6.5588 0.0000 backward 11.499
+straight 41.989
 curve 252 15.599
 curve 241.6 44.862
 curve 255.1 65.84
@@ -1054,7 +1057,10 @@ straight 62.700
 vbranch curve 180.000 -5.8078 0.0000 backward 50.027
 straight 45.300
 #北投站
-straight 125
+straight 1.049
+#補道岔:北投站北端新北投支線橫渡線
+vbranch curve 180.000 6.5691 0.0000 backward 11.499
+straight 123.951
 straight 55.084
 curve 451.009 4.80254 2.1780
 straight 17.533 2.1780
