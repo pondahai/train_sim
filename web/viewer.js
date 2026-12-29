@@ -790,13 +790,22 @@ function bindInput(tram, view, effects, sounds, stations, track) {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = stop.name;
       button.addEventListener('click', () => {
-        tram.distance = stop.distance; tram.speed = 0; lookAhead(); picker.hidden = true;
+        tram.distance = stop.distance; tram.speed = 0; lookAhead(); togglePicker();
       });
       list.append(button);
     }
     picker.append(title, list);
   });
-  const togglePicker = () => { if (picker.childElementCount) picker.hidden = !picker.hidden; };
+  // 開啟選站面板時放開鎖定的滑鼠,才點得到車站;關閉時還原
+  let relock = false;
+  const togglePicker = () => {
+    if (!picker.childElementCount) return;
+    picker.hidden = !picker.hidden;
+    if (!picker.hidden) {
+      relock = isLocked();
+      if (relock) document.exitPointerLock();
+    } else if (relock) { relock = false; lockMouse(); }
+  };
   const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
   const keys = { KeyW: 'go', ArrowUp: 'go', KeyS: 'brake', ArrowDown: 'brake', KeyX: 'reverse' };
 
@@ -813,7 +822,7 @@ function bindInput(tram, view, effects, sounds, stations, track) {
     else if (event.code === 'KeyF') effects.toggle();
     else if (event.code === 'KeyO') sounds.toggle();
     else if (event.code === 'KeyL') tram.looping = !tram.looping;
-    else if (event.code === 'Escape') $('help').hidden = picker.hidden = true;
+    else if (event.code === 'Escape') { $('help').hidden = picker.hidden = true; relock = false; }
   });
   addEventListener('keyup', event => { if (keys[event.code]) press(keys[event.code], event.code, false); });
   addEventListener('blur', releaseAll);
@@ -857,6 +866,7 @@ function bindInput(tram, view, effects, sounds, stations, track) {
   document.addEventListener('pointerlockchange', () => {
     endDrag();
     $('lock-hint').hidden = !isLocked();
+    if (isLocked()) picker.hidden = true;
   });
   document.addEventListener('mousemove', event => {
     if (isLocked()) look(-event.movementX * LOCKED_SENSITIVITY, -event.movementY * LOCKED_SENSITIVITY);

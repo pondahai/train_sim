@@ -36,6 +36,10 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
   display: flex; gap: 8px; }
 #btn-fx[aria-pressed="false"] { opacity: .5; }
 #tools button { min-width: 44px; height: 44px; padding: 0 12px; }
+/* 按鈕文字下方的快捷鍵;觸控裝置沒有鍵盤,不顯示 */
+button kbd { display: block; margin-top: 3px; font: 11px/1 system-ui, sans-serif; opacity: .75; }
+#tools button, #pedals button { line-height: 1.1; }
+@media (pointer: coarse) { button kbd { display: none; } }
 #lock-hint { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 4px 14px; font-size: 13px; opacity: .8; pointer-events: none; }
 /* 畫面窄時倒車放在上排,避免和左側按鈕重疊 */
 @media (max-width: 960px) { #pedals { flex-wrap: wrap; justify-content: flex-end; width: 188px; } #pedals #btn-reverse { height: 48px; } }
@@ -63,19 +67,19 @@ button:active, button.held { background: var(--accent); color: #1b1b1b; }
 <div id="mapbox" class="panel"><canvas id="map" aria-label="小地圖"></canvas><div id="credit"></div></div>
 <div id="tools">
   <button id="btn-help" type="button" aria-label="操作說明">?</button>
-  <button id="btn-map" type="button">地圖</button>
-  <button id="btn-fx" type="button" aria-pressed="true">光影</button>
-  <button id="btn-sound" type="button" aria-pressed="true">聲音</button>
-  <button id="btn-front" type="button">看前方</button>
-  <button id="btn-prev" type="button">上一站</button>
-  <button id="btn-next" type="button">下一站</button>
-  <button id="btn-pick" type="button">選站</button>
+  <button id="btn-map" type="button" aria-keyshortcuts="M">地圖<kbd>M</kbd></button>
+  <button id="btn-fx" type="button" aria-keyshortcuts="F" aria-pressed="true">光影<kbd>F</kbd></button>
+  <button id="btn-sound" type="button" aria-keyshortcuts="O" aria-pressed="true">聲音<kbd>O</kbd></button>
+  <button id="btn-front" type="button" aria-keyshortcuts="V">看前方<kbd>V</kbd></button>
+  <button id="btn-prev" type="button" aria-keyshortcuts="P">上一站<kbd>P</kbd></button>
+  <button id="btn-next" type="button" aria-keyshortcuts="N">下一站<kbd>N</kbd></button>
+  <button id="btn-pick" type="button" aria-keyshortcuts="T">選站<kbd>T</kbd></button>
 </div>
 <div id="lock-hint" class="panel" hidden>按 Esc 顯示滑鼠</div>
 <div id="pedals">
-  <button id="btn-reverse" type="button">倒車</button>
-  <button id="btn-brake" type="button">煞車</button>
-  <button id="btn-go" type="button">加速</button>
+  <button id="btn-reverse" type="button" aria-keyshortcuts="X">倒車<kbd>X</kbd></button>
+  <button id="btn-brake" type="button" aria-keyshortcuts="S">煞車<kbd>S</kbd></button>
+  <button id="btn-go" type="button" aria-keyshortcuts="W">加速<kbd>W</kbd></button>
 </div>
 <div id="stations" class="panel" role="dialog" aria-label="選擇車站" hidden></div>
 <div id="help" class="panel" role="dialog" aria-labelledby="help-title" hidden>
