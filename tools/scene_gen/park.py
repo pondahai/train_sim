@@ -329,6 +329,25 @@ PARK = [(-346, 980), (-349, 1000), (-407, 1124), (-493, 1086), (-525, 1062), (-5
 WHEEL, HORSES = (-512.8, 1046), (-597, 959)
 
 
+def hill_height(name='地形_圓山_高度.txt', x0=-660, z0=560):
+    """傳回查詢圓山坡面高度的函式;沒有坡面的地方為 0。起點要和 yp.py 的 X、Z 相同。"""
+    if not os.path.exists(name):
+        return lambda x, z: 0
+    sys.path.insert(0, '.')
+    from terrain import load_grid
+    cell, h = load_grid(name)
+    h = np.nan_to_num(h)
+
+    def at(x, z):
+        i, j = (x - x0) / cell, (z - z0) / cell
+        a, b = int(i), int(j)
+        if not (0 <= i < h.shape[1] - 1 and 0 <= j < h.shape[0] - 1):
+            return 0
+        u, v = i - a, j - b
+        return (h[b, a] * (1 - u) + h[b, a + 1] * u) * (1 - v) + (h[b + 1, a] * (1 - u) + h[b + 1, a + 1] * u) * v
+    return at
+
+
 def lawn():
     o = Out()
     step = 15
@@ -353,8 +372,9 @@ def lawn():
         front = (x - WHEEL[0]) * .649 + (z - WHEEL[1]) * .761 > -4 and near < 90
         if near > 17 and math.dist((x, z), (-388, 982)) > 22 and not front and all(math.dist((x, z), t) > 9 for t in trees) and z > 880:
             trees.append((x, z))
+    up = hill_height()                         # 樹種在圓山的坡面上(高度格由 yp.py 產生)
     for x, z in trees:
-        o.append('tree %.1f 1 %.1f %.1f 沿線/樹_闊葉.png' % (x, z, r.uniform(7, 11)))
+        o.append('tree %.1f %.4g %.1f %.1f 沿線/樹_闊葉.png' % (x, max(1, up(x, z)), z, r.uniform(7, 11)))
     o.save('圓山兒童樂園_草地.txt', '圓山自然景觀公園草地與樹(樹的位置是示意)', '世界座標')
 
 

@@ -38,7 +38,8 @@ D=json.load(open(sys.argv[1] if len(sys.argv)>1 else SP+'/yh.json',encoding='utf
 def rings(e): return [np.array([W(o['lat'],o['lon']) for o in g if o]) for g in ([e['geometry']] if e.get('geometry') else [m['geometry'] for m in e.get('members',[]) if m.get('role')=='outer' and m.get('geometry')])]
 box=lambda P:len(P)>1 and P[:,0].max()>X0 and P[:,0].min()<X1 and P[:,1].max()>Z0 and P[:,1].min()<Z1
 E=[(e.get('id'),e.get('tags',{}),P) for e in D if e.get('tags') for P in rings(e) if box(P)]
-C=dict(棟=0,樓層有標=0,樓層估計=0,已有物件略過=0,在山丘上略過=0,太遠略過=0,道路段=0,地面=0);out=[];done=[];skip=[]
+OWN=[P for i,_,P in E if i in(60793441,764011467,183801913)]   # 圓山公園、圓山自然景觀公園:建物由 yp.py 負責
+C=dict(公園內略過=0,棟=0,樓層有標=0,樓層估計=0,已有物件略過=0,在山丘上略過=0,太遠略過=0,道路段=0,地面=0);out=[];done=[];skip=[]
 L='沿線/'
 def low(x,z,w,d,ry,n,tex,y0=-.4):
     H=n*3.4+.4;c=f'{x:.1f} %.2f {z:.1f} 0 {ry%360:.1f} 0 %.1f %.1f %.2f 沿線/%s';u=4*max(1,round(max(w,d)/12))
@@ -63,6 +64,8 @@ for id_,t,P in E:
     if not k or k in('train_station','transportation','construction','toilets') or t.get('location')=='underground': continue
     c=P.mean(0)
     if not(X0<c[0]<X1 and Z0<c[1]<Z1): continue
+    # 699007108 是護國禪寺後方坡腳的小屋,估計樓層會過高,不做
+    if id_==699007108 or any(inpoly(P_,*c) for P_ in OWN): C['公園內略過']+=1;continue
     dist=np.hypot(S[:,0]-c[0],S[:,2]-c[1]).min()
     if dist>NEARD: C['太遠略過']+=1;continue
     A,R=shape(P)
@@ -112,7 +115,7 @@ for n,(id_,t,P) in enumerate(E):
         if Lg<1: continue
         for i in range(m):
             p,q=a+(b-a)*i/m,a+(b-a)*(i+1)/m;c=(p+q)/2
-            if not(X0<c[0]<X1 and Z0<c[1]<Z1): continue
+            if not(X0<c[0]<X1 and Z0<c[1]<Z1) or w<5 and any(inpoly(P_,*c) for P_ in OWN): continue
             l=Lg/m;ry=math.degrees(math.atan2(*(q-p)))%360;top=-.3
             u=[o for o in GR if math.hypot(o[0]-c[0],o[1]-c[1])<o[2]+l and sat(cor(*c,w,l,ry),o[3])]
             if u:                                     # 現有地面上只補主要道路,避開既有道路、房屋與軌道旁
