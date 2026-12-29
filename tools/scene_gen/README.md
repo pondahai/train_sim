@@ -18,6 +18,9 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `tex.py` | 車站與機廠貼圖、看板、告示牌(參數:預覽圖資料夾) |
 | `lay.py` | `路基_北投至淡水.txt`、`沿線_北投至淡水.txt`、`cmd*.json`(參數:本資料夾) |
 | `lrt.py` | `輕軌_紅樹林.txt`(淡海輕軌紅樹林站與高架橋)與貼圖 |
+| `dh.py` | 淡海輕軌綠山線的獨立主場景 `scene_淡海輕軌.txt`(只改寫兩行標記之間的軌道)與 `高架橋_淡海輕軌.txt`、`車站_淡海輕軌.txt`、`地形_淡海輕軌.txt`(含高度格檔)、`捷運軌道_紅樹林.txt`、各站看板貼圖;紅樹林站周圍直接匯入淡水線的子場景檔,站台本體取自 `輕軌_紅樹林.txt`;橋高、站台、橋墩位置是示意;`lrt.py`、`ter.py` 或 `scene.txt` 的紅樹林站位置改了要重跑 |
+| `dh_fit.py` | `dh.json`(OSM 線形擬合成直線與圓弧、車站座標);資料改了再跑 `dh.py` |
+| `dh_dem.py` | `dh_dem.json`(國土測繪中心等高線數化成 25 公尺格標高;參數:圖磚暫存資料夾);資料改了再跑 `dh.py` |
 | `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `mq.py` | `民權西路站.txt`(地下月台、地面層大廳、對向軌道出站隧道)與 `室內_*.png` 貼圖;電扶梯、閘門的數量與位置是示意 |
 | `nxb.py` | `新北投支線.txt`(高架橋、站前岔軌旁設備、新北投站、牌樓、舊站房、道路、房屋、公園)與貼圖,資料在 `nxb.json`(OSM);部分房屋、樓高與站內設備是示意 |
@@ -62,7 +65,7 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 `lay.py` 會依房屋分布決定地面是市區還是草地,`hs.py` 改了之後要再跑一次 `lay.py`。
 
-`north.json`、`stq.json`、`dep.json`、`lrt.json`、`yh.json`、`yp.json`、`gdp.json`、`ys.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
+`north.json`、`stq.json`、`dep.json`、`lrt.json`、`dh.json`、`yh.json`、`yp.json`、`gdp.json`、`ys.json`、`xbt.json`、`htd.json` 來自 OpenStreetMap,© OpenStreetMap contributors,ODbL 授權。
 
 `guandu_dem.json`、`hongshulin_dem.json`、`xbt_dem.json` 是 50 公尺格的高程,`yp_dem.json` 是 20 公尺格的高程,`horizon2.json`、`horizon3.json` 是兩個觀景點四周的高程,都來自 NASA SRTM(公有領域),透過 opentopodata.org 查詢。
 
