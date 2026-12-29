@@ -487,7 +487,7 @@ curve <radius> <angle°> [<grad‰>]
 #   <angle°>  ：彎道角度（度）。正值向左轉，負值向右轉。
 #   <grad‰>   ：坡度（千分比），可選，預設 0。
 
-# --- 物件指令 (座標相對於上一個 start 或軌道段的結束點) ---
+# --- 物件指令 (座標相對於上一個 start 或最後一段軌道的起點) ---
 
 # 6b. 岔軌 (掛在前一段軌道末端，只供觀看並發出岔軌聲，不更新位置)
 vbranch curve <radius> <angle°> [<grad‰> forward|backward [<tail>]]

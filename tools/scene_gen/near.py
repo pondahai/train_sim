@@ -161,7 +161,7 @@ def pieces(w,a,b,mx=48.):
         i=min(np.searchsorted(f[:,5],s),len(f)-1);n=mx
         while n>6:
             j=min(np.searchsorted(f[:,5],min(s+n,b)),len(f)-1);m=(i+j)//2
-            if np.ptp(hd[i:j+1])*n/8<.05 and abs((f[i,1]+f[j,1])/2-f[m,1])<.02: break
+            if np.ptp(hd[i:j+1])*n/8<.05 and np.abs(f[i:j+1,1]-np.linspace(f[i,1],f[j,1],j-i+1)).max()<.02: break
             n-=3
         e=min(s+n,b);yield s,e;s=e
 O=['#近軌(世界座標子場景):高架直結道床、第三軌護蓋、電纜架、隔音板、電纜溝、圍籬、灌木、綠帶','#由 tools/scene_gen/near.py 產生']
@@ -264,9 +264,10 @@ for w in(0,1):
 O.append('#岔軌與支線')
 for ne,e in enumerate(EX[2:]):
     g=np.gradient(e[:,[0,2]],axis=0);g/=np.maximum(np.hypot(*g.T),1e-6)[:,None];s=np.r_[0,np.cumsum(np.hypot(*np.diff(e[:,[0,2]],axis=0).T))];RT.append(np.column_stack([e[:,:3],g,s]));w=len(RT)-1
-    for a,b in pieces(w,0,s[-1]):
+    for a,b in pieces(w,0,s[-1],12. if len(e)<200 else 48.):
         p,y=at(w,(a+b)/2);q=inside(p)
-        if ((np.abs(q[:,1]-y)<.6)&(np.abs(q[:,6]-.05)<.01)).any(): continue
+        q=q[(np.abs(q[:,1]-y)<.6)&(np.abs(q[:,6]-.05)<.01)]       # 與別的道床完全重合才略過;剛岔開的地方兩片會部分重疊
+        if (np.abs((p[0]-q[:,0])*np.cos(q[:,3])-(p[1]-q[:,2])*np.sin(q[:,3]))<.12).any(): continue
         slab(w,a,b,0,2.6,.068-.006*(ne%2 if len(e)<200 else 0),.05,'道碴枕木.png' if y<1.6 else '直結道床.png',lambda L:'0 0 0 2 4 %.2f'%(3*L/2.8));add('支線道床')
 # 同貼圖排在一起:相鄰物件互相接觸,交錯排列會讓桌面版無法合併繪製
 HD=O[:2];BY={}
