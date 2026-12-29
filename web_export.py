@@ -51,6 +51,7 @@ OBJECT_SPECS = [
     ("flexroofs",  renderer.flexroof_world_vertices,  16, (1.0, 1.0, 1.0)),
 ]
 COPLANAR_TOLERANCE = 0.002  # 兩個面的距離小於此值即視為共面（世界單位）
+COPLANAR_CELL = 12.0  # 找附近物件用的格子邊長（公尺）
 WEB_CULL_CELL = 500.0  # 網頁視野剔除的分區邊長
 MAX_COPLANAR_LEVEL = 20
 STATION_RADIUS = 40.0  # 軌道離站名看板中心多近才算經過該站（世界單位）
@@ -223,10 +224,20 @@ def _coplanar_levels(order, group_of, arrays):
     high = np.array([v[:, :3].max(axis=0) for v in arrays]) + COPLANAR_TOLERANCE
     faces = {}
     levels = np.zeros(len(arrays), dtype=int)
-    drawn = np.zeros(len(arrays), dtype=bool)
+    # 已畫的物件依平面格子登記，只跟附近的比；跨很多格的另外放一起，每次都比
+    first = np.floor(low[:, [0, 2]] / COPLANAR_CELL).astype(int)
+    last = np.floor(high[:, [0, 2]] / COPLANAR_CELL).astype(int)
+    wide = np.prod(last - first + 1, axis=1) > 64
+    cells, everywhere = {}, []
     for i in order:
-        touching = drawn & (group_of != group_of[i]) & np.all((low <= high[i]) & (high >= low[i]), axis=1)
-        for j in np.flatnonzero(touching):
+        spots = [] if wide[i] else [(x, z) for x in range(first[i, 0], last[i, 0] + 1) for z in range(first[i, 1], last[i, 1] + 1)]
+        if wide[i]:
+            near = np.array([j for members in cells.values() for j in members] + everywhere, dtype=int)
+        else:
+            near = np.array([j for spot in spots for j in cells.get(spot, ())] + everywhere, dtype=int)
+        near = np.unique(near)
+        touching = near[(group_of[near] != group_of[i]) & np.all((low[near] <= high[i]) & (high[near] >= low[i]), axis=1)]
+        for j in touching:
             if levels[j] < levels[i]:
                 continue  # 層級已經比對方高
             for k in (i, j):
@@ -234,7 +245,10 @@ def _coplanar_levels(order, group_of, arrays):
                     faces[k] = _triangles_with_normals(arrays[k])
             if _share_coplanar_area(faces[i], faces[j]):
                 levels[i] = min(levels[j] + 1, MAX_COPLANAR_LEVEL)
-        drawn[i] = True
+        if wide[i]:
+            everywhere.append(i)
+        for spot in spots:
+            cells.setdefault(spot, []).append(i)
     return levels
 
 
