@@ -33,6 +33,10 @@ CROSSWALKS = ((66, 1), (153, 1), (460, 1), (477, 1), (594.5, 1), (634, 1), (703,
 DETAILED = {"V28": (539.0, 589.0), "V27": (1671.0, 1711.0), "V26": (2415.0, 2445.0)}
 SLAB = ((1006, 1580), (1640, 1726), (1900, 1911), (1945, 1962), (2330, 2465))        # 整片混凝土
 SOIL = ((487, 698), (719, 738))
+CROSSOVER, PORTAL = (2353.0, 2404.0, 50.0), 2372.0       # 漁人碼頭站前交叉軌的兩端與道岔半徑、跨越它的門型電桿(2024 年航照)
+# 站前轉彎處直走穿過路口的兩條留置軌:(哪個方向的軌道, 分岔里程, 末段直線的方向, 止衝擋);位置依 OSM
+TAILS = (("out", 2295.0, (-20.3, -48.8), (9911.0, 12833.9)), ("in", 2294.0, (-19.8, -48.5), (9906.9, 12835.8)))
+TAIL_WALKS, TAIL_GRASS = (12902.3, 12873.5), 12870.0     # 留置軌上兩條行人穿越道的世界 Z、以南鋪草
 DECK = 1075.0, 1450.0                            # 兩旁有護欄的引道與橋(OSM 的 bridge 段)
 ARCH = 1158.0, 1277.5                            # 藍海橋拱橋段(bc_bridge.py)
 VIADUCT = 1277.5, 1396.0                         # 拱橋西側架空的引道橋,淡海路 280 巷從下面通過
@@ -118,6 +122,7 @@ def setup():
     m.LANES, m.GROUND_END, m.SHARED_END, m.NOISE_WALLS, m.EQUIPMENT = np.array(LANES, float), -100.0, -1.0, (), (-9.0, -8.0)
     m.LEVEL_BREAKS = sorted({float(k) for pair in JUNCTIONS + SLAB + SOIL + (DECK, ARCH, VIADUCT) + tuple(DETAILED.values()) for k in pair}
                             | {q + u for q, _ in CROSSWALKS for u in (-1.6, 1.6)})
+    m.CROSSOVER = CROSSOVER
     m.lift, m.LEVEL_WIDTH = (lambda s: 0.0), 3.0
     m.road = lambda s: np.interp(s, m.KNOTS, m.HEIGHT) + m.SURFACE
     m.depot_distance = lambda points: np.full(len(np.atleast_2d(points)), 1e6)
@@ -130,6 +135,40 @@ def setup():
 GRID_X, GRID_Z = np.arange(GREEN_X, 11421.0, 10.0), np.arange(12100.0, 14901.0, 10.0)
 START = 180.0                                    # 濱海沙崙大路口的西緣;以東的道床與鋪面由 dh_town.py 產生
 line = None
+
+
+@functools.lru_cache(None)
+def tails():
+    """留置軌:各是一段圓弧接直線,與正線相切、到止衝擋為止。回傳 [(軌道, 里程, vbranch 指令, 折線 [(x, y, z), ...]), ...]"""
+    result = []
+    for way, s, last, end in TAILS:
+        p, h = line.at(s)
+        if way == "in":
+            main = on_main(line.IN)
+            own = np.interp(s, main[::-1], line.IN[::-1, 0])
+            p, h = np.array([np.interp(own, line.IN[:, 0], line.IN[:, i]) for i in (1, 2)]), float(np.interp(own, line.IN[:, 0], line.IN[:, 3])) + math.pi
+        p, f, d = np.asarray(p), np.array((math.cos(h), math.sin(h))), np.array(last) / math.hypot(*last)
+        turn = math.atan2(f[0] * d[1] - f[1] * d[0], f @ d)
+        u, v = np.linalg.solve(np.column_stack([f, d]), np.array(end) - p)
+        radius, tail = u / math.tan(abs(turn) / 2), v - u
+        assert radius > 100 and tail > 0, "留置軌的線形不合理"
+        side = np.array((-f[1], f[0])) * math.copysign(1, turn)
+        arc = [p + radius * (math.sin(a) * f + (1 - math.cos(a)) * side) for a in np.linspace(0, abs(turn), 23)]
+        points = arc + [arc[-1] + d * k for k in np.linspace(0, tail, 9)[1:]]
+        y = line.yt(s)
+        print("留置軌 半徑 %.0f 轉角 %.1f 直線 %.1f" % (radius, math.degrees(turn), tail))
+        result.append((way, s, "vbranch curve %.3f %.4f 0 %s %.3f" % (radius, math.degrees(turn), "forward" if way == "out" else "backward", tail),
+                       [(q[0], y, q[1]) for q in points]))
+    return result
+
+
+def tail_distance(points):
+    """到留置軌中線的距離、最近處的折線點(每公尺一點)與切線方向"""
+    path = [dense(np.array(t[3])[:, [0, 2]], 1.0) for t in tails()]
+    turn = np.concatenate([np.gradient(q, axis=0) for q in path])
+    path = np.concatenate(path)
+    distance, i = cKDTree(path).query(np.atleast_2d(points))
+    return distance, path[i], turn[i] / np.hypot(*turn[i].T)[:, None]
 
 
 # --- 水陸分界 ---
@@ -259,6 +298,9 @@ def heights():
     for path, reach, depth in streams():
         away = shape(cKDTree(path).query(flat)[0])
         height = np.where((away < reach) & (gx > GREEN_X), height - depth * (1 - ease(away, reach * 0.55, reach)), height)
+    # 留置軌:地面壓到軌道下
+    away = shape(1 - ease(tail_distance(flat)[0], 9, 32))
+    height = height + (np.minimum(height, line.yt(TAILS[0][1]) - 0.22) - height) * away
     # 漁人碼頭:港區整平
     flatten = ease(gx, 10190, 10260) * (1 - ease(gz, 13110, 13180))
     height = height * (1 - flatten) + QUAY * flatten
@@ -460,6 +502,9 @@ def track():
         if hit and hit[0][1] - hit[0][0] > 12:
             continue
         s = hit[0][1] + 0.3 if hit else s
+        if CROSSOVER[0] < s < PORTAL:                            # 這一支改成跨越兩軌的門型
+            line.rng.random(2)
+            continue
         g = gap(s)
         p = off(s, g / 2)
         wire.append("cylinder %.2f %.2f %.2f 0 0 0 .15 7.6 %s 0 0 0 2 1 1" % (p[0], yt(s), p[1], green.WHITE))
@@ -475,10 +520,60 @@ def track():
         for la, lb in ((0, 0), (gap(a), gap(b))):
             bar(wire, a, b, la, lb, 0.04, 5.7, 0.04, green.STEEL, green.PLAIN)
         a = b
+    turnouts(slab, bed, wire)
     rows = ["#藍海線的道床、引道橋、擋土牆與電車線(世界座標子場景),由 tools/scene_gen/bc.py 產生", "#線形: © OpenStreetMap contributors (ODbL);橋面高度與橋墩位置為示意"]
     for title, part in (("軌道版", slab), ("道床", bed), ("引道與引道橋", deck), ("電車線", wire)):
         rows += ["#" + title] + part
     green.write("軌道結構_藍海線.txt", rows)
+
+
+def turnouts(slab, bed, wire):
+    """漁人碼頭站前的交叉軌與留置軌:接觸線、電桿、鋪面與止衝擋;鋼軌是 scene() 寫的 vbranch"""
+    along, beam, steel = line.along, line.beam, (green.STEEL, green.PLAIN)
+    for path in line.crossover()[2]:
+        along(wire, path, 0, 0.04, 5.7, 0.04, *steel)
+    g, wide = line.gap(PORTAL), line.gap(PORTAL) + 4.6
+    for u in (-2.3, g + 2.3):
+        p = line.off(PORTAL, u)
+        wire.append("cylinder %.2f %.2f %.2f 0 0 0 .15 7.0 %s 0 0 0 2 1 1" % (p[0], line.yt(PORTAL), p[1], green.WHITE))
+    line.bar(wire, PORTAL - 0.09, PORTAL + 0.09, g / 2, g / 2, wide, 6.7, 0.2, *steel)
+    for u in (0, g):
+        line.bar(wire, PORTAL - 0.02, PORTAL + 0.02, u, u, 0.04, 5.7, 1.0, *steel)
+    paths = []
+    for _way, _s, _text, path in tails():                        # 道床貼圖每 3 公尺左右一段,彎道才平順
+        points = np.array(path)
+        far = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points[:, [0, 2]], axis=0).T))])
+        k = np.linspace(0, far[-1], round(far[-1] / 3) + 1)
+        paths.append(np.column_stack([np.interp(k, far, points[:, i]) for i in range(3)]))
+    for path in paths:
+        along(wire, path[::4], 0, 0.04, 5.7, 0.04, *steel)
+        along(slab, path, 0, 2.9, -0.7, 0.72, green.WALL, "0 0 0 2 2 1.2")
+        along(bed, path[path[:, 2] < TAIL_GRASS + 4.5], 0, 2.86, 0.03, 0.095, "沿線/輕軌道床_草.png", "0 0 0 2 4 3.2")
+    count = min(map(len, paths))                                 # 兩軌之間與兩旁:路口是黃色鋪面,過了路口鋪草
+    middle = (paths[0][:count] + paths[1][:count]) / 2
+    paved, grass = middle[middle[:, 2] > TAIL_GRASS - 1.5], middle[middle[:, 2] < TAIL_GRASS + 1.5]
+    along(bed, paved, 0, 9.2, -0.3, 0.42, "沿線/黃色鋪面.png", "0 0 0 2 9.2 2.2")
+    along(bed, grass, 0, 8.6, -0.5, 0.585, "沿線/草地.png", "0 0 0 2 2 3")
+    for z in TAIL_WALKS:
+        i = int(np.argmin(np.abs(middle[:, 2] - z)))
+        d = middle[i + 1] - middle[i - 1]
+        d = d[[0, 2]] / math.hypot(d[0], d[2])
+        across, c = np.array((d[1], -d[0])), middle[i][[0, 2]]
+        beam(bed, c - across * 5.2, c + across * 5.2, middle[i][1] - 0.1, middle[i][1] - 0.1, 3.0, 0.237, "沿線/穿越道_綠.png", "0 0 0 2 4 17.3")
+    for i in (3, len(grass) - 3):                                # 兩軌中間的電桿
+        x, y, z = grass[i]
+        wire.append("cylinder %.2f %.2f %.2f 0 0 0 .15 7.6 %s 0 0 0 2 1 1" % (x, y, z, green.WHITE))
+        d = grass[i + 1] - grass[i - 1]
+        across = np.array((d[2], -d[0])) / math.hypot(d[0], d[2])
+        for k in (5.95, 6.45):
+            beam(wire, np.array((x, z)) - across * 2.6, np.array((x, z)) + across * 2.6, y + k, y + k, 0.06, 0.06, *steel)
+    for path in paths:                                           # 止衝擋
+        p, q = path[-2][[0, 2]], path[-1][[0, 2]]
+        d, y = (q - p) / math.hypot(*(q - p)), path[-1][1]
+        across = np.array((d[1], -d[0]))
+        beam(bed, q - d * 0.85, q - d * 0.35, y + 0.75, y + 0.75, 2.6, 0.55, "沿線/黃黑緣石.png", "0 0 0 2 8 3")
+        for k in (-0.85, 0.85):
+            beam(bed, q - d * 0.8 + across * k, q + d * 1.0 + across * k, y + 0.1, y + 0.1, 0.25, 0.7, "沿線/月台警戒線.png", green.PLAIN)
 
 
 IMPORTS = ["地形_藍海線", "沙崙出海口", "軌道結構_藍海線", "藍海橋", "淡江大橋", "漁人碼頭", "情人橋", "情人塔與福容飯店", "輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "街景_濱海沙崙至淡水漁人碼頭"]
@@ -492,10 +587,11 @@ def on_main(rows):
 def scene():
     """兩條路線寫在綠山線軌道之後;匯入行只補缺少的"""
     track = [BEGIN]
-    middle = sum(DETAILED["V28"]) / 2
+    middle, crossing = sum(DETAILED["V28"]) / 2, line.crossover()
     sky = "skydome 天空_%s_日落.jpg {:g} {:g}".format(*SUNSET)            # 藍海線是日落,綠山線是白天;兩線要另外選站,途中不會突然變色
     for title, way, first, change in (("濱海沙崙往淡水漁人碼頭", "out", "淡海", "藍海"), ("淡水漁人碼頭往濱海沙崙", "in", "藍海", "淡海")):
-        begin, rows = line.commands(line.D[way], on_main, 0.0, None, [(middle, sky % change)])
+        marks = [(middle, sky % change)] + list(crossing[way == "in"]) + [(s, text) for side, s, text, _ in tails() if side == way]
+        begin, rows = line.commands(line.D[way], on_main, 0.0, None, marks)
         track += ["#" + title, begin, sky % first] + rows
     track.append(END)
     text = open(green.MAIN, encoding="utf-8").read()

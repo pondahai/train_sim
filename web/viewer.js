@@ -842,6 +842,13 @@ function bindInput(tram, view, effects, sounds, stations, track, links) {
   };
   // 選站面板:依軌道不相接處分成數條路線,各列出經過的車站
   const picker = $('stations'), limits = [0, ...track.breaks, track.length];
+  // 網址可以指定開場的車站:?station=站名(「站」字可省略),同名的車站再用 &to=終點站名 選方向
+  const query = new URLSearchParams(location.search), plain = name => (name || '').trim().replace(/台/g, '臺').replace(/站$/, '');
+  const wanted = stations.filter(stop => plain(stop.name) === plain(query.get('station')));
+  if (wanted.length) {
+    const terminal = stop => stations.filter(other => other.distance < limits.find(end => end > stop.distance)).at(-1);
+    tram.distance = (wanted.find(stop => plain(terminal(stop).name) === plain(query.get('to'))) || wanted[0]).distance;
+  }
   const titles = {};
   // 同一個網站裡的其他路線,各自是一頁;放在最上面,不必捲動就看得到
   if (links.length) {

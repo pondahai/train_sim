@@ -110,7 +110,8 @@ def median(rows):
                 parts = [((a[0], -1.43), (b[0], -1.43)), ((1.43, g - 1.43), (1.43, h - 1.43)), ((g + 1.43, a[1]), (h + 1.43, b[1]))]
             hard = within(bc.SLAB) or within(bc.DETAILED.values())
             for u, v in parts:
-                strip(s, e, u, v, -0.4, 0.49, WALL if hard else "沿線/草地.png", "0 0 0 2 2 3")
+                flush = 0.025 if bc.CROSSOVER[0] - 5 < m < bc.CROSSOVER[1] + 5 else 0      # 交叉軌一帶要蓋住引擎畫的道碴
+                strip(s, e, u, v, -0.4, 0.49 + flush, WALL if hard else "沿線/草地.png", "0 0 0 2 2 3")
             if lane_width(m):                                    # 車道邊的緣石
                 for u, v in ((a[0], b[0]), (a[1] - 0.22, b[1] - 0.22)):
                     strip(s, e, (u, u + 0.22), (v, v + 0.22), -0.4, 0.4 + SURFACE + 0.15, WALL)
@@ -137,6 +138,22 @@ def signals(rows):
             line.bar(rows, s - 0.18, s + 0.18, foot - out * (reach - 0.9), foot - out * (reach - 0.9), 1.6, 5.55, 0.42, "沿線/路口號誌.png", PLAIN)
 
 
+def beside_tails(p, q, wide):
+    """道路一段的兩端:與留置軌平行的往旁邊讓開,橫越的照舊"""
+    middle = sum(np.column_stack([np.interp(np.linspace(0, 1, 80), np.linspace(0, 1, len(t)), t[:, i]) for i in (0, 1)])
+                 for t in (bc.dense(np.array(path)[:, [0, 2]], 1.0) for *_, path in bc.tails())) / 2
+    moved, room = [], wide / 2 + 4.4
+    for c in (p, q):
+        i = min(max(int(np.argmin(np.hypot(*(middle - c).T))), 1), 78)
+        way = middle[i + 1] - middle[i - 1]
+        way /= math.hypot(*way)
+        side, (past, left) = np.array((way[1], -way[0])), ((c - middle[i]) @ way, (c - middle[i]) @ (way[1], -way[0]))
+        if abs(left) < room and abs((q - p) @ way) > 0.7 * math.hypot(*(q - p)):
+            c = c + side * math.copysign(room - abs(left), left) * (1 - float(bc.ease(abs(past), 3, 28)))      # 過了止衝擋漸漸回到原位
+        moved.append(c)
+    return moved
+
+
 def side_roads(rows):
     """OSM 的道路與自行車道;並行車道的部分由 main_road 畫"""
     rows.append("#巷道與自行車道")
@@ -152,6 +169,7 @@ def side_roads(rows):
             n = max(1, math.ceil(size / 10))
             for i in range(n if size > 0.8 else 0):
                 p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+                p, q = beside_tails(p, q, WIDTH[item["kind"]])
                 m = (p + q) / 2
                 distance, s = nearest(m)
                 if distance > 290 or outside(m) or s < 60 or bc.shore([p, m, q])[0].min() < 2.5:
@@ -371,7 +389,10 @@ def lamps_and_cars(rows):
 
 
 def occupied():
-    """車站與橋已經占用的地方"""
+    """車站、橋與留置軌已經占用的地方"""
+    for *_, path in bc.tails():
+        for p, q in zip(np.array(path)[:, [0, 2]], np.array(path)[1:, [0, 2]]):
+            SOLID.add(corners(*((p + q) / 2), 4.6, math.dist(p, q), math.degrees(math.atan2(*(q - p)))))
     for name in ("輕軌站_台北海洋大學", "輕軌站_沙崙", "輕軌站_淡水漁人碼頭", "藍海橋", "漁人碼頭", "情人塔與福容飯店"):
         for row in open(name + ".txt", encoding="utf-8"):
             t = row.split()

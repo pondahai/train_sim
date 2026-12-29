@@ -299,7 +299,7 @@ def commands(route, chainage, first=0.0, last=None, marks=()):
     last = size if last is None else last
     order = 1 if main[-1] > main[0] else -1
     marks = sorted((float(np.interp(k, main[::order], line[::order, 0])), text) for k, text in marks)
-    cuts += [where for where, _ in marks]
+    exact = [where for where, _ in marks]                       # 岔軌掛在這些地方,離線形的分界再近也要切
     grades = []
     result, s = [], 0.0
     height = lambda v: yt(float(np.interp(v, line[:, 0], main)))
@@ -308,7 +308,7 @@ def commands(route, chainage, first=0.0, last=None, marks=()):
         s += length
         if high - low < 0.01:
             continue
-        points = [low] + sorted(c for c in cuts if low + 1 < c < high - 1) + [high]
+        points = [low] + sorted([c for c in cuts if low + 1 < c < high - 1] + [c for c in exact if low + 0.02 < c < high - 0.02]) + [high]
         for a, b in zip(points, points[1:]):
             while marks and a > marks[0][0] - 0.01:
                 result.append(marks.pop(0)[1])
