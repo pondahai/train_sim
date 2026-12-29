@@ -55,6 +55,7 @@ COPLANAR_CELL = 12.0  # 找附近物件用的格子邊長（公尺）
 WEB_CULL_CELL = 500.0  # 網頁視野剔除的分區邊長
 MAX_COPLANAR_LEVEL = 20
 STATION_RADIUS = 40.0  # 軌道離站名看板中心多近才算經過該站（世界單位）
+PLATFORM_GAP = 8.0  # 至少要有一面站名看板離軌道這麼近才算停靠站；並行的另一條路線的車站會比較遠
 POSITION_SCALE = 2000  # 頂點座標每公尺的格數,取整誤差最多 0.25 公釐
 UV_SCALE = 16384
 SKYBOX_SUFFIXES = ("px", "nx", "py", "ny", "pz", "nz")
@@ -527,6 +528,8 @@ def _export_stations(scene):
     samples = np.array(samples)
     stops = []
     for name, centers in signs.items():
+        if min(np.hypot(*(samples[:, 1:3] - center).T).min() for center in centers) > PLATFORM_GAP:
+            continue
         gap = np.hypot(*(samples[:, 1:3] - np.mean(centers, axis=0)).T)
         near = np.flatnonzero(gap < STATION_RADIUS)
         for visit in np.split(near, np.flatnonzero((np.diff(samples[near, 0]) > 200.0) | (np.diff(samples[near, 3]) > 0)) + 1):
