@@ -10,3 +10,6 @@ profile_results.prof
 
 # OSM 建物腳本的 Overpass 查詢快取 (tools/osm_buildings.py)
 osm_cache/
+
+# 網頁版匯出檔 (web_export.py 產生)
+/scene.html
