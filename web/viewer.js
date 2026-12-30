@@ -25,6 +25,7 @@ const RAIL_WIDTH = 0.08, RAIL_HEIGHT = 0.15; // 軌頭寬、軌條高(公尺)
 const RAIL_RUST = [0.36, 0.24, 0.18];     // 軌腰的鏽色
 const STATION_RANGE = 90; // 離月台中央多近時顯示站名
 const BAKE_SPAN = 3;      // 小地圖烘焙範圍是顯示範圍的幾倍
+const BAKE_BUDGET = 30;   // 停車時每格最多花幾毫秒畫小地圖;行駛中每格只畫一小步
 const BAKE_EARLY = 0.5;   // 離烘焙中心超過可移動範圍的這個比例時,開始準備下一張
 const MAP_TILE = 512, MAP_OVERLAP = 16; // 小地圖底圖每塊的像素與重疊
 const ROUTE_CHUNK = 200;  // 小地圖路線每段的點數
@@ -44,7 +45,8 @@ const $ = id => document.getElementById(id);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 // loadData(名稱) 取得開場後才載入的資料:sounds、map;loadPart(位置) 取得一個分區或一張貼圖
-export async function start(THREE, sceneBuffer, loadData, loadPart) {
+// network 是 template.html 的下載狀態,trouble() 說明網路有沒有卡住
+export async function start(THREE, sceneBuffer, loadData, loadPart, network) {
   THREE.ColorManagement.enabled = false;
   const headerLength = new DataView(sceneBuffer).getUint32(0, true);
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sceneBuffer, 4, headerLength)));
@@ -90,7 +92,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
   const route = createRoute(meta, floats);
   const car = meta.vehicle && createCar(THREE, scene, meta.vehicle, route, meta.track.breaks); // 離鏡頭最近,最先畫
   addTrack(THREE, scene, meta.track, read);
-  const zones = createZones(THREE, renderer, scene, meta, route, loadPart);
+  const zones = createZones(THREE, renderer, scene, meta, route, loadPart, network);
 
   scene.traverse(part => { if (part.isLight) part.layers.enable(1); });
   const background = scene.background;
@@ -120,7 +122,11 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
   const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track, meta.links, car);
   // 顯示卡重置(例如手機切到背景太久)後,已釋放的貼圖與頂點無法復原:重新整理並回到原處
   $('view').addEventListener('webglcontextlost', () => renderer.setAnimationLoop(null));
-  $('view').addEventListener('webglcontextrestored', () => { sessionStorage.setItem('resume', tram.distance); location.reload(); });
+  const reopen = () => { sessionStorage.setItem('resume', tram.distance); location.reload(); };
+  $('view').addEventListener('webglcontextrestored', reopen);
+  // 離開頁面時馬上釋放顯示記憶體,不等瀏覽器回收;按「上一頁」回來時重新整理並回到原處
+  addEventListener('pagehide', () => { renderer.setAnimationLoop(null); renderer.forceContextLoss(); });
+  addEventListener('pageshow', event => { if (event.persisted) reopen(); });
   if (sessionStorage.getItem('resume')) {
     tram.distance = clamp(Number(sessionStorage.getItem('resume')) || 0, 0, route.length);
     sessionStorage.removeItem('resume');
@@ -151,7 +157,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
     sky.update(tram.distance, camera.position);
     effects.update(camera.position);
     render();
-    minimap.draw(place);
+    minimap.draw(place, tram.speed === 0);
     $('speed').firstChild.data = `${Math.round(tram.speed * 3.6)} `;
     const station = meta.stations.find(stop => Math.abs(stop.distance - tram.distance) < STATION_RANGE);
     $('station').textContent = station ? station.name : '';
@@ -225,7 +231,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
     meta.sounds.files.length ? loadLater('sounds', loadSounds) : true,
     hasMap ? loadLater('map', loadMap).then(done => { $('credit').textContent = done ? meta.credit : '地圖無法載入'; return done; }) : true,
   ]);
-  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, minimap, zones, car, later, draw, render }; // 供除錯與自動測試使用
+  window.trainSim = { meta, network, tram, view, renderer, scene, camera, effects, sounds, minimap, zones, car, later, draw, render }; // 供除錯與自動測試使用
 }
 
 // 還原 web_export.py「精簡存放」的資料:數值是與前一列的差,各位元組分開排列
@@ -639,7 +645,7 @@ function createUnpacker() {
 }
 
 // 分區:下載、還原、一份一份送進顯示卡,並回答哪段路可以開
-function createZones(THREE, renderer, scene, meta, route, loadPart) {
+function createZones(THREE, renderer, scene, meta, route, loadPart, network) {
   const entries = meta.textures, unpack = createUnpacker();
   // 圖片不翻轉就上傳,改由貼圖座標翻轉:ImageBitmap 不支援上傳時翻轉
   const textures = entries.map(() => {
@@ -773,8 +779,8 @@ function createZones(THREE, renderer, scene, meta, route, loadPart) {
     },
     // 下載出問題時給使用者看的說明
     trouble() {
-      if (!broken) return '';
-      return broken.status === 404 ? '網站已更新,請重新整理。' : '網路不穩,重新嘗試中…';
+      if (broken?.status === 404) return '網站已更新,請重新整理。';
+      return network?.trouble() || (broken ? '網路不穩,重新嘗試中…' : '');
     },
     // 每格呼叫一次:補下載,並送一份進顯示卡(hurry 時多送幾份);返回這一格是否有東西要畫
     work(distance, way, hurry = false) {
@@ -1052,7 +1058,7 @@ function createMinimap(meta, route) {
       ...mains.filter(near).map(({ path }) => line(path, '#ff2a2a', 2.5)),
     ];
   }
-  function bake(x, z, size) {
+  function bake(x, z, size, parked) {
     const margin = range * (BAKE_SPAN - 1) / 2;
     const fits = (layer, part) => layer.size === size && layer.range === range
       && Math.max(Math.abs(x - layer.x), Math.abs(z - layer.z)) <= margin * part;
@@ -1062,7 +1068,10 @@ function createMinimap(meta, route) {
       while (next.steps.length) next.steps.shift()();
     } else if (baked.version === version && fits(baked, BAKE_EARLY)) return;
     else if (!ready(BAKE_EARLY)) plan(next, x, z, size);
-    else next.steps.shift()?.();
+    else {
+      const until = performance.now() + (parked ? BAKE_BUDGET : 0);
+      do next.steps.shift()?.(); while (next.steps.length && performance.now() < until);
+    }
     if (!next.steps.length) [baked, next] = [next, baked];
   }
   return {
@@ -1079,11 +1088,11 @@ function createMinimap(meta, route) {
       maps = tiles;
       version++;
     },
-    draw([x, , z, forwardX, forwardZ]) {
+    draw([x, , z, forwardX, forwardZ], parked) {
       const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
       if (!size) return;
       if (canvas.width !== size) canvas.width = canvas.height = size;
-      bake(x, z, size);
+      bake(x, z, size, parked);
       const scale = size / range, layer = baked.image, corner = (size - layer.width) / 2;
       context.setTransform(1, 0, 0, 1, 0, 0);
       // 對齊整數像素,底圖才不會變模糊

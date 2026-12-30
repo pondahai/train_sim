@@ -123,8 +123,87 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
 <script type="text/plain" id="data-three">%THREE%</script>
 <script type="text/plain" id="data-viewer">%VIEWER%</script>
 <script>
+// 下載:連線沒斷、資料卻一直不來時,瀏覽器會無限期等下去,所以自己計時,太久就中斷重試
+function createNetwork() {
+  const STALL = 11000;  // 所有下載都沒收到資料這麼久(毫秒),就全部重試
+  const SILENT = 40000; // 其他下載有進展、只有某個檔案沒收到資料時多等一些:網路慢時檔案會排隊
+  const SLOW = 4000;    // 沒收到資料多久後告訴使用者
+  const TRIES = 4, HOLD = 15000;
+  const running = new Set(), log = [];
+  let heard = 0, received = 0, checked = performance.now(), gate = null;
+
+  async function fetchOnce(src, job) {
+    running.add(job);
+    heard = job.heard = performance.now();
+    const alive = () => { heard = received = job.heard = performance.now(); };
+    try {
+      const response = await fetch(src, { signal: job.stop.signal });
+      alive();
+      if (!response.ok) throw Object.assign(new Error(`資料下載失敗(${response.status}),請重新整理。`), { status: response.status });
+      const chunks = [], reader = response.body.getReader();
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        alive();
+        if (done) break;
+        chunks.push(value); size += value.length;
+      }
+      const bytes = new Uint8Array(size);
+      let at = 0;
+      for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
+      return bytes;
+    } finally { running.delete(job); }
+  }
+  async function download(src) {
+    for (let tries = 1; ; tries++) {
+      while (gate) await gate;
+      const job = { src, tries, stop: new AbortController(), heard: 0, stalled: false, held: false };
+      try { return await fetchOnce(src, job); } catch (error) {
+        if (job.held) { tries--; continue; }
+        if (!job.stalled) throw error;
+        log.push({ file: src, tries, at: Math.round(performance.now()) }); // 供除錯:卡住過的檔案
+        console.warn('下載沒有回應,重新嘗試', src, tries);
+        if (tries >= TRIES) throw new Error('網路沒有回應,請檢查網路後重新整理。');
+      }
+    }
+  }
+  setInterval(() => {
+    const now = performance.now(), asleep = now - checked > 5000;
+    checked = now;
+    // 電腦休眠或分頁在背景時計時不準,醒來後重新起算
+    if (asleep) { heard = now; for (const job of running) job.heard = now; return; }
+    const all = now - heard > STALL;
+    for (const job of running) if (all || now - job.heard > SILENT * job.tries) { job.stalled = true; job.stop.abort(); }
+  }, 1000);
+  // 要離開這一頁時先停下全部下載,新的一頁才不必跟它搶網路;若沒有真的離開,過一會兒再繼續
+  addEventListener('beforeunload', () => {
+    if (gate) return;
+    let open;
+    gate = new Promise(resolve => { open = resolve; });
+    for (const job of running) { job.held = true; job.stop.abort(); }
+    setTimeout(() => { gate = null; open(); }, HOLD);
+  });
+  return {
+    download, log,
+    // 沒收到資料時給使用者看的說明;一切正常時是空字串
+    trouble() {
+      if (gate || !running.size) return '';
+      const now = performance.now(), again = [...running].find(job => job.tries > 1);
+      if (again && now - received > 2000) return `網路沒有回應,第 ${again.tries - 1} 次重試中…(${again.src.split('?')[0].split('/').pop().slice(0, 12)})`;
+      return now - heard > SLOW ? `網路沒有回應,已等 ${Math.round((now - heard) / 1000)} 秒…` : '';
+    },
+  };
+}
+
 (async () => {
   const loading = document.getElementById('loading');
+  const network = createNetwork(), { download } = network;
+  let shown = ''; // 開場各階段網路卡住時都在這裡說明;百分比由 viewer.js 顯示
+  const report = setInterval(() => {
+    const text = network.trouble();
+    if (text) loading.textContent = text; else if (shown) loading.textContent = '載入中…';
+    shown = text;
+  }, 500);
   try {
     if (!window.DecompressionStream) throw new Error('這個瀏覽器太舊,請更新瀏覽器後再開啟。');
     const decode = id => {
@@ -139,11 +218,6 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
       const src = document.getElementById(id).dataset.src;
       if (!src) return decode(id);
       return download(src);
-    };
-    const download = async src => {
-      const response = await fetch(src);
-      if (!response.ok) throw Object.assign(new Error(`資料下載失敗(${response.status}),請重新整理。`), { status: response.status });
-      return new Uint8Array(await response.arrayBuffer());
     };
     // 分區與貼圖:網站上是各自的檔案,離線單檔則是內嵌資料裡的一段 [位移, 長度]
     let parts;
@@ -165,12 +239,12 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
     const scene = await data;
     const unpack = async bytes => (await gunzip(bytes)).arrayBuffer();
     // 聲音與小地圖等開場後才載入,不和場景搶頻寬
-    await viewer.start(THREE, await unpack(scene), async name => unpack(await load(`data-${name}`)), loadPart);
+    await viewer.start(THREE, await unpack(scene), async name => unpack(await load(`data-${name}`)), loadPart, network);
     loading.remove();
   } catch (error) {
     console.error(error);
     loading.textContent = '無法開啟:' + (error && error.message || error);
-  }
+  } finally { clearInterval(report); }
 })();
 </script>
 </body>
