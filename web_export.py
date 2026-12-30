@@ -357,40 +357,54 @@ def _export_objects(scene, textures, store):
 
 
 def _split_routes(track):
-    """軌道不相接或行車方向改變處分成不同路線,返回 [(起點里程, 終點里程, 是否倒開, [軌道段, ...]), ...]。"""
+    """軌道不相接或行駛方式改變處分成不同路線,依行車順序返回 [(起點里程, 終點里程, 是否倒開, [軌道段, ...], 行車起點里程, 是否列入選站), ...]。
+
+    前兩項是場景里程。start 標了 both 的軌道列兩筆:先開到終點,再沿同一軌開回來;因此行車里程會比軌道總長多出回程。
+    """
     routes, distance, end = [], 0.0, None
     for segment in track.segments:
         if (end is None or np.linalg.norm(np.asarray(segment.start_pos) - end) > 0.01
-                or segment.route_reversed != routes[-1][2]):
-            routes.append([distance, distance, segment.route_reversed, []])
+                or segment.route_mode != routes[-1][2]):
+            routes.append([distance, distance, segment.route_mode, []])
         distance += segment.length
         routes[-1][1] = distance
         routes[-1][3].append(segment)
         end = np.asarray(segment.points[-1]) if segment.points else end
-    return [tuple(route) for route in routes]
+    result, travelled = [], 0.0
+    for start, stop, mode, segments in routes:
+        for reversed_ in (False, True) if mode == "both" else (mode == "reverse",):
+            result.append((start, stop, reversed_, segments, travelled, mode != "spare"))
+            travelled += stop - start
+    return result
 
 
-def _travel_distance(routes, distance):
-    """場景里程換算成行車里程:倒開的路線在自己的範圍內首尾對調,其他路線不變。"""
-    for start, stop, reversed_, _segments in routes:
-        if reversed_ and start <= distance < stop:
-            return start + stop - distance
-    return distance
+def _travel_distance(route, distance):
+    """場景里程換算成在 route 上的行車里程;倒開的路線首尾對調。"""
+    start, stop, reversed_, _segments, travelled, _listed = route
+    return travelled + (stop - distance if reversed_ else distance - start)
+
+
+def _travel_distances(routes, distance):
+    """場景里程換算成行車里程的清單;往返共用的軌道有兩個。"""
+    last = routes[-1][1] if routes else 0.0
+    return [_travel_distance(route, distance) for route in routes
+            if route[0] <= distance < route[1] or distance == last == route[1]]
 
 
 def _travel_backgrounds(routes, backgrounds):
     """把 [(場景里程, 背景), ...] 換成依行車里程切換的清單。背景是「從這裡往後」生效,倒開時要改以區間對調。"""
-    if not any(route[2] for route in routes):
+    if all(route[0] == route[4] and not route[2] for route in routes):
         return backgrounds
     result = []
-    for start, stop, reversed_, _segments in routes:
+    for route in routes:
+        start, stop, reversed_ = route[:3]
         # 這條路線起點已生效的背景,加上途中的切換點
         spans = [[start, info] for distance, info in backgrounds if distance <= start + 0.001][-1:]
         spans += [[distance, info] for distance, info in backgrounds if start + 0.001 < distance < stop - 0.001]
         if reversed_:
             ends = [distance for distance, _info in spans[1:]] + [stop]
-            spans = [[start + stop - end, info] for end, (_distance, info) in zip(ends, spans)][::-1]
-        result += spans
+            spans = [[end, info] for end, (_distance, info) in zip(ends, spans)][::-1]
+        result += [[_travel_distance(route, distance), info] for distance, info in spans]
     return result
 
 
@@ -418,25 +432,30 @@ def _export_track(track, geometry):
             path.append(np.column_stack([stations, np.asarray(segment.points), np.asarray(segment.orientations)]))
         distance += segment.length
     path = np.concatenate(path) if path else np.zeros((0, 6))
-    travel, row = [], 0
-    for start, stop, reversed_, segments in routes:
-        count = sum(len(segment.points) for segment in segments if segment.points and segment.length > 0)
-        rows = path[row:row + count]
-        row += count
+    travel, rows_of, row = [], {}, 0
+    for route in routes:
+        start, stop, reversed_, segments, travelled, _listed = route
+        if start not in rows_of:  # 往返共用的軌道,回程取同一批取樣點
+            count = sum(len(segment.points) for segment in segments if segment.points and segment.length > 0)
+            rows_of[start] = path[row:row + count]
+            row += count
+        rows = rows_of[start]
         if reversed_:  # 由終點開往起點:順序與里程對調,車頭轉向
-            rows = rows[::-1] * [-1, 1, 1, 1, -1, -1] + [start + stop, 0, 0, 0, 0, 0]
+            rows = rows[::-1] * [-1, 1, 1, 1, -1, -1] + [travelled + stop, 0, 0, 0, 0, 0]
+        else:
+            rows = rows + [travelled - start, 0, 0, 0, 0, 0]
         travel.append(rows)
     empty = np.zeros((0, 3), dtype=np.float32)
     ballast = np.concatenate(ballast) if ballast else empty
     kept, corners = _unique_corners(geometry, ballast)
     return {
-        "length": float(track.total_length),
+        "length": float(routes[-1][4] + routes[-1][1] - routes[-1][0]) if routes else 0.0,  # 行車里程,含往返共用軌道的回程
         "path": geometry.add((np.concatenate(travel) if travel else path).astype(np.float32)),
         "ballastCorners": corners,
         "ballast": _pack_numbers(geometry, ballast[kept], POSITION_SCALE),
         "rails": _pack_numbers(geometry, np.concatenate(rails) if rails else empty, POSITION_SCALE),
         "branches": branches,
-        "breaks": [round(float(route[0]), 3) for route in routes[1:]],  # 軌道不相接處的里程，把整條里程分成數條路線
+        "breaks": [round(float(route[4]), 3) for route in routes[1:]],  # 軌道不相接處的里程，把整條里程分成數條路線
         "ballastColor": list(renderer.BALLAST_COLOR),
         "railColor": list(renderer.RAIL_COLOR),
     }
@@ -554,7 +573,7 @@ def _export_stations(scene):
     """列出路線依序經過的車站 [{"name", "distance"}],供跳站使用。
 
     車站位置取自站名看板(貼圖檔名為「站名看板單」,前面可加「室內_」)的平均中心,
-    往返各經過一次就各列一筆;軌道不相接處視為另一條路線,也分開列。
+    往返各經過一次就各列一筆;軌道不相接處視為另一條路線,也分開列。備用軌(start 標了 spare)不列。
     """
     signs = {}
     file_index = next(index for attr, _fn, index, _color in OBJECT_SPECS if attr == "buildings")
@@ -563,7 +582,9 @@ def _export_stations(scene):
         if found:
             signs.setdefault(found[1], []).append((data[1], data[3]))
     routes, samples = _split_routes(scene.track), []
-    for route, (distance, _stop, _reversed, segments) in enumerate(routes):
+    for route, (distance, _stop, _reversed, segments, _travelled, listed) in enumerate(routes):
+        if not listed:
+            continue
         for segment in segments:
             for offset in np.arange(0.0, segment.length, 2.0):
                 position, _forward = segment.get_position_orientation(offset)
@@ -580,7 +601,8 @@ def _export_stations(scene):
         near = np.flatnonzero(gap < STATION_RADIUS)
         for visit in np.split(near, np.flatnonzero((np.diff(samples[near, 0]) > 200.0) | (np.diff(samples[near, 3]) > 0)) + 1):
             if len(visit):
-                stops.append({"name": name, "distance": round(float(_travel_distance(routes, samples[visit[gap[visit].argmin()], 0])), 1)})
+                distance, route = samples[visit[gap[visit].argmin()]][[0, 3]]
+                stops.append({"name": name, "distance": round(float(_travel_distance(routes[int(route)], distance)), 1)})
     return sorted(stops, key=lambda stop: stop["distance"])
 
 
@@ -598,7 +620,8 @@ def _export_sounds(scene, geometry):
     """返回 (網頁用的聲音資料, 找不到的音效檔名清單)。沒有任何 sound 指令時仍附上列車行駛聲。"""
     names = sorted({data[7] for _id, data in scene.sounds})
     routes = _split_routes(scene.track)
-    joints = sorted((_travel_distance(routes, station), level, sound) for station, level, sound in scene.track.find_turnout_joints())
+    joints = sorted((travelled, level, sound) for station, level, sound in scene.track.find_turnout_joints()
+                    for travelled in _travel_distances(routes, station))
     names += sorted({sound for _station, _level, sound in joints} - set(names))
     vehicle = scene.vehicle_sound
     names += sorted({name for name, _volume in vehicle["files"].values()} - set(names))

@@ -27,7 +27,7 @@ COMMAND_HINTS = {
     "map": ["    cmd    ", "file", "cx", "cz", "scale"],
     "addmap": ["    cmd    ", "file", "cx", "cz", "scale"], # 額外底圖,編輯器與網頁小地圖使用
     "latlon": ["    cmd    ", "lat°", "lon°"],
-    "start": ["    cmd    ", "x", "y", "z", "angle°", "reverse?"],
+    "start": ["    cmd    ", "x", "y", "z", "angle°", "reverse|both|spare?"],
     "skybox": ["    cmd    ", "base_name"], 
     "skydome": ["    cmd    ", "texture_file", "太陽方位°(可選)", "太陽仰角°(可選)"], 
     "straight": ["    cmd    ", "length", "grad‰"],
@@ -153,7 +153,7 @@ class Scene:
         self.turnout_sound = DEFAULT_TURNOUT_SOUND  # 之後的 vbranch 使用的 (音效檔名, 音量)
         self.far_view = 0.0   # 目前的 farview 距離,0 為一般可視距離
         self.far_views = {}   # {物件行號: 可視距離},只列 farview 之後的物件
-        self.route_reversed = False  # 目前的 start 是否標了 reverse
+        self.route_mode = ""  # 目前的 start 的行駛方式:""、reverse、both、spare
         self.vehicle = None  # vehicle 指令的車廂尺寸;None 表示不畫車廂
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)  # 列車行駛聲的設定
         self.hills = [] # [(line_num, (center_x, peak_height, center_z, base_radius, tex_id, uscale, vscale, tex_file)), ...]
@@ -233,7 +233,7 @@ class Scene:
         self.turnout_sound = DEFAULT_TURNOUT_SOUND
         self.far_view = 0.0
         self.far_views = {}
-        self.route_reversed = False
+        self.route_mode = ""
         self.vehicle = None  # vehicle 指令的車廂尺寸;None 表示不畫車廂
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
@@ -272,7 +272,7 @@ class Scene:
         self.turnout_sound = DEFAULT_TURNOUT_SOUND
         self.far_view = 0.0
         self.far_views = {}
-        self.route_reversed = False
+        self.route_mode = ""
         self.vehicle = None  # vehicle 指令的車廂尺寸;None 表示不畫車廂
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
@@ -547,7 +547,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 old_last_background_info = scene_to_populate.last_background_info
                 old_turnout_sound = scene_to_populate.turnout_sound
                 old_far_view = scene_to_populate.far_view
-                old_route_reversed = scene_to_populate.route_reversed
+                old_route_mode = scene_to_populate.route_mode
                 old_map_offset = getattr(scene_to_populate, 'current_map_offset', (0.0, 0.0))
 
                 # --- 計算新的臨時原點 (累加方式) ---
@@ -619,7 +619,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 scene_to_populate.last_background_info = old_last_background_info # 恢復背景觸發器狀態
                 scene_to_populate.turnout_sound = old_turnout_sound
                 scene_to_populate.far_view = old_far_view
-                scene_to_populate.route_reversed = old_route_reversed
+                scene_to_populate.route_mode = old_route_mode
                 scene_to_populate.current_map_offset = old_map_offset
                 print(f"信息: 导入 '{import_filename_param}' 完成後，恢复原点至 ({old_relative_origin_pos[0]:.1f}, {old_relative_origin_pos[1]:.1f}, {old_relative_origin_pos[2]:.1f}) 角度 {math.degrees(old_relative_origin_angle_rad):.1f}°")
                 ### --- END OF MODIFICATION FOR IMPORT PARAMS (State Restore) ---
@@ -635,11 +635,11 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 try: x, y, z = map(float, parts[1:4]); angle_deg = float(parts[4])
                 except ValueError: print(f"警告: (文件: {os.path.basename(current_file_directory)} 行 {line_num_in_file}) 'start' 參數無效。"); continue
                 angle_rad = math.radians(angle_deg)
-                # reverse 只標記行車方向(網頁版由終點開往起點),不影響任何位置計算
+                # 只標記網頁版的行駛方式(reverse 由終點開往起點、both 同一軌往返、spare 備用軌),不影響任何位置計算
                 option = parts[5].lower() if len(parts) > 5 else ""
-                if option not in ("", "reverse"):
-                    print(f"警告: (文件: {current_filename_for_display} 行 {line_num_in_file}) 'start' 的第 5 個參數只能是 reverse，已忽略 '{parts[5]}'。用法: start <x> <y> <z> <angle°> [reverse]")
-                scene_to_populate.route_reversed = option == "reverse"
+                if option not in ("", "reverse", "both", "spare"):
+                    print(f"警告: (文件: {current_filename_for_display} 行 {line_num_in_file}) 'start' 的第 5 個參數只能是 reverse、both 或 spare，已忽略 '{parts[5]}'。用法: start <x> <y> <z> <angle°> [reverse|both|spare]")
+                scene_to_populate.route_mode = option if option in ("reverse", "both", "spare") else ""
                 
                 # --- 更新 Scene 物件的內部狀態 ---
                 scene_to_populate.start_position = np.array([x, y, z], dtype=float)
@@ -697,7 +697,7 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 
                 if segment:
                     segment.turnout_sound = scene_to_populate.turnout_sound
-                    segment.route_reversed = scene_to_populate.route_reversed
+                    segment.route_mode = scene_to_populate.route_mode
                     scene_to_populate.track.add_segment(segment)
                     scene_to_populate.current_parse_pos = segment.end_pos # 更新 scene 的狀態
                     scene_to_populate.current_parse_angle_rad = segment.end_angle_rad
