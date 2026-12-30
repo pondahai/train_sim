@@ -321,6 +321,7 @@ pip install -r requirements.txt
     - **Esc (鎖定時)：** 解鎖滑鼠。
 - **選單：**
     - **File > Save (Ctrl+S)：** 儲存 `scene.txt`。
+    - 單純開啟、瀏覽、關閉場景不會改動場景檔。最後開啟的場景與各場景視角存在 `editor_settings.local.json`（不進版控）；`editor_settings.json` 是隨附的預設值，編輯器只讀不寫。
     - **File > Reload (F5)：** 從磁碟重新載入 `scene.txt`（會提示是否放棄未儲存的修改）。
     - **File > 匯出成網頁：** 把目前內容（含未存檔的修改）匯出成單一 HTML。
     - **File > Exit (Ctrl+Q)：** 退出編輯器（會提示是否儲存未儲存的修改）。

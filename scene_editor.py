@@ -790,6 +790,7 @@ class SceneTableWidget(QTableWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.embedded_settings_str = None # 場景檔內嵌的視角設定,存檔時原樣寫回
         self._data_modified = False
         self._filepath = None 
         self._command_hints = scene_parser.COMMAND_HINTS
@@ -867,6 +868,7 @@ class SceneTableWidget(QTableWidget):
         self.setRowCount(0)
         self.setColumnCount(0)
         self._filepath = None # Reset filepath initially
+        self.embedded_settings_str = None
 
         extracted_settings_str_for_editor = None # 用於存儲提取的設定字串
 
@@ -898,6 +900,7 @@ class SceneTableWidget(QTableWidget):
                         # 驗證一下是否真的像 JSON (簡單檢查花括號)
                         if json_data_part.startswith("{") and json_data_part.endswith("}"):
                             extracted_settings_str_for_editor = json_data_part
+                            self.embedded_settings_str = json_data_part
                             print(f"資訊 (表格): 從 '{os.path.basename(filepath_to_load)}' 提取到內嵌編輯器設定。")
                         else:
                             print(f"警告 (表格): 找到設定標記但內容不像JSON: {stripped_line}")
@@ -1006,9 +1009,8 @@ class SceneTableWidget(QTableWidget):
             # 但如果 columnCount 本身就很大了，就不需要 MAX_PARAMS_PER_LINE_CHECK
             # 應該是：檢查到 self.columnCount()，然後再往後探測幾列
             # 或者，直接用一個足夠大的數，然後清理。
-            # 為了簡單和捕獲用戶輸入，我們用 MAX_PARAMS_PER_LINE_CHECK
 
-            for c in range(MAX_PARAMS_PER_LINE_CHECK):
+            for c in range(potential_max_cols): # 高度網格每行可達數百欄,不能只取前 30 欄
                 item = self.item(r, c) # self.item(r,c) 在 c >= columnCount() 時會返回 None
                 
                 if item and item.text().strip(): # 有 item 且文本不為空
@@ -1837,7 +1839,11 @@ class SceneEditorWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(EDITOR_WINDOW_TITLE)
         self.setGeometry(100, 100, INITIAL_WINDOW_WIDTH, INITIAL_WINDOW_HEIGHT)
-        self.settings_filepath = "editor_settings.json" # <--- 新增属性
+        # editor_settings.json 是隨 repo 附的預設值,只讀不寫;
+        # 個人狀態(最後開啟的場景、各場景視角)寫到 .gitignore 排除的本機檔,避免看場景就弄髒 repo
+        self.default_settings_filepath = "editor_settings.json"
+        self.settings_filepath = "editor_settings.local.json"
+        self._scene_views = {}  # {場景檔絕對路徑: 視角設定}
         self._current_scene_filepath = None
 
         self._force_texture_reload_on_next_preview_update = True # 初始載入時強制重載
@@ -1926,7 +1932,7 @@ class SceneEditorWindow(QMainWindow):
         
     def _save_settings(self):
         """
-        Saves global editor settings to editor_settings.json.
+        Saves global editor settings to editor_settings.local.json.
         Scene-specific settings are handled during scene file saving.
         """
         global_settings = {}
@@ -1947,6 +1953,9 @@ class SceneEditorWindow(QMainWindow):
             elif 'last_scene_file' in global_settings: # 如果之前有但現在沒有了
                 del global_settings['last_scene_file']
 
+            # 4. 各場景的視角
+            global_settings['scene_views'] = self._scene_views
+
             with open(self.settings_filepath, 'w', encoding='utf-8') as f:
                 json.dump(global_settings, f, indent=4)
             self.statusBar.showMessage("全局編輯器設定已儲存。", 2000)
@@ -1958,17 +1967,20 @@ class SceneEditorWindow(QMainWindow):
         
     def _load_settings(self):
         """
-        Loads global editor settings from editor_settings.json.
+        Loads global editor settings from editor_settings.local.json (falls back to editor_settings.json).
         Scene-specific settings are loaded after a scene file is opened.
         """
-        if not os.path.exists(self.settings_filepath):
+        filepath = self.settings_filepath
+        if not os.path.exists(filepath):
+            filepath = self.default_settings_filepath
+        if not os.path.exists(filepath):
             self.statusBar.showMessage("未找到全局編輯器設定檔，使用預設值。", 2000)
             # 確保使用程式碼中的預設值
             self._apply_default_view_settings_to_widgets()
             return False
 
         try:
-            with open(self.settings_filepath, 'r', encoding='utf-8') as f:
+            with open(filepath, 'r', encoding='utf-8') as f:
                 global_settings = json.load(f)
 
             # 1. 載入並應用全局視窗和 Dock 佈局 (如果實現了)
@@ -1983,6 +1995,7 @@ class SceneEditorWindow(QMainWindow):
             
             # 3. 載入最後開啟的場景檔案路徑
             self._current_scene_filepath = global_settings.get('last_scene_file')
+            self._scene_views = dict(global_settings.get('scene_views') or {})
             # print(f"全局設定：last_scene_file 設為 '{self._current_scene_filepath}'")
 
             # 4. 將載入的（或程式碼中的）預設視角應用到 widget
@@ -1992,10 +2005,23 @@ class SceneEditorWindow(QMainWindow):
             self.statusBar.showMessage("全局編輯器設定已載入。", 2000)
             return True
         except Exception as e:
-            print(f"錯誤：載入全局編輯器設定從 '{self.settings_filepath}' 失敗: {e}")
+            print(f"錯誤：載入全局編輯器設定從 '{filepath}' 失敗: {e}")
             self.statusBar.showMessage("載入全局編輯器設定失敗。", 3000)
             self._apply_default_view_settings_to_widgets() # 出錯也使用預設
             return False
+
+    def _remember_current_view(self):
+        """記下目前場景的視角(隨 _save_settings 寫入本機設定檔,不寫進場景檔)。"""
+        if not self._current_scene_filepath:
+            return
+        view_json = self._get_current_scene_specific_settings_as_json_str()
+        if view_json:
+            self._scene_views[os.path.abspath(self._current_scene_filepath)] = json.loads(view_json)
+
+    def _view_settings_for(self, filepath, embedded_settings):
+        """場景的起始視角:先用本機記住的,沒有才用場景檔內嵌的。"""
+        view = self._scene_views.get(os.path.abspath(filepath)) if filepath else None
+        return json.dumps(view) if view else embedded_settings
 
     def _apply_scene_specific_settings(self, settings_str: str | None):
         """
@@ -2467,6 +2493,7 @@ class SceneEditorWindow(QMainWindow):
             else:
                  self.statusBar.showMessage("新場景已準備就緒 (未命名)", 5000)
             # 關鍵：根據提取的設定或全局預設，初始化/重置一次 widget 的視角
+            extracted_settings = self._view_settings_for(self._current_scene_filepath, extracted_settings)
             if extracted_settings:
                 self._apply_scene_specific_settings(extracted_settings)
             else:
@@ -2499,14 +2526,10 @@ class SceneEditorWindow(QMainWindow):
 
         scene_lines = self.table_widget.get_scene_lines()
         
-        # >>> 新增：獲取並準備嵌入的場景特定設定 <<<
-        scene_specific_settings_json_str = self._get_current_scene_specific_settings_as_json_str()
+        # 場景檔內嵌的視角原樣保留,不用目前視角覆寫,否則每次存檔都會產生無謂的差異
         embedded_settings_line = None
-        if scene_specific_settings_json_str:
-            # 這裡我們直接用 JSON 字串，如果需要 Base64 再編碼
-            # embedded_settings_line = f"#EDITOR_SCENE_SETTINGS_JSON: {base64.b64encode(scene_specific_settings_json_str.encode('utf-8')).decode('ascii')}"
-            embedded_settings_line = f"#EDITOR_SCENE_SETTINGS_JSON: {scene_specific_settings_json_str}"
-        # >>> 結束新增 <<<
+        if self.table_widget.embedded_settings_str:
+            embedded_settings_line = f"#EDITOR_SCENE_SETTINGS_JSON: {self.table_widget.embedded_settings_str}"
 
         try:
             # 準備要寫入的內容
@@ -2532,6 +2555,7 @@ class SceneEditorWindow(QMainWindow):
             self.statusBar.showMessage(f"已儲存 '{os.path.basename(filepath_to_save)}'", 3000)
             
             # >>> 修改：保存全局設定（其中可能包含更新的 last_scene_file） <<<
+            self._remember_current_view()
             self._save_settings() 
             # >>> 結束修改 <<<
             return True
@@ -2596,6 +2620,7 @@ class SceneEditorWindow(QMainWindow):
             # >>> 修改：打開新檔案時，強制下次預覽更新時重載紋理 <<<
             self._force_texture_reload_on_next_preview_update = True
             # >>> 結束修改 <<<
+            self._remember_current_view() # 切換前記下原場景的視角
             # >>> 修改：接收 load_scene_file 返回的設定字串 <<<
             success, extracted_settings = self.table_widget.load_scene_file(filePath)
 #             self._current_scene_specific_settings_str = extracted_settings if success else None
@@ -2609,6 +2634,7 @@ class SceneEditorWindow(QMainWindow):
                 self.statusBar.showMessage(f"已開啟 '{os.path.basename(filePath)}'", 3000)
                 self._save_settings() # 保存全局設定（更新 last_scene_file）
                 # 關鍵：根據提取的設定或全局預設，初始化/重置一次 widget 的視角
+                extracted_settings = self._view_settings_for(filePath, extracted_settings)
                 if extracted_settings:
                     self._apply_scene_specific_settings(extracted_settings)
                 else:
@@ -2888,22 +2914,10 @@ class SceneEditorWindow(QMainWindow):
                 event.ignore() 
                 return
             # 如果是 Discard，則不保存場景內容，也不保存其特定視角設定。
-        else:
-            # 如果場景內容沒有修改，但可能視角調整了，我們還是希望保存視角。
-            # save_current_scene_file 在內容未修改時，可能不會重寫檔案，
-            # 但我們需要一種方式來確保視角設定被寫回。
-            # 一個簡單的方法是，即使內容未改，也調用 _save_to_filepath，
-            # 或者有一個專門保存視角的方法。
-            # 為了簡化，我們假設如果用戶關閉，總會嘗試保存一次當前場景
-            # （_save_to_filepath 會包含視角嵌入）。
-            # 如果 self._current_scene_filepath 有效：
-            if self._current_scene_filepath:
-                 print(f"提示: 關閉編輯器前，儲存 '{os.path.basename(self._current_scene_filepath)}' 的場景特定設定 (如果視角有變)。")
-                 self._save_to_filepath(self._current_scene_filepath) # 強制保存一次以更新嵌入的設定
-                 # 注意：這裡可能需要一個標記來判斷視角是否有變化，避免不必要的寫盤。
-                 # 但為了確保設定總能保存，先這樣處理。
-                 
-        # 2. 然後儲存全局 editor_settings.json
+
+        # 沒有修改就不寫場景檔;視角只記在本機設定檔
+        self._remember_current_view()
+        # 2. 然後儲存本機的 editor_settings.local.json
         settings_saved_on_exit = self._save_settings() # 這個現在只保存全局設定
         if not settings_saved_on_exit:
             # 可以選擇是否因為全局設定保存失敗而阻止退出，通常不會。

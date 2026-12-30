@@ -13,3 +13,6 @@ osm_cache/
 
 # 網頁版匯出檔 (web_export.py 產生)
 /scene.html
+
+# 編輯器的個人狀態 (最後開啟的場景、各場景視角)
+editor_settings.local.json
