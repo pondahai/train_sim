@@ -1306,7 +1306,7 @@ function bindInput(tram, view, effects, sounds, stations, track, links, car) {
     } else if (relock) { relock = false; lockMouse(); }
   };
   const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
-  // 畫面顯示分三段循環:全部 → 只留速度與站名 → 全部隱藏;各段隱藏哪些元件寫在 template.html 的樣式
+  // 按鈕與車速分三段循環:都顯示 → 只留速度與站名 → 都隱藏(小地圖由 toggleMap 獨立開關);各段隱藏哪些元件寫在 template.html 的樣式
   const displays = ['all', 'info', 'none'];
   const cycleDisplay = () => {
     const { dataset } = document.body;
