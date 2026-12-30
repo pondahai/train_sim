@@ -35,7 +35,8 @@ const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),
 const $ = id => document.getElementById(id);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-export async function start(THREE, sceneBuffer, imageBytes) {
+// loadData(名稱) 取得開場後才載入的資料:sounds、map
+export async function start(THREE, sceneBuffer, imageBytes, loadData) {
   THREE.ColorManagement.enabled = false;
   const headerLength = new DataView(sceneBuffer).getUint32(0, true);
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sceneBuffer, 4, headerLength)));
@@ -104,10 +105,11 @@ export async function start(THREE, sceneBuffer, imageBytes) {
   const route = createRoute(meta, floats);
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
-  const sounds = createSounds(meta.sounds, sceneBuffer, 4 + headerLength);
+  const sounds = createSounds(meta.sounds);
   const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track, meta.links);
-  const minimap = createMinimap(meta, read.outlines(meta.footprints), route, await Promise.all(meta.maps.map(async map => cutMap(await loadImage(map.image), map))));
-  $('credit').textContent = meta.credit;
+  const minimap = createMinimap(meta, route);
+  const hasMap = meta.maps.length > 0 || meta.footprints.sizes.length > 0;
+  $('credit').textContent = hasMap ? '地圖載入中…' : meta.credit;
   const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
   for (const [title, author, source, license, licenseUrl, changes] of meta.sounds.credits) {
     const line = document.createElement('div');
@@ -159,11 +161,33 @@ export async function start(THREE, sceneBuffer, imageBytes) {
     // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
     sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt, tram.distance);
   }
+  // 聲音與小地圖不影響開車,開場後才載入;失敗時照常行駛
+  async function loadLater(name, use) {
+    for (let wait = 2000; ; wait *= 2) {
+      try { return await use(await loadData(name)); } catch (error) {
+        console.warn(`${name} 載入失敗`, error);
+        if (wait > 8000) return false;
+        await new Promise(resolve => setTimeout(resolve, wait));
+      }
+    }
+  }
+  const loadSounds = async buffer => { sounds.load(buffer); return true; };
+  const loadMap = async buffer => {
+    const maps = [];
+    for (const map of meta.maps) maps.push(await cutMap(new Blob([new Uint8Array(buffer, ...map.image)], { type: 'image/webp' }), map));
+    await minimap.load(createReader(buffer, 0).outlines(meta.footprints), maps);
+    return true;
+  };
+
   await preload();
   renderer.setAnimationLoop(frame);
   $('help').hidden = false;
   $('btn-start').focus();
-  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, draw, render }; // 供除錯與自動測試使用
+  const later = Promise.all([
+    meta.sounds.files.length ? loadLater('sounds', loadSounds) : true,
+    hasMap ? loadLater('map', loadMap).then(done => { $('credit').textContent = done ? meta.credit : '地圖無法載入'; return done; }) : true,
+  ]);
+  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, minimap, later, draw, render }; // 供除錯與自動測試使用
 }
 
 // 還原 web_export.py「精簡存放」的資料:數值是與前一列的差,各位元組分開排列
@@ -576,27 +600,27 @@ function resize(renderer, camera) {
 
 // --- 小地圖(+X 向左、+Z 向上,與桌面版相同) ---
 // 底圖切成小塊並先解碼,烘焙時只用到附近幾塊;整張底圖一次送進顯示卡會停頓
-async function cutMap(image, { leftX, topZ, width, height }) {
-  const whole = await createImageBitmap(image), tiles = [];
+// 從 Blob 解碼才不會占用主執行緒(由 <img> 轉換時會卡住約 0.1 秒);切塊也分批做,行駛中不會停頓
+async function cutMap(blob, { leftX, topZ, width, height }) {
+  const whole = await createImageBitmap(blob), tiles = [];
   const unitX = width / whole.width, unitZ = height / whole.height;
   for (let top = 0; top < whole.height; top += MAP_TILE) for (let left = 0; left < whole.width; left += MAP_TILE) {
     // 往右、往下多切一些,與下一塊重疊,接縫才不會透出底色
     const w = Math.min(MAP_TILE + MAP_OVERLAP, whole.width - left), h = Math.min(MAP_TILE + MAP_OVERLAP, whole.height - top);
     const x = leftX - left * unitX, z = topZ - top * unitZ;
-    tiles.push(createImageBitmap(whole, left, top, w, h)
-      .then(bitmap => ({ bitmap, minX: x - w * unitX, maxX: x, minZ: z - h * unitZ, maxZ: z })));
+    tiles.push({ bitmap: await createImageBitmap(whole, left, top, w, h), minX: x - w * unitX, maxX: x, minZ: z - h * unitZ, maxZ: z });
   }
-  const result = await Promise.all(tiles);
   whole.close();
-  return result;
+  return tiles;
 }
 
-function createMinimap(meta, footprints, route, maps) {
+function createMinimap(meta, route) {
   const canvas = $('map'), context = canvas.getContext('2d');
   const branches = new Path2D(), mains = [];
   // 輪廓依位置分塊:全線有數萬個,放進同一條 Path2D 時建立很慢,每次也得全部描邊
   const blocks = new Map();
-  for (const outline of footprints) {
+  let maps = [], version = 0; // 底圖與輪廓在開場後才到,到齊時版本加一,重新烘焙
+  const addOutline = outline => {
     const key = `${Math.floor(outline[0] / FOOTPRINT_BLOCK)},${Math.floor(outline[1] / FOOTPRINT_BLOCK)}`;
     if (!blocks.has(key)) blocks.set(key, { path: new Path2D(), minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
     const block = blocks.get(key);
@@ -607,7 +631,7 @@ function createMinimap(meta, footprints, route, maps) {
       block.minZ = Math.min(block.minZ, z); block.maxZ = Math.max(block.maxZ, z);
     }
     block.path.closePath();
-  }
+  };
   // 路線每 ROUTE_CHUNK 點一段,只畫附近的;相鄰兩段共用端點才會相連
   // 場景可有多條路線(多個 start),行駛時首尾相接,但地圖上不連線:位置跳動超過里程差就另起一筆
   for (let start = 0; start < route.count - 1; start += ROUTE_CHUNK) {
@@ -646,7 +670,7 @@ function createMinimap(meta, footprints, route, maps) {
     };
     const reach = range * BAKE_SPAN / 2 + 3 * size / 200 / scale;
     const near = ({ minX, maxX, minZ, maxZ }) => maxX > x - reach && minX < x + reach && maxZ > z - reach && minZ < z + reach;
-    Object.assign(layer, { x, z, size, range });
+    Object.assign(layer, { x, z, size, range, version });
     layer.steps = [
       () => {
         if (image.width !== width) image.width = image.height = width;
@@ -666,15 +690,29 @@ function createMinimap(meta, footprints, route, maps) {
     const margin = range * (BAKE_SPAN - 1) / 2;
     const fits = (layer, part) => layer.size === size && layer.range === range
       && Math.max(Math.abs(x - layer.x), Math.abs(z - layer.z)) <= margin * part;
+    const ready = part => next.version === version && fits(next, part);
     if (!fits(baked, 0.98)) { // 剛開始、跳站或縮放:立刻畫完
-      if (!fits(next, 0.98)) plan(next, x, z, size);
+      if (!ready(0.98)) plan(next, x, z, size);
       while (next.steps.length) next.steps.shift()();
-    } else if (fits(baked, BAKE_EARLY)) return;
-    else if (!fits(next, BAKE_EARLY)) plan(next, x, z, size);
+    } else if (baked.version === version && fits(baked, BAKE_EARLY)) return;
+    else if (!ready(BAKE_EARLY)) plan(next, x, z, size);
     else next.steps.shift()?.();
     if (!next.steps.length) [baked, next] = [next, baked];
   }
   return {
+    // 輪廓有數萬個,分批建立,每批只占幾毫秒,行駛中才不會停頓
+    async load(footprints, tiles) {
+      let since = performance.now();
+      for (const outline of footprints) {
+        addOutline(outline);
+        if (performance.now() - since > 4) {
+          await new Promise(resolve => setTimeout(resolve));
+          since = performance.now();
+        }
+      }
+      maps = tiles;
+      version++;
+    },
     draw([x, , z, forwardX, forwardZ]) {
       const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
       if (!size) return;
@@ -708,9 +746,9 @@ function motorNote(speed, vvvf) {
   return vvvf.notes[Math.min(Math.floor(speed / vvvf.step), vvvf.notes.length - 1)];
 }
 
-function createSounds(data, buffer, base) {
+function createSounds(data) {
   const buffers = [], playing = new Map(), armed = new Set(), vehicle = {};
-  let context = null, master = null, lastDistance = null, lastSpeed = 0, acceleration = 0;
+  let context = null, master = null, bytes = null, lastDistance = null, lastSpeed = 0, acceleration = 0;
   const sounds = {
     enabled: true, playing, jointCount: 0,
     get state() { return context ? context.state : 'none'; },
@@ -721,8 +759,19 @@ function createSounds(data, buffer, base) {
       if (master) master.gain.setTargetAtTime(sounds.enabled ? 1 : 0, context.currentTime, 0.05);
     },
     update,
+    load(buffer) { bytes = buffer; decode(); },
   };
   data.sources.forEach((source, i) => { if (!source[6]) armed.add(i); });
+
+  // 音檔在開場後才到,也可能比使用者的第一次操作晚;兩者都有了才解碼
+  function decode() {
+    if (!context || !bytes) return;
+    data.files.forEach(([offset, size], i) => {
+      context.decodeAudioData(bytes.slice(offset, offset + size))
+        .then(decoded => { buffers[i] = decoded; }, error => console.warn('音效無法解碼', error));
+    });
+    bytes = null;
+  }
 
   // 瀏覽器規定使用者操作過頁面後才能出聲
   function unlock() {
@@ -731,10 +780,7 @@ function createSounds(data, buffer, base) {
       master = context.createGain();
       master.gain.value = sounds.enabled ? 1 : 0;
       master.connect(context.destination);
-      data.files.forEach(([offset, size], i) => {
-        context.decodeAudioData(buffer.slice(base + offset, base + offset + size))
-          .then(decoded => { buffers[i] = decoded; }, error => console.warn('音效無法解碼', error));
-      });
+      decode();
     }
     if (context.state === 'suspended' && !document.hidden) context.resume();
   }

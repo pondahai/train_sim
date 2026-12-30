@@ -587,6 +587,7 @@ def build_html(scene, title, external=None, links=()):
     links 是同一個網站裡其他路線的 (名稱, 網址),列在選站面板最上面。
     """
     geometry, images = BinaryPack(), BinaryPack()
+    sound_files, map_data = BinaryPack(), BinaryPack()  # 開場後才載入,見 web/viewer.js 的 loadLater
 
     backgrounds = [(0.0, scene.initial_background_info)] + list(scene.background_triggers)
     filenames = [data[file_index] for attr, _fn, file_index, _color in OBJECT_SPECS for _id, data in getattr(scene, attr)]
@@ -594,7 +595,7 @@ def build_html(scene, title, external=None, links=()):
         filenames += _background_files(info)
     textures = TextureSet(filenames, images)
 
-    sounds, missing_sounds = _export_sounds(scene, geometry)
+    sounds, missing_sounds = _export_sounds(scene, sound_files)
     meta = {
         "title": title,
         "start": {"position": [float(v) for v in scene.start_position], "angle": float(scene.start_angle_deg)},
@@ -605,8 +606,8 @@ def build_html(scene, title, external=None, links=()):
         "sounds": sounds,
         "textures": textures.entries,
         "backgrounds": [[float(d), _export_background(info, textures)] for d, info in _travel_backgrounds(_split_routes(scene.track), backgrounds)],
-        "maps": _export_maps(scene, images),
-        "footprints": _footprints(scene, geometry),
+        "maps": _export_maps(scene, map_data),
+        "footprints": _footprints(scene, map_data),
         "credit": "© OpenStreetMap contributors" if _uses_osm(scene) else "",
     }
     if not meta["objects"] and not scene.track.segments:
@@ -617,7 +618,9 @@ def build_html(scene, title, external=None, links=()):
     replacements = {}
     for key, path, data in (
             ("SCENE", "data/scene.bin", _gzip(struct.pack("<I", len(header)) + header + geometry.to_bytes())),
-            ("IMAGES", "data/images.bin", images.to_bytes())):  # WebP 已壓縮過
+            ("IMAGES", "data/images.bin", images.to_bytes()),  # WebP 已壓縮過
+            ("SOUNDS", "data/sounds.bin", _gzip(sound_files.to_bytes())),
+            ("MAP", "data/map.bin", _gzip(map_data.to_bytes()))):
         if external is None:
             source, content = "", _base64(data)
         else:

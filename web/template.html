@@ -114,6 +114,8 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
 <div id="loading" role="status">載入中…</div>
 <script type="text/plain" id="data-scene" data-src="%SCENE_SRC%">%SCENE%</script>
 <script type="text/plain" id="data-images" data-src="%IMAGES_SRC%">%IMAGES%</script>
+<script type="text/plain" id="data-sounds" data-src="%SOUNDS_SRC%">%SOUNDS%</script>
+<script type="text/plain" id="data-map" data-src="%MAP_SRC%">%MAP%</script>
 <script type="text/plain" id="data-three-core">%THREE_CORE%</script>
 <script type="text/plain" id="data-three">%THREE%</script>
 <script type="text/plain" id="data-viewer">%VIEWER%</script>
@@ -148,7 +150,9 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
     const THREE = await import(threeUrl);
     const viewer = await import(moduleUrl(await source('data-viewer')));
     const [scene, images] = await data;
-    await viewer.start(THREE, await (await gunzip(scene)).arrayBuffer(), images);
+    const unpack = async bytes => (await gunzip(bytes)).arrayBuffer();
+    // 聲音與小地圖等開場後才載入,不和場景搶頻寬
+    await viewer.start(THREE, await unpack(scene), images, async name => unpack(await load(`data-${name}`)));
     loading.remove();
   } catch (error) {
     console.error(error);
