@@ -106,6 +106,12 @@ def nearest(track, route, p):
     return s
 
 
+def snap(track, s):
+    """2 公尺內已有切點就用它:前面的線形改過、里程差了一點時,才不會在舊切點旁再切出碎段"""
+    joint = min((q for start, g, _ in track for q in (start, start + g.length)), key=lambda q: abs(q - s))
+    return joint if abs(joint - s) < 2 else s
+
+
 def arc(p, h, turn, radius, v):
     """由 p 沿航向 h 走弧長 v,turn 為 1 時航向增加"""
     k = turn / radius
@@ -126,7 +132,8 @@ def plan(track):
     """[(里程, 指令, 名稱)]"""
     out = []
     for name, ra, sa, rb, sb, radius in CROSSOVERS:
-        sb = nearest(track, rb, spot(track, sb)[0])
+        sa = snap(track, sa)
+        sb = snap(track, nearest(track, rb, spot(track, sb)[0]))
         (p, ya, hp), (q, yb, hq) = spot(track, sa), spot(track, sb)
         ends = []
         for p0, h0, other in ((p, hp, q), (q, hq, p)):         # 兩端都朝對方走
@@ -160,6 +167,7 @@ def plan(track):
         print("%s 里程 %.0f→%.0f 轉角 %.1f/%.1f 直線 %.1f 中點 %s 高 %.2f/%.2f" % (
             name, sa, sb, math.degrees(va / radius), math.degrees(vb / radius), gap, ((a + b) / 2).round(1), ya, yb))
     for name, route, s, (x, y, z), radius in SIDINGS:
+        s = snap(track, s)
         p, y0, h = spot(track, s)
         q = np.array((x, z))
         ahead = (q - p) @ (math.cos(h), math.sin(h)) > 0

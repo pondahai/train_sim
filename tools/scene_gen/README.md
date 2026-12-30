@@ -10,7 +10,9 @@ venv/Scripts/python tools/scene_gen/gbr.py
 
 | 程式 | 輸出 |
 | --- | --- |
-| `sta.py` | 復興崗、忠義、關渡、竹圍、紅樹林、淡水六個車站檔 |
+| `sta.py` | 復興崗、忠義、關渡、紅樹林、淡水五個車站檔(竹圍站改由 `zw.py` 產生,零件函式仍取自這裡) |
+| `zw_fit.py` | 竹圍站前後約 1.2 公里的兩軌線形,依 2024 年正射影像擬合(`zw.json`),改寫 `scene.txt`;只能對未改過的 `scene.txt` 跑一次,`--dry` 只看誤差。`--bed` 重鋪道碴、枕木並移動軌旁草地與樹,`lay.py`、`gnd.py` 重跑後要再跑 |
+| `zw.py` | `竹圍站.txt`、`竹圍站天橋.txt`、`竹圍站周邊.txt`(民權路、路口、斑馬線、號誌、人行道、房屋)與 `竹圍_*.png`;房屋外框與高度在 `zw_bld.json`(國土測繪中心三維建物模型)。會刪掉道路、房屋、軌旁三個檔案在同範圍的舊物件 |
 | `depot.py` | `北投機廠.txt` |
 | `gbr.py` | `關渡大橋.txt` 與橋面貼圖 |
 | `rds.py` | `道路_北投至淡水.txt` 與道路貼圖 |
@@ -66,6 +68,8 @@ venv/Scripts/python tools/scene_gen/gbr.py
 紅樹林站外的剪式交叉軌(`dh.py` 的 `CROSSOVER`)兩端里程與電桿位置量自正射影像,道岔半徑 50 公尺為估計;經緯度要用 `osm_buildings.latlon_to_en` 換算,用別的公式沿線會差到 20 公尺。淡水漁人碼頭站前的交叉軌與電桿(`bc.py` 的 `CROSSOVER`、`PORTAL`)同樣量自正射影像,直走穿過路口的兩條留置軌(`TAILS`)位置依 OSM。淡海輕軌的隔音牆路段(`dh.py` 的 `NOISE_WALLS`)、軌道旁鋪草或紅土的範圍(`SOIL`、`SLAB`)與兩軌間的樹(`dh_town.py` 的 `ISLAND_TREES`)依前方展望影片與航照估計;平交路口與穿越道(`LEVEL_JUNCTIONS`、`CROSSWALKS`)量自 2024 年航照。藍海線的岸線、沙洲、車道位置同樣量自 2024 年航照;海面高度取平均海平面(場景高度 -6.45),藍海橋橋面高度與沿線地面標高為估計;淡水河北岸、淡江大橋的橋面輪廓與橋塔位置來自 OSM,大橋橋面高度、鋼纜數量與橋墩間距為估計。漁人碼頭的位置量自 2024 年正射影像與 OSM,建物各部高度依實景照片比例推算,碼頭高度、鋼纜位置與船、車數量為估計。
 
 改道岔的順序:`turnouts.py` → `via.py` → `near.py` → `turnouts.py --deck`;單獨重跑 `via.py`、`near.py`、`lay.py` 或 `nxb.py` 後也要再跑一次 `turnouts.py --deck`,被截斷的構件才不會長回來。
+
+改竹圍站前後的順序:`zw_fit.py` → `turnouts.py` → `zw_fit.py --bed` → `zw.py` → `near.py` → `turnouts.py --deck`;重跑 `rds.py`、`hs.py`、`gnd.py`、`ter.py` 後也要再跑 `zw.py`。從正射影像量建物與屋頂時,影像上會往西偏約高度的 0.3 倍,要先扣除;地面與軌道不受影響。車站高度、柱位、樓梯級數、天橋高度、車輛與房屋立面是示意。
 
 改立體交叉的順序:`flyover.py` → `turnouts.py` → `flyover.py --bed` → `near.py` → `turnouts.py --deck`;重跑 `lay.py` 或 `gnd.py` 後也要再跑 `flyover.py --bed`,舊路基才不會長回來。
 `near.py` 依全線現有物件避讓,前面任何檔案改了都要重跑;隔音牆與隔音板的路段是示意。
