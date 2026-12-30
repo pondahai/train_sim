@@ -22,8 +22,9 @@ DEFAULT_VEHICLE_SOUND = {
 }
 VVVF_ROOT = 174.61  # F3
 NOTE_RANGE = (-24, 36)  # 指令可用的音高範圍
-# 各車軸到駕駛位置的距離(公尺)與音量倍率:第一節車前後轉向架,以及第二節車的前轉向架
+# 各車軸到駕駛位置的距離(公尺)與音量倍率;沒有 vehicle 指令時使用:第一節車前後轉向架,以及第二節車的前轉向架
 AXLES = ((2.0, 1.0), (4.1, 0.9), (16.5, 0.55), (18.6, 0.5), (25.5, 0.3), (27.6, 0.27))
+VEHICLE_FRONT = 0.95  # 車頭端在列車里程前方幾公尺,與 web/viewer.js 相同
 MAX_STEP = 20.0  # 一格內移動超過這個距離視為跳站,不播岔軌聲
 MAX_SOURCES = 12  # 同時播放的場景音源上限,取最大聲的
 
@@ -41,13 +42,22 @@ def motor_note(speed, settings=DEFAULT_VEHICLE_SOUND):
     return float(notes[min(int(speed / settings["step"]), len(notes) - 1)])
 
 
-def joint_hits(joints, before, after, speed):
+def vehicle_axles(vehicle):
+    """由 vehicle 指令的尺寸算出各車軸的 (到駕駛位置的距離, 音量倍率),越後面越小聲。"""
+    if vehicle is None:
+        return AXLES
+    middle, half, wheel = vehicle["length"] / 2, vehicle["spacing"] / 2, vehicle["wheelbase"] / 2
+    offsets = sorted({bogie + axle - VEHICLE_FRONT for bogie in (middle - half, middle + half) for axle in (-wheel, wheel)})
+    return tuple((offset, min(1.0, max(0.2, 1.0 - 0.0275 * (offset - 2.0)))) for offset in offsets)
+
+
+def joint_hits(joints, before, after, speed, axles=AXLES):
     """返回這一格內各車軸壓過岔軌接縫的 [(音量, 音效檔名), ...]。joints 為 Track.find_turnout_joints() 的結果。"""
     if before is None or before == after or abs(after - before) > MAX_STEP:
         return []
     low, high = sorted((before, after))
     strength = 0.55 + 0.45 * min(1.0, abs(speed) / 20.0)
-    return [(level * axle_level * strength, sound) for offset, axle_level in AXLES
+    return [(level * axle_level * strength, sound) for offset, axle_level in axles
             for station, level, sound in joints if low < station + offset <= high]
 
 
@@ -73,6 +83,7 @@ class SoundSystem:
         self._vehicle_enabled = vehicle
         self._vehicle_settings = None
         self._joints = []
+        self._axles = AXLES
         self._last_distance = None
         self._last_speed = 0.0
         self._acceleration = 0.0
@@ -130,6 +141,7 @@ class SoundSystem:
         self._positions = np.array([data[1:4] for data in self._sources], dtype=float).reshape(-1, 3)
         if self.available and self._vehicle_enabled and scene:
             self._prepare_vehicle(scene.vehicle_sound)
+        self._axles = vehicle_axles(scene.vehicle) if scene else AXLES
         self._joints = scene.track.find_turnout_joints() if scene and self._vehicle_enabled else []
         self._last_distance = None
         self._armed = {i for i, data in enumerate(self._sources) if data[6] == "once"}
@@ -209,7 +221,7 @@ class SoundSystem:
         before, self._last_distance = self._last_distance, distance
         if distance is None:
             return
-        for level, filename in joint_hits(self._joints, before, distance, speed):
+        for level, filename in joint_hits(self._joints, before, distance, speed, self._axles):
             sound = self.load(filename)
             channel = sound and pygame.mixer.find_channel()
             if channel:

@@ -41,6 +41,7 @@ COMMAND_HINTS = {
     "vvvfnotes": ["    cmd    ", "step_km/h", "note1"] + [f"note{i}?" for i in range(2, 17)],
     "vvvfmodes": ["    cmd    ", "from_km/h|off", "to_km/h", "note_from", "note_to"] + ["from?", "to?", "note_from?", "note_to?"] * 3,
     "turnoutsound": ["    cmd    ", "file", "volume?"],
+    "vehicle": ["    cmd    ", "length", "width", "floor_h", "wheel_d", "wheelbase", "bogie_spacing(0=單組)", "eye_h", "eye_left?"],
     "farview": ["    cmd    ", "distance(0=預設)"],
     "sphere": ["    cmd    ", "rel_x", "rel_y", "rel_z", "rx°", "rel_ry°", "rz°", "radius", "tex?", "uOf?", "vOf?", "tAng°?", "uvMd?", "uSc?", "vSc?"],
     "terrain": ["    cmd    ", "height_file", "rel_x", "rel_y", "rel_z", "tex?", "tex_size?"],
@@ -116,6 +117,23 @@ def _apply_vehicle_sound(scene, command, args):
     return None
 
 
+def _apply_vehicle(scene, args):
+    """套用 vehicle 指令(平板車廂的尺寸,全線設定),成功時返回 None,否則返回要顯示的訊息。"""
+    try:
+        length, width, floor, wheel, wheelbase, spacing, eye = map(float, args[:7])
+        left = float(args[7]) if len(args) > 7 else 0.0
+        if not (min(length, width, floor, wheel, wheelbase) > 0 <= spacing and length >= max(5.0, spacing + wheelbase + wheel)
+                and width >= 1.6 and eye >= floor + 1.2 and abs(left) < width / 2):
+            raise ValueError
+    except ValueError:
+        return "參數無效: 車長 車寬 底盤面高 輪徑 軸距 轉向架中心距(0=只有一組) 視點高 [視點偏左];高度由鋼軌頂面起算,視點至少比底盤面高 1.2"
+    if scene.vehicle is not None:
+        return "前面已經設定過,忽略此行(第一個生效)"
+    scene.vehicle = {"length": length, "width": width, "floor": floor, "wheel": wheel, "wheelbase": wheelbase,
+                     "spacing": spacing, "eye": eye, "left": left}
+    return None
+
+
 class Scene:
     """儲存場景物件"""
     def __init__(self):
@@ -136,6 +154,7 @@ class Scene:
         self.far_view = 0.0   # 目前的 farview 距離,0 為一般可視距離
         self.far_views = {}   # {物件行號: 可視距離},只列 farview 之後的物件
         self.route_reversed = False  # 目前的 start 是否標了 reverse
+        self.vehicle = None  # vehicle 指令的車廂尺寸;None 表示不畫車廂
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)  # 列車行駛聲的設定
         self.hills = [] # [(line_num, (center_x, peak_height, center_z, base_radius, tex_id, uscale, vscale, tex_file)), ...]
         # Store the explicit start position/angle if provided
@@ -215,6 +234,7 @@ class Scene:
         self.far_view = 0.0
         self.far_views = {}
         self.route_reversed = False
+        self.vehicle = None  # vehicle 指令的車廂尺寸;None 表示不畫車廂
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
         self.start_position = np.array([0.0, 0.0, 0.0], dtype=float)
@@ -253,6 +273,7 @@ class Scene:
         self.far_view = 0.0
         self.far_views = {}
         self.route_reversed = False
+        self.vehicle = None  # vehicle 指令的車廂尺寸;None 表示不畫車廂
         self.vehicle_sound = dict(DEFAULT_VEHICLE_SOUND)
         self.hills = []
         self.gableroofs = []
@@ -992,6 +1013,11 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
                 error = _apply_vehicle_sound(scene_to_populate, command, parts[1:])
                 if error:
                     print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) '{command}' {error}。")
+
+            elif command == "vehicle":
+                error = _apply_vehicle(scene_to_populate, parts[1:])
+                if error:
+                    print(f"警告: ({current_filename_for_display} 行 {line_num_in_file}) 'vehicle' {error}。")
 
             elif command == "turnoutsound":
                 # turnoutsound 檔名 [音量]:之後的 vbranch 被車輪壓過時播放的音效

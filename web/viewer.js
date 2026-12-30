@@ -87,8 +87,9 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
 
   const sky = createSky(THREE, meta, skyTextures, effects.setSky, farthest);
   scene.add(sky.group);
-  addTrack(THREE, scene, meta.track, read);
   const route = createRoute(meta, floats);
+  const car = meta.vehicle && createCar(THREE, scene, meta.vehicle, route, meta.track.breaks); // 離鏡頭最近,最先畫
+  addTrack(THREE, scene, meta.track, read);
   const zones = createZones(THREE, renderer, scene, meta, route, loadPart);
 
   scene.traverse(part => { if (part.isLight) part.layers.enable(1); });
@@ -116,7 +117,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
   const sounds = createSounds(meta.sounds);
-  const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track, meta.links);
+  const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track, meta.links, car);
   // 顯示卡重置(例如手機切到背景太久)後,已釋放的貼圖與頂點無法復原:重新整理並回到原處
   $('view').addEventListener('webglcontextlost', () => renderer.setAnimationLoop(null));
   $('view').addEventListener('webglcontextrestored', () => { sessionStorage.setItem('resume', tram.distance); location.reload(); });
@@ -139,11 +140,14 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
     resize(renderer, camera);
     route.at(tram.distance, place);
     const [x, y, z, forwardX, forwardZ] = place;
-    camera.position.set(x + forwardX * EYE.forward + forwardZ * EYE.left, y + EYE.up,
-                        z + forwardZ * EYE.forward - forwardX * EYE.left);
-    const yaw = Math.atan2(forwardX, forwardZ) + view.yaw;
-    camera.lookAt(camera.position.x + Math.cos(view.pitch) * Math.sin(yaw), camera.position.y + Math.sin(view.pitch),
-                  camera.position.z + Math.cos(view.pitch) * Math.cos(yaw));
+    if (car) { car.place(tram.distance); car.seat(camera, view); }
+    else {
+      camera.position.set(x + forwardX * EYE.forward + forwardZ * EYE.left, y + EYE.up,
+                          z + forwardZ * EYE.forward - forwardX * EYE.left);
+      const yaw = Math.atan2(forwardX, forwardZ) + view.yaw;
+      camera.lookAt(camera.position.x + Math.cos(view.pitch) * Math.sin(yaw), camera.position.y + Math.sin(view.pitch),
+                    camera.position.z + Math.cos(view.pitch) * Math.cos(yaw));
+    }
     sky.update(tram.distance, camera.position);
     effects.update(camera.position);
     render();
@@ -178,7 +182,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
     previous = now;
     // 跳站後附近還沒載好:遮住畫面並停車,載好才放行
     const blocked = !zones.clearAt(tram.distance);
-    if (blocked) tram.speed = 0; else drive(tram, input, route.length, dt, meta.track.breaks);
+    if (blocked) tram.speed = 0; else drive(tram, input, route.length, dt, meta.track.breaks, car);
     // 前方還沒載好時,把車速壓在煞得住的範圍內
     const limit = way => Math.sqrt(1.8 * TRAM.brake * zones.clearance(tram.distance, way));
     const fastest = limit(1), slowed = tram.speed > fastest;
@@ -190,6 +194,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
       if (!blocked) effects.refresh();
     }
     $('slowed').textContent = slowed ? zones.trouble() || '前方景物載入中…' : '';
+    car?.control(input, tram.speed, dt);
     draw();
     // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
     sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt, tram.distance);
@@ -220,7 +225,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart) {
     meta.sounds.files.length ? loadLater('sounds', loadSounds) : true,
     hasMap ? loadLater('map', loadMap).then(done => { $('credit').textContent = done ? meta.credit : '地圖無法載入'; return done; }) : true,
   ]);
-  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, minimap, zones, later, draw, render }; // 供除錯與自動測試使用
+  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, minimap, zones, car, later, draw, render }; // 供除錯與自動測試使用
 }
 
 // 還原 web_export.py「精簡存放」的資料:數值是與前一列的差,各位元組分開排列
@@ -265,7 +270,7 @@ function createReader(buffer, base) {
 
 const REVERSE_SPEED = 25 / 3.6; // 倒車按鈕的最高速度(m/s);滾輪不受此限
 
-function drive(tram, input, length, dt, breaks = []) {
+function drive(tram, input, length, dt, breaks, car) {
   if (tram.held) { // 停在路線終點:放開加速與倒車後再按,才駛入下一條路線
     if (input.go || input.reverse) { tram.speed = 0; return; }
     tram.held = false;
@@ -281,6 +286,7 @@ function drive(tram, input, length, dt, breaks = []) {
   }
   tram.speed = clamp(tram.speed, -TRAM.max, TRAM.max);
   tram.distance += tram.speed * dt;
+  if (car && length > 0) { car.drive(tram, from); return; }
   const stop = breaks.find(at => from < at - 0.02 && tram.distance >= at - 0.01 || from > at + 0.02 && tram.distance <= at + 0.01);
   if (stop !== undefined) {
     tram.distance = stop + (from < stop ? -0.01 : 0.01); tram.speed = 0; tram.held = true;
@@ -316,6 +322,149 @@ function createRoute(meta, floats) {
       for (let i = 0; i < 5; i++) out[i] = samples[a + 1 + i] + t * (samples[b + 1 + i] - samples[a + 1 + i]);
       const norm = Math.hypot(out[3], out[4]) || 1;
       out[3] /= norm; out[4] /= norm;
+    },
+  };
+}
+
+// --- 車廂 ---
+// 只有底盤與駕駛台的平板車廂,尺寸來自場景的 vehicle 指令。
+// 車廂座標:+X 左、+Y 上(由鋼軌頂面起算)、+Z 前,原點在車頭端;下面的 x 都是「離車頭端幾公尺」
+const CAR = {
+  gap: 0.3,                      // 停在路線兩端時,車身離軌道盡頭幾公尺
+  front: 0.95, eye: 1.45,        // 車頭端在列車里程前方幾公尺(與 sound_system.py 相同)、視點離車頭端
+  desk: [0.35, 0.95], deskWidth: 1.35, brow: 0.4, // 駕駛台的前後位置、寬度、頂面比視點低多少
+  deck: [0x9fabb5, 0x96a2ad], beam: 0x7c8893, dark: 0x3d4751, box: 0x66727e, cover: 0x84919c, console: 0x2f5d7c, seat: 0xa85f36,
+};
+
+function createCar(THREE, scene, spec, route, breaks) {
+  const { length, width, floor, wheel, wheelbase, spacing, eye, left } = spec;
+  const group = new THREE.Group(), color = new THREE.Color(), position = [], normal = [], colors = [];
+  const add = (geometry, tint) => {
+    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+    position.push(...flat.attributes.position.array); normal.push(...flat.attributes.normal.array);
+    color.set(tint);
+    for (let i = 0; i < flat.attributes.position.count; i++) colors.push(color.r, color.g, color.b);
+  };
+  const box = (x0, x1, side, wide, low, high, tint) =>
+    add(new THREE.BoxGeometry(wide, high - low, x1 - x0).translate(side, (low + high) / 2, -(x0 + x1) / 2), tint);
+
+  // 底盤:一片片地板與四周的樑
+  const lowFloor = wheel > floor - 0.2, sill = lowFloor ? 0.16 : 0.26, plates = Math.round(length / 1.175);
+  for (let i = 0; i < plates; i++) box(length * i / plates, length * (i + 1) / plates, 0, width - 0.24, floor - 0.08, floor, CAR.deck[i % 2]);
+  for (const side of [-1, 1]) box(0, length, side * (width / 2 - 0.06), 0.12, floor - sill, floor, CAR.beam);
+  for (const x of [0, length - 0.12]) box(x, x + 0.12, 0, width - 0.24, floor - sill, floor - 0.08, CAR.beam);
+  // 轉向架;低底盤的輪子高出地板,加上輪罩,左右輪之間也沒有車軸
+  const bogies = spacing ? [(length - spacing) / 2, (length + spacing) / 2] : [length / 2], radius = wheel / 2;
+  for (const x of bogies) {
+    for (const side of [-1, 1]) {
+      for (const axle of [-1, 1]) add(new THREE.CylinderGeometry(radius, radius, 0.13, 24).rotateZ(Math.PI / 2).translate(side * 0.7525, radius, -(x + axle * wheelbase / 2)), CAR.dark);
+      if (lowFloor) box(x - wheelbase / 2 - radius - 0.15, x + wheelbase / 2 + radius + 0.15, side * 0.7525, 0.34, floor, wheel + 0.08, CAR.cover);
+      else box(x - wheelbase / 2 - 0.25, x + wheelbase / 2 + 0.25, side * 0.95, 0.12, radius - 0.08, radius + 0.08, CAR.box);
+    }
+    if (!lowFloor) for (const axle of [-1, 1]) box(x + axle * wheelbase / 2 - 0.07, x + axle * wheelbase / 2 + 0.07, 0, 1.4, radius - 0.07, radius + 0.07, CAR.box);
+  }
+  if (!lowFloor && spacing > 9) for (const [from, to] of [[0.27, 0.42], [0.46, 0.58], [0.61, 0.74]]) {
+    const start = bogies[0], at = part => start + spacing * (part - 0.05);
+    box(at(from), at(to), 0, width - 0.7, Math.max(0.3, floor - sill - 0.5), floor - sill, CAR.box);
+  }
+  // 駕駛台與座椅;低底盤的駕駛座墊高
+  const base = floor + (lowFloor ? 0.25 : 0), [x0, x1] = CAR.desk, top = eye - CAR.brow, edge = top - 0.24;
+  const room = Math.max(0, width / 2 - 0.06 - CAR.deskWidth / 2), middle = clamp(left * 0.85, -room, room);
+  if (lowFloor) box(0.25, 2, middle, Math.min(1.8, width - 0.3), floor, base, CAR.cover);
+  const profile = new THREE.Shape([[x0, base], [x0, top], [x0 + 0.22, top], [x1, edge], [x1, edge - 0.1], [x0 + 0.35, edge - 0.18], [x0 + 0.35, base]]
+    .map(([x, y]) => new THREE.Vector2(-x, y)));
+  add(new THREE.ExtrudeGeometry(profile, { depth: CAR.deskWidth, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(middle + CAR.deskWidth / 2, 0, 0), CAR.console);
+  const seat = eye - 0.78;
+  box(CAR.eye + 0.08, CAR.eye + 0.16, left, 0.08, base, seat - 0.09, CAR.dark);
+  box(CAR.eye - 0.12, CAR.eye + 0.33, left, 0.48, seat - 0.09, seat, CAR.seat);
+  box(CAR.eye + 0.27, CAR.eye + 0.36, left, 0.48, seat, seat + 0.5, CAR.seat);
+
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, values] of Object.entries({ position, normal, color: colors })) geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, 3));
+  // 陰影貼圖每 25 公尺才重畫,車廂會移動,所以只接收陰影、不投射
+  const body = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, fog: false }));
+  body.receiveShadow = true;
+  group.add(body);
+
+  // 斜面上的車速顯示與兩支手柄:左邊加速、右邊煞車
+  const slope = Math.atan2(top - edge, x1 - x0 - 0.22), onPanel = part => [top + (edge - top) * part, -(x0 + 0.22 + (x1 - x0 - 0.22) * part)];
+  const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 128 }), pen = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.22), new THREE.MeshBasicMaterial({ map: texture, fog: false }));
+  const [screenY, screenZ] = onPanel(0.42);
+  screen.position.set(middle, screenY + 0.006 * Math.cos(slope), screenZ - 0.006 * Math.sin(slope));
+  screen.rotation.set(Math.PI / 2 - slope, Math.PI, 0);
+  group.add(screen);
+  const levers = [1, -1].map(side => {
+    const lever = new THREE.Group(), [y, z] = onPanel(0.6);
+    lever.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8).translate(0, 0.07, 0), new THREE.MeshLambertMaterial({ color: 0x20262c, fog: false })),
+      new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 8).translate(0, 0.16, 0), new THREE.MeshLambertMaterial({ color: side > 0 ? 0xe7c14b : 0xc8452f, fog: false })));
+    lever.position.set(middle + side * 0.45, y, z);
+    group.add(lever);
+    return lever;
+  });
+  let shown = null;
+  const showSpeed = speed => {
+    if (speed === shown) return;
+    shown = speed;
+    pen.fillStyle = '#0d1a20'; pen.fillRect(0, 0, 256, 128);
+    pen.fillStyle = '#8fe3c4'; pen.textAlign = 'right'; pen.textBaseline = 'middle';
+    pen.font = 'bold 92px sans-serif'; pen.fillText(speed, 168, 68);
+    pen.font = '26px sans-serif'; pen.fillText('km/h', 244, 92);
+    texture.needsUpdate = true;
+  };
+
+  scene.add(group);
+  // 沿軌道取點;超出所在路線的兩端時,順著端點的方向延伸,不會跑到下一條路線上
+  const limits = [0, ...breaks, route.length], a = new Float64Array(5), b = new Float64Array(5);
+  const routeAt = distance => { // 所在路線的終點是 limits 的第幾個
+    const found = limits.findIndex((end, i) => i > 0 && end > distance);
+    return found < 0 ? limits.length - 1 : found;
+  };
+  // 整部車都在第 i 條路線的軌道上時,里程的範圍;路線比車短時不限制
+  const span = i => {
+    const low = limits[i - 1] + length - CAR.front + CAR.gap, high = limits[i] - CAR.front - CAR.gap;
+    return low < high ? [low, high] : [limits[i - 1] + 0.01, limits[i] - 0.01];
+  };
+  const along = (distance, near, out) => {
+    const i = routeAt(near);
+    const low = limits[i - 1] + 0.02, inside = clamp(distance, low, Math.max(low, limits[i] - 0.02)); // 里程是單精度,太靠近分界會取到兩條路線之間
+    route.at(inside, out);
+    out[0] += out[3] * (distance - inside); out[2] += out[4] * (distance - inside);
+  };
+  const turn = new THREE.Quaternion(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
+  return {
+    group,
+    fit(distance) { return clamp(distance, ...span(routeAt(distance))); },
+    // 開到路線盡頭就停住(held);放開再按,才從下一條路線的端點出發。最後一條的終點依 looping 直接回到起點
+    drive(tram, from) {
+      const i = routeAt(from), [low, high] = span(i), way = Math.sign(tram.speed);
+      if (!way || (way > 0 ? tram.distance < high : tram.distance > low)) { if (way) tram.leaving = 0; return; }
+      const next = i + way, exists = next > 0 && next < limits.length;
+      if (way > 0 && !exists && tram.looping) tram.distance = span(1)[0];
+      else if (exists && tram.leaving === way) { tram.distance = span(next)[way > 0 ? 0 : 1]; tram.leaving = 0; }
+      else { tram.distance = way > 0 ? high : low; tram.speed = 0; tram.held = exists; tram.leaving = way; }
+    },
+    // 兩組轉向架各在軌道上,車身架在中間;只有一組時順著軌道方向
+    place(distance) {
+      const center = distance + CAR.front - length / 2, reach = spacing / 2 || 3;
+      along(center + reach, distance, a); along(center - reach, distance, b);
+      let forwardX = a[0] - b[0], forwardZ = a[2] - b[2];
+      const pitch = Math.atan2(a[1] - b[1], Math.hypot(forwardX, forwardZ));
+      if (spacing) for (let i = 0; i < 3; i++) a[i] = (a[i] + b[i]) / 2;
+      else { along(center, distance, a); [forwardX, forwardZ] = [a[3], a[4]]; }
+      group.rotation.set(-pitch, Math.atan2(forwardX, forwardZ), 0, 'YXZ');
+      group.position.set(0, 0, length / 2).applyQuaternion(group.quaternion);
+      group.position.x += a[0]; group.position.y += a[1] + RAIL_HEIGHT; group.position.z += a[2];
+    },
+    // 視點固定在駕駛座上,跟著車身轉向與俯仰
+    seat(camera, view) {
+      camera.position.set(left, eye, -CAR.eye).applyQuaternion(group.quaternion).add(group.position);
+      camera.quaternion.copy(group.quaternion).multiply(turn.setFromEuler(tilt.set(view.pitch, view.yaw + Math.PI, 0)));
+    },
+    control(input, speed, dt) {
+      showSpeed(Math.abs(Math.round(speed * 3.6)));
+      levers.forEach((lever, i) => { lever.rotation.x += ((i ? input.brake : input.go) * 0.75 - 0.35 - lever.rotation.x) * Math.min(1, dt * 12); });
     },
   };
 }
@@ -953,8 +1102,7 @@ function createMinimap(meta, route) {
 // --- 聲音 ---
 // 音量、左右聲道與行駛聲的算法與 sound_system.py 相同,修改時兩邊要一起改
 const MAX_SOURCES = 12;
-// 各車軸到駕駛位置的距離(公尺)與音量倍率;一格內移動超過 MAX_STEP 視為跳站,不播岔軌聲
-const AXLES = [[2, 1], [4.1, 0.9], [16.5, 0.55], [18.6, 0.5], [25.5, 0.3], [27.6, 0.27]], MAX_STEP = 20;
+const MAX_STEP = 20; // 一格內移動超過這個距離視為跳站,不播岔軌聲
 
 // vvvf 為場景的馬達聲設定,modes 由高速排到低速
 function motorNote(speed, vvvf) {
@@ -1048,11 +1196,11 @@ function createSounds(data) {
     playJoints(before, distance, Math.abs(speed));
   }
 
-  // 車輪壓過岔軌的尖軌與岔心
+  // 車輪壓過岔軌的尖軌與岔心;axles 是各車軸到駕駛位置的距離與音量倍率
   function playJoints(before, after, speed) {
     if (before === null || before === after || Math.abs(after - before) > MAX_STEP) return;
     const low = Math.min(before, after), high = Math.max(before, after), strength = 0.55 + 0.45 * Math.min(1, speed / 20);
-    for (const [offset, axleLevel] of AXLES) for (const [station, level, file] of data.joints) {
+    for (const [offset, axleLevel] of data.axles) for (const [station, level, file] of data.joints) {
       if (!buffers[file] || station + offset <= low || station + offset > high) continue;
       const voice = play(file, false);
       voice.gain.value = level * axleLevel * strength;
@@ -1084,7 +1232,7 @@ function createSounds(data) {
 }
 
 // --- 操作 ---
-function bindInput(tram, view, effects, sounds, stations, track, links) {
+function bindInput(tram, view, effects, sounds, stations, track, links, car) {
   const input = { go: false, brake: false, reverse: false };
   const held = { go: new Set(), brake: new Set(), reverse: new Set() };
   const press = (action, source, down) => {
@@ -1092,6 +1240,7 @@ function bindInput(tram, view, effects, sounds, stations, track, links) {
     input[action] = held[action].size > 0;
     $(`btn-${action}`).classList.toggle('held', input[action]);
   };
+  const park = distance => { tram.distance = car ? car.fit(distance) : distance; tram.speed = 0; };
   const releaseAll = () => {
     for (const action of ['go', 'brake', 'reverse']) for (const source of [...held[action]]) press(action, source, false);
   };
@@ -1101,7 +1250,7 @@ function bindInput(tram, view, effects, sounds, stations, track, links) {
     if (!stations.length) return;
     const ahead = stations.filter(stop => (stop.distance - tram.distance) * step > 5);
     const stop = step > 0 ? ahead[0] || stations[0] : ahead.at(-1) || stations.at(-1);
-    tram.distance = stop.distance; tram.speed = 0; lookAhead();
+    park(stop.distance); lookAhead();
   };
   // 選站面板:依軌道不相接處分成數條路線,各列出經過的車站
   const picker = $('stations'), limits = [0, ...track.breaks, track.length];
@@ -1112,6 +1261,7 @@ function bindInput(tram, view, effects, sounds, stations, track, links) {
     const terminal = stop => stations.filter(other => other.distance < limits.find(end => end > stop.distance)).at(-1);
     tram.distance = (wanted.find(stop => plain(terminal(stop).name) === plain(query.get('to'))) || wanted[0]).distance;
   }
+  park(tram.distance);
   const titles = {};
   // 同一個網站裡的其他路線,各自是一頁;放在最上面,不必捲動就看得到
   if (links.length) {
@@ -1130,7 +1280,7 @@ function bindInput(tram, view, effects, sounds, stations, track, links) {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = stop.name;
       button.addEventListener('click', () => {
-        tram.distance = stop.distance; tram.speed = 0; lookAhead(); togglePicker();
+        park(stop.distance); lookAhead(); togglePicker();
       });
       list.append(button);
     }
@@ -1163,10 +1313,11 @@ function bindInput(tram, view, effects, sounds, stations, track, links) {
     else if (event.code === 'KeyM') toggleMap();
     else if (event.code === 'KeyH') cycleDisplay();
     else if (event.code === 'KeyT') togglePicker();
-    else if (event.code === 'KeyR') { tram.distance = tram.speed = 0; lookAhead(); }
+    else if (event.code === 'KeyR') { park(0); lookAhead(); }
     else if (event.code === 'KeyN') jumpStation(1);
     else if (event.code === 'KeyP') jumpStation(-1);
     else if (event.code === 'KeyF') effects.toggle();
+    else if (event.code === 'KeyC') { if (car) car.group.visible = !car.group.visible; }
     else if (event.code === 'KeyO') sounds.toggle();
     else if (event.code === 'KeyL') tram.looping = !tram.looping;
     else if (event.code === 'Escape') { $('help').hidden = picker.hidden = true; relock = false; }

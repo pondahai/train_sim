@@ -7,6 +7,8 @@ latlon 25.0657556 121.5181223
 vehiclesound roll 行駛_滾動.wav 1
 vehiclesound motor 行駛_馬達.wav 1 220
 vehiclesound brake 行駛_煞車.wav 1
+#平板車廂(只有底盤與駕駛台,見 docs/車廂三視圖_淡海輕軌.svg):車長 車寬 底盤面高 輪徑 軸距 轉向架中心距(0=單組) 視點高
+vehicle 7 2.65 0.35 0.6 1.8 0 1.85
 skydome 天空_紅樹林.png
 #紅樹林站周圍:與 scene.txt 共用同一批檔案
 import 路基_北投至淡水.txt 25.0657556 121.5181223

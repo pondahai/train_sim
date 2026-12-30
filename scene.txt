@@ -10,6 +10,8 @@ latlon 25.0657556 121.5181223
 vehiclesound roll 行駛_滾動.wav 1
 vehiclesound motor 行駛_馬達.wav 1 220
 vehiclesound brake 行駛_煞車.wav 1
+#平板車廂(只有底盤與駕駛台,見 docs/車廂三視圖_淡水線.svg):車長 車寬 底盤面高 輪徑 軸距 轉向架中心距 視點高 視點偏左
+vehicle 23.5 3.18 1.1 0.85 2.3 14.5 2.55 1
 #起步音階:每 2.52 km/h 換一個音
 vvvfnotes 2.52 0 2 3 5 7 8 10 12
 #之後隨車速滑升,四個數一段:起始車速 結束車速 起始音 結束音

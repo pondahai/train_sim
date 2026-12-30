@@ -27,7 +27,7 @@ from PIL import Image
 import minimap_renderer
 import renderer
 import scene_parser
-from sound_system import SOUND_DIR, VVVF_ROOT
+from sound_system import SOUND_DIR, VVVF_ROOT, vehicle_axles
 from static_batching import plan_batches, cull_cells
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -616,6 +616,7 @@ def _export_sounds(scene, geometry):
         "sources": [[index[data[7]], *(round(v, 2) for v in data[1:6]), data[6] == "loop"]
                     for _id, data in scene.sounds if data[7] in index],
         "joints": [[round(station, 2), round(level, 3), index[sound]] for station, level, sound in joints if sound in index],  # 岔軌
+        "axles": [[round(offset, 2), round(level, 3)] for offset, level in vehicle_axles(scene.vehicle)],
         "vehicle": {key: [index[name], volume] for key, (name, volume) in vehicle["files"].items() if name in index},
         "vvvf": {"base": VVVF_ROOT / vehicle["motor_hz"], "step": vehicle["step"], "notes": vehicle["notes"],
                  "modes": sorted(vehicle["modes"], reverse=True)},
@@ -647,6 +648,7 @@ def build_html(scene, title, external=None, links=()):
         "zones": zones,
         "track": _export_track(scene.track, geometry),
         "stations": _export_stations(scene),
+        "vehicle": scene.vehicle,
         "links": [{"title": text, "href": href} for text, href in links],
         "sounds": sounds,
         "textures": textures.entries,

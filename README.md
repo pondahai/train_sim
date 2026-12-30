@@ -393,6 +393,7 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 | Page Up / Down    | 放大 / 縮小小地圖                      |
 | F                 | 開關光影（陰影與霧），或按「光影」     |
 | O                 | 開關聲音，或按「聲音」                 |
+| C                 | 顯示 / 隱藏車廂                        |
 | R                 | 回到起點                               |
 | L                 | 切換到終點後是否從頭繼續               |
 
@@ -426,7 +427,7 @@ building 30 -7 40 0 0 0 20 24 16.5 沿線/公寓_米白.png 0 0 0 2 12 15
 
 | 種類 | 規則 | 指令 |
 | --- | --- | --- |
-| 全線設定 | 同一項目第一個生效，後面的忽略並提示，主場景因此優先於匯入的子場景 | `map`、`latlon`、`vehiclesound`、`vvvfnotes`、`vvvfmodes` |
+| 全線設定 | 同一項目第一個生效，後面的忽略並提示，主場景因此優先於匯入的子場景 | `map`、`latlon`、`vehicle`、`vehiclesound`、`vvvfnotes`、`vvvfmodes` |
 | 狀態 | 從寫的那一行起往後生效，直到下一個同類指令；`import` 結束後還原成匯入前的狀態 | `start`、`skybox`、`skydome`、`turnoutsound`、`farview` |
 | 物件 | 只影響自己，座標相對於前一個 `start` 或軌道指令（`hill` 用世界座標） | `building`、`tree`、`sound` 等 |
 | 軌道 | 接在前一段軌道的末端，並更新相對原點；`vbranch` 只掛在前一段的末端，不更新原點 | `straight`、`curve`、`vbranch` |
@@ -571,6 +572,17 @@ vvvfmodes <from_km/h> <to_km/h> <note_from> <note_to> [...]
 #   vehiclesound ：馬達、滾動、煞車聲的音檔與音量 (0~1，預設 1)。<motor_hz> 只用於 motor，是音檔本身的音高 (預設 220)。
 #   vvvfnotes    ：起步音階。車速每增加 <step_km/h> 換一個音；音高是從 F3 起算的半音數 (-24~36)。
 #   vvvfmodes    ：起步之後隨車速滑升的各段，四個數一段，全部寫在同一行；不要滑升則寫 vvvfmodes off。
+
+# 13c-2. 平板車廂 (全線設定)
+vehicle <length> <width> <floor_h> <wheel_d> <wheelbase> <bogie_spacing> <eye_h> [<eye_left>]
+# 參數說明：
+#   網頁版畫出只有底盤與駕駛台的車廂，視點固定在駕駛座上；沒有此指令時不畫車廂。單位公尺，高度由鋼軌頂面起算。
+#   有車廂時，列車在路線兩端會停在整部車都還在軌道上的位置。
+#   <length> <width>  ：車長 (至少 5)、車寬。
+#   <floor_h>         ：底盤面高。輪子放不進底盤下時，視為低底盤：地板加輪罩、駕駛座墊高 0.25。
+#   <wheel_d> <wheelbase> <bogie_spacing>：輪徑、軸距、兩組轉向架的中心距；中心距 0 表示中間只有一組。
+#   <eye_h> [<eye_left>]：駕駛視點的高度 (至少比底盤面高 1.2)、離中心線偏左的距離 (預設 0，負值偏右)。
+#   兩個版本的岔軌聲都依車軸位置播放；桌面版的駕駛艙畫面不受影響。
 
 # 13d. 遠景物件 (狀態指令：對之後的物件有效)
 farview <distance>
