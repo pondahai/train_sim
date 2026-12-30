@@ -30,25 +30,35 @@ const MAP_TILE = 512, MAP_OVERLAP = 16; // 小地圖底圖每塊的像素與重�
 const ROUTE_CHUNK = 200;  // 小地圖路線每段的點數
 const FOOTPRINT_BLOCK = 250; // 小地圖輪廓分塊的邊長(公尺)
 const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
+// 分區載入:依行車方向由近到遠下載,還沒載好的路段不讓車開進去
+const ZONES = {
+  margin: 5,     // 前方沒載好時,停在邊界前幾公尺
+  spacing: 100,  // 沿軌道每隔幾公尺判斷看得到哪些分區
+  opening: 1200, // 開場時載好前方這段路上看得到的分區(公尺)
+  parallel: 4,   // 行駛中同時下載的分區數
+  hurry: 12,     // 開場與跳站時同時下載的分區數,也是每格最多送進顯示卡的份數
+};
 const LEVEL_DEPTH = 4e-7; // 每個共面層級往後推的深度(裁切空間),約為 24 位元深度的三階
 
 const $ = id => document.getElementById(id);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-// loadData(名稱) 取得開場後才載入的資料:sounds、map
-export async function start(THREE, sceneBuffer, imageBytes, loadData) {
+// loadData(名稱) 取得開場後才載入的資料:sounds、map;loadPart(位置) 取得一個分區或一張貼圖
+export async function start(THREE, sceneBuffer, loadData, loadPart) {
   THREE.ColorManagement.enabled = false;
   const headerLength = new DataView(sceneBuffer).getUint32(0, true);
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sceneBuffer, 4, headerLength)));
   const floats = ([offset, size]) => new Float32Array(sceneBuffer, 4 + headerLength + offset, size / 4);
   const read = createReader(sceneBuffer, 4 + headerLength);
-  const loadImage = ([offset, size]) => new Promise((resolve, reject) => {
-    const image = new Image();
-    const url = URL.createObjectURL(new Blob([imageBytes.subarray(offset, offset + size)], { type: 'image/webp' }));
-    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
-    image.onerror = () => reject(new Error('貼圖無法解碼'));
-    image.src = url;
-  });
+  const loadImage = async place => {
+    const url = URL.createObjectURL(new Blob([await loadPart(place)], { type: 'image/webp' }));
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+      image.onerror = () => reject(new Error('貼圖無法解碼'));
+      image.src = url;
+    });
+  };
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -67,18 +77,19 @@ export async function start(THREE, sceneBuffer, imageBytes, loadData) {
   const farthest = Math.max(FAR, ...meta.objects.map(object => object.far ?? 0));
   const effects = createEffects(THREE, renderer, scene, sun, ambient);
 
-  const textures = await Promise.all(meta.textures.map(async entry => {
-    const texture = new THREE.Texture(await loadImage(entry.image));
+  const skyTextures = [];
+  await Promise.all([...new Set(meta.backgrounds.flatMap(([, background]) => background?.textures ?? []))].map(async index => {
+    const texture = skyTextures[index] = new THREE.Texture(await loadImage(meta.textures[index].image));
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     texture.needsUpdate = true;
-    return texture;
   }));
 
-  const sky = createSky(THREE, meta, textures, effects.setSky, farthest);
+  const sky = createSky(THREE, meta, skyTextures, effects.setSky, farthest);
   scene.add(sky.group);
   addTrack(THREE, scene, meta.track, read);
-  for (const object of meta.objects) scene.add(...createObject(THREE, object, meta.textures, textures, read));
+  const route = createRoute(meta, floats);
+  const zones = createZones(THREE, renderer, scene, meta, route, loadPart);
 
   scene.traverse(part => { if (part.isLight) part.layers.enable(1); });
   const background = scene.background;
@@ -102,11 +113,17 @@ export async function start(THREE, sceneBuffer, imageBytes, loadData) {
     renderer.autoClear = true;
   }
 
-  const route = createRoute(meta, floats);
   const tram = { distance: 0, speed: 0, looping: true };
   const view = { yaw: 0, pitch: 0 };
   const sounds = createSounds(meta.sounds);
   const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track, meta.links);
+  // 顯示卡重置(例如手機切到背景太久)後,已釋放的貼圖與頂點無法復原:重新整理並回到原處
+  $('view').addEventListener('webglcontextlost', () => renderer.setAnimationLoop(null));
+  $('view').addEventListener('webglcontextrestored', () => { sessionStorage.setItem('resume', tram.distance); location.reload(); });
+  if (sessionStorage.getItem('resume')) {
+    tram.distance = clamp(Number(sessionStorage.getItem('resume')) || 0, 0, route.length);
+    sessionStorage.removeItem('resume');
+  }
   const minimap = createMinimap(meta, route);
   const hasMap = meta.maps.length > 0 || meta.footprints.sizes.length > 0;
   $('credit').textContent = hasMap ? '地圖載入中…' : meta.credit;
@@ -137,17 +154,20 @@ export async function start(THREE, sceneBuffer, imageBytes, loadData) {
     $('distance').textContent = `${(tram.distance / 1000).toFixed(2)} / ${(route.length / 1000).toFixed(2)} km`;
   }
 
-  // 開場就把全部貼圖與頂點送進顯示卡;留到行駛中第一次看到時才送,每次會停頓約 0.1 秒
+  // 開場先編譯著色器,並載好起點附近的分區;留到行駛中才編譯會停頓
   async function preload() {
-    const all = [...textures, ...sky.prepare()];
-    for (let i = 0; i < all.length; i++) {
-      renderer.initTexture(all[i]);
-      if (i % 8 === 7) await new Promise(resolve => setTimeout(resolve)); // 讓瀏覽器喘息,頁面才不會沒有回應
+    for (const texture of sky.prepare()) renderer.initTexture(texture);
+    const cool = zones.warmUp();
+    draw();
+    cool();
+    const wanted = zones.ahead(tram.distance, ZONES.opening);
+    while (!wanted.every(zone => zone.ready)) {
+      if (zones.work(tram.distance, 1, true)) draw();
+      $('loading').textContent = zones.trouble() || `載入中… ${Math.round(zones.progress(wanted) * 100)}%`;
+      await new Promise(resolve => setTimeout(resolve, 8));
     }
-    const culled = [];
-    scene.traverse(part => { if (part.frustumCulled) { culled.push(part); part.frustumCulled = false; } });
-    draw(); // 不剔除,全線畫一次:編譯著色器並上傳所有頂點
-    for (const part of culled) part.frustumCulled = true;
+    zones.work(tram.distance, 1);
+    effects.refresh();
     draw();
     previous = performance.now();
   }
@@ -156,7 +176,20 @@ export async function start(THREE, sceneBuffer, imageBytes, loadData) {
   function frame(now) {
     const dt = Math.min((now - previous) / 1000, 0.1);
     previous = now;
-    drive(tram, input, route.length, dt, meta.track.breaks);
+    // 跳站後附近還沒載好:遮住畫面並停車,載好才放行
+    const blocked = !zones.clearAt(tram.distance);
+    if (blocked) tram.speed = 0; else drive(tram, input, route.length, dt, meta.track.breaks);
+    // 前方還沒載好時,把車速壓在煞得住的範圍內
+    const limit = way => Math.sqrt(1.8 * TRAM.brake * zones.clearance(tram.distance, way));
+    const fastest = limit(1), slowed = tram.speed > fastest;
+    tram.speed = clamp(tram.speed, -limit(-1), fastest);
+    zones.work(tram.distance, tram.speed < 0 ? -1 : 1, blocked);
+    if (blocked) $('waiting').textContent = zones.trouble() || '正在載入附近的景物…';
+    if (blocked === $('waiting').hidden) {
+      $('waiting').hidden = !blocked;
+      if (!blocked) effects.refresh();
+    }
+    $('slowed').textContent = slowed ? zones.trouble() || '前方景物載入中…' : '';
     draw();
     // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
     sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt, tram.distance);
@@ -187,7 +220,7 @@ export async function start(THREE, sceneBuffer, imageBytes, loadData) {
     meta.sounds.files.length ? loadLater('sounds', loadSounds) : true,
     hasMap ? loadLater('map', loadMap).then(done => { $('credit').textContent = done ? meta.credit : '地圖無法載入'; return done; }) : true,
   ]);
-  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, minimap, later, draw, render }; // 供除錯與自動測試使用
+  window.trainSim = { meta, tram, view, renderer, scene, camera, effects, sounds, minimap, zones, later, draw, render }; // 供除錯與自動測試使用
 }
 
 // 還原 web_export.py「精簡存放」的資料:數值是與前一列的差,各位元組分開排列
@@ -329,6 +362,7 @@ function createEffects(THREE, renderer, scene, lamp, ambient) {
       $('btn-fx').setAttribute('aria-pressed', enabled);
     },
     toggle() { effects.set(!effects.enabled); },
+    refresh() { center.x = Infinity; }, // 下一格重畫陰影
     // 霧的顏色取自天空的地平線,遠處物件才會自然融入背景;sky = { horizon, glow, sun },glow 是太陽那一側的地平線顏色
     setSky(sky) {
       fog.color.copy(sky?.horizon ?? scene.background);
@@ -411,41 +445,224 @@ function createMaterial(THREE, options, ambientScale = 1, sunlitScale = 1, far =
   return material;
 }
 
-function createObject(THREE, object, entries, textures, read) {
-  const normals = new THREE.InterleavedBuffer(read.expand(object.corners, read.small(object.normal), 4), 4);
-  const attributes = {
-    position: new THREE.BufferAttribute(read.expand(object.corners, read.numbers(object.position), 3), 3),
-    normal: new THREE.InterleavedBufferAttribute(normals, 3, 0, true),
-    level: new THREE.InterleavedBufferAttribute(normals, 1, 3, false),
-    uv: new THREE.BufferAttribute(read.expand(object.corners, read.numbers(object.uv), 2), 2),
+// 在背景執行緒執行(以原始碼文字送過去,不能用到外面的變數):解壓縮並還原成完整頂點
+async function unpackZone(bytes) {
+  const buffer = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const headerLength = new DataView(buffer).getUint32(0, true), read = createReader(buffer, 4 + headerLength);
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, headerLength))).map(({ object, sphere, groups, corners, position, normal, uv }) => ({
+    object, sphere, groups,
+    position: read.expand(corners, read.numbers(position), 3),
+    normal: read.expand(corners, read.small(normal), 4),
+    uv: read.expand(corners, read.numbers(uv), 2),
+  }));
+}
+
+function createUnpacker() {
+  const waiting = new Map();
+  let worker = null, count = 0;
+  const giveUp = () => { // 無法使用背景執行緒時改在頁面上做
+    worker = null;
+    for (const [, { bytes, resolve }] of waiting) resolve(unpackZone(bytes));
+    waiting.clear();
   };
-  const materials = [], materialOf = new Map();
-  const materialIndex = texture => {
-    if (!materialOf.has(texture)) {
-      materialOf.set(texture, materials.length);
-      const color = object.kind === 'trees' ? 0.5 : 1; // 樹的漫射光減半,環境光倍率已補回
-      materials.push(createMaterial(THREE, texture < 0
-        ? { color: new THREE.Color(...object.color).multiplyScalar(color) }
-        : { map: textures[texture], color: new THREE.Color(color, color, color), alphaTest: entries[texture].alpha ? 0.5 : 0,
-            ...(entries[texture].glow ? { emissive: new THREE.Color().setScalar(entries[texture].glow), emissiveMap: textures[texture] } : {}) }, // 室內燈光
-        AMBIENT_SCALE[object.kind], object.kind === 'hills' ? 0.5 : 1 / color, object.far)); // 山丘環境光減半,起伏才明顯
-    }
-    return materialOf.get(texture);
+  try {
+    const url = URL.createObjectURL(new Blob([`${createReader}\n${unpackZone}\nonmessage = async ({ data: [id, bytes] }) => {
+      try {
+        const parts = await unpackZone(bytes);
+        postMessage([id, parts], parts.flatMap(part => [part.position.buffer, part.normal.buffer, part.uv.buffer]));
+      } catch (error) { postMessage([id, null, String(error)]); }
+    };`], { type: 'text/javascript' }));
+    worker = new Worker(url);
+    worker.onmessage = ({ data: [id, parts, error] }) => {
+      const { resolve, reject } = waiting.get(id) ?? {};
+      waiting.delete(id);
+      if (parts) resolve?.(parts); else reject?.(new Error(error));
+    };
+    worker.onerror = event => { event.preventDefault(); giveUp(); };
+  } catch { worker = null; }
+  return bytes => {
+    if (!worker) return unpackZone(bytes);
+    return new Promise((resolve, reject) => {
+      waiting.set(++count, { bytes, resolve, reject });
+      worker.postMessage([count, bytes]);
+    });
   };
-  // 每區一個網格,共用同一份頂點;看不到的區由 Three.js 依包圍球略過
-  return object.zones.map(({ sphere: [x, y, z, radius], groups }) => {
-    const geometry = new THREE.BufferGeometry();
-    for (const name of Object.keys(attributes)) geometry.setAttribute(name, attributes[name]);
-    for (const [first, count, texture] of groups) geometry.addGroup(first, count, materialIndex(texture));
+}
+
+// 分區:下載、還原、一份一份送進顯示卡,並回答哪段路可以開
+function createZones(THREE, renderer, scene, meta, route, loadPart) {
+  const entries = meta.textures, unpack = createUnpacker();
+  // 圖片不翻轉就上傳,改由貼圖座標翻轉:ImageBitmap 不支援上傳時翻轉
+  const textures = entries.map(() => {
+    const texture = new THREE.Texture();
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    texture.flipY = false; texture.repeat.y = -1; texture.offset.y = 1;
+    return texture;
+  });
+  // 每類物件先占好位置,分區到達的順序才不會影響繪製順序
+  const kinds = meta.objects.map(object => {
+    const group = new THREE.Group(), materials = new Map();
+    group.name = object.kind;
+    group.matrixAutoUpdate = false;
+    scene.add(group);
+    const material = texture => {
+      if (!materials.has(texture)) {
+        const color = object.kind === 'trees' ? 0.5 : 1; // 樹的漫射光減半,環境光倍率已補回
+        materials.set(texture, createMaterial(THREE, texture < 0
+          ? { color: new THREE.Color(...object.color).multiplyScalar(color) }
+          : { map: textures[texture], color: new THREE.Color(color, color, color), alphaTest: entries[texture].alpha ? 0.5 : 0,
+              ...(entries[texture].glow ? { emissive: new THREE.Color().setScalar(entries[texture].glow), emissiveMap: textures[texture] } : {}) }, // 室內燈光
+          AMBIENT_SCALE[object.kind], object.kind === 'hills' ? 0.5 : 1 / color, object.far)); // 山丘環境光減半,起伏才明顯
+      }
+      return materials.get(texture);
+    };
+    return { object, group, material };
+  });
+  const createMesh = ({ object: index, sphere: [x, y, z, radius], groups, position, normal, uv }, order) => {
+    const { object, material } = kinds[index], geometry = new THREE.BufferGeometry();
+    const release = function () { this.array = null; }; // 送進顯示卡後就不必再留一份
+    const normals = new THREE.InterleavedBuffer(normal, 4).onUpload(release);
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3).onUpload(release));
+    geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(normals, 3, 0, true));
+    geometry.setAttribute('level', new THREE.InterleavedBufferAttribute(normals, 1, 3, false));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2).onUpload(release));
+    groups.forEach(([first, count], i) => geometry.addGroup(first, count, i));
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), radius);
-    const mesh = new THREE.Mesh(geometry, materials);
+    const mesh = new THREE.Mesh(geometry, groups.map(([, , texture]) => material(texture)));
     mesh.name = object.kind;
+    mesh.userData.order = order;
     if (object.far > FAR) mesh.layers.enable(1);
     mesh.castShadow = true;
     mesh.receiveShadow = object.kind !== 'trees'; // 樹是交叉的平面,接收陰影會出現條紋
     mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false; // 送進顯示卡的那一格一定要畫到,之後才依視野剔除
     return mesh;
+  };
+
+  // 沿軌道取樣:每個取樣點看得到哪些分區。軌道不相接處兩側各取一點
+  const stops = [], limits = [0, ...meta.track.breaks, route.length], place = new Float64Array(5);
+  for (let i = 1; i < limits.length; i++) {
+    const from = limits[i - 1] + 0.02, to = Math.max(from, limits[i] - 0.02), steps = Math.ceil((to - from) / ZONES.spacing) || 1;
+    for (let k = 0; k <= steps; k++) stops.push(from + (to - from) * k / steps);
+  }
+  const pending = new Uint16Array(stops.length); // 每個取樣點還缺幾個分區
+  const zones = meta.zones.map((entry, order) => ({ ...entry, order, seen: [], ready: false, loading: false, left: 0 }));
+  stops.forEach((distance, i) => {
+    route.at(distance, place);
+    for (const zone of zones) {
+      const [minX, minZ, maxX, maxZ] = zone.bounds;
+      const gap = Math.hypot(Math.max(minX - place[0], 0, place[0] - maxX), Math.max(minZ - place[2], 0, place[2] - maxZ));
+      if (gap > Math.max(FAR, zone.far ?? 0) + ZONES.spacing / 2 + 10) continue; // 車在兩個取樣點之間,最多離其中一點半格
+      zone.seen.push(i); pending[i]++;
+    }
   });
+  const reachable = zones.filter(zone => zone.seen.length); // 全線都看不到的不必下載
+  // 里程前後的取樣點 [後, 前]
+  const around = distance => {
+    let low = 0, high = stops.length - 1;
+    while (high - low > 1) { const middle = (low + high) >> 1; if (stops[middle] <= distance) low = middle; else high = middle; }
+    return [low, high];
+  };
+
+  const queue = [], fetching = new Map(), uploaded = [];
+  let active = 0, broken = null, failures = 0, retryAt = 0; // 下載失敗時全部一起等,不各自重試
+  const loadTexture = index => {
+    if (!fetching.has(index)) fetching.set(index, (async () => {
+      const blob = new Blob([await loadPart(entries[index].image)], { type: 'image/webp' });
+      const image = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const texture = textures[index];
+      texture.image = image;
+      texture.needsUpdate = true;
+      texture.onUpdate = () => { image.close(); texture.onUpdate = null; }; // 解開的圖片很占記憶體
+      queue.push({ texture });
+      return true;
+    })().catch(error => { fetching.delete(index); throw error; }));
+    return fetching.get(index);
+  };
+  const load = async zone => {
+    zone.loading = true; active++;
+    try {
+      // 貼圖先排進佇列,分區才排,顯示時貼圖一定已經到齊
+      const [parts] = await Promise.all([loadPart(zone.file).then(unpack), ...zone.textures.map(loadTexture)]);
+      zone.left = parts.length; failures = 0; broken = null;
+      for (const part of parts) queue.push({ zone, mesh: createMesh(part, zone.order), group: kinds[part.object].group });
+    } catch (error) {
+      console.warn('分區載入失敗', error);
+      broken = error; zone.loading = false;
+      if (performance.now() >= retryAt) retryAt = performance.now() + Math.min(8000, 1000 * 2 ** failures++);
+    }
+    active--;
+  };
+  // 離目前位置多遠才看得到:行進方向優先,後方的距離乘 3;繞回起點也算前方
+  const cost = (zone, distance, way) => {
+    let best = Infinity;
+    for (const i of zone.seen) {
+      const gap = (stops[i] - distance) * way;
+      best = Math.min(best, gap >= -ZONES.spacing ? Math.max(0, gap) : Math.min(-gap * 3, gap + route.length));
+    }
+    return best;
+  };
+  return {
+    list: zones,
+    clearAt(distance) { const [low, high] = around(distance); return !pending[low] && !pending[high]; },
+    // 往 way 方向還能開多遠,才會看到沒載好的分區
+    clearance(distance, way) {
+      const [low, high] = around(distance);
+      if (way > 0) { for (let i = high + 1; i < stops.length; i++) if (pending[i]) return Math.max(0, stops[i - 1] - distance - ZONES.margin); }
+      else for (let i = low - 1; i >= 0; i--) if (pending[i]) return Math.max(0, distance - stops[i + 1] - ZONES.margin);
+      return Infinity;
+    },
+    ahead(distance, length) {
+      const [low] = around(distance), high = around(Math.min(distance + length, stops.at(-1)))[1];
+      return zones.filter(zone => zone.seen.some(i => i >= low && i <= high));
+    },
+    progress(wanted) {
+      const images = new Set(wanted.flatMap(zone => zone.textures));
+      const done = wanted.filter(zone => zone.ready).length + [...images].filter(index => textures[index].version > 0).length;
+      return wanted.length ? done / (wanted.length + images.size) : 1;
+    },
+    // 下載出問題時給使用者看的說明
+    trouble() {
+      if (!broken) return '';
+      return broken.status === 404 ? '網站已更新,請重新整理。' : '網路不穩,重新嘗試中…';
+    },
+    // 每格呼叫一次:補下載,並送一份進顯示卡(hurry 時多送幾份);返回這一格是否有東西要畫
+    work(distance, way, hurry = false) {
+      for (const { zone, mesh } of uploaded.splice(0)) { // 上一格已畫過
+        mesh.frustumCulled = true;
+        if (--zone.left) continue;
+        zone.ready = true;
+        for (const i of zone.seen) pending[i]--;
+      }
+      if (active < (hurry ? ZONES.hurry : ZONES.parallel) && performance.now() >= retryAt) {
+        const idle = reachable.filter(zone => !zone.loading).map(zone => [cost(zone, distance, way), zone]);
+        idle.sort((a, b) => a[0] - b[0]);
+        for (const [, zone] of idle.slice(0, (hurry ? ZONES.hurry : ZONES.parallel) - active)) load(zone);
+      }
+      const count = Math.min(queue.length, hurry ? ZONES.hurry : 1);
+      for (const { texture, zone, mesh, group } of queue.splice(0, count)) {
+        if (texture) { renderer.initTexture(texture); continue; }
+        group.add(mesh);
+        group.children.sort((a, b) => a.userData.order - b.userData.order);
+        uploaded.push({ zone, mesh });
+      }
+      return count > 0;
+    },
+    // 每種著色器各畫一個看不見的三角形,行駛中就不必再編譯;返回清除用的函數
+    warmUp() {
+      const added = kinds.map(({ object, group }, index) => {
+        const variants = new Map(object.textures.map(texture => [texture < 0 ? '' : `${entries[texture].alpha},${entries[texture].glow > 0}`, texture]));
+        const mesh = createMesh({
+          object: index, sphere: [0, 0, 0, 0], groups: [...variants.values()].map(texture => [0, 3, texture]),
+          position: new Float32Array(9), normal: new Int8Array(12), uv: new Float32Array(6),
+        }, -1);
+        group.add(mesh);
+        return () => { group.remove(mesh); mesh.geometry.dispose(); };
+      });
+      return () => added.forEach(remove => remove());
+    },
+  };
 }
 
 function addTrack(THREE, scene, track, read) {

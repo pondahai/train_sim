@@ -3,7 +3,7 @@
 用法: python tools/publish_web.py 網站資料夾 [頁面 ...]
 頁面是 PAGES 裡的代號(tamsui、danhai),不寫就全部匯出。
 網站資料夾是 tamsui-line-sim 的本機複本,分享圖在其中的 images/。只寫檔,不提交也不推送。
-每頁的場景與貼圖資料另存在該頁旁邊的 data/;網頁太大時,臉書等網站會抓不到標題與縮圖。
+每頁的場景與貼圖資料另存在該頁旁邊的 data/(這個資料夾完全由本程式管理,不再使用的舊檔會刪除);網頁太大時,臉書等網站會抓不到標題與縮圖。
 """
 import html
 import os
@@ -52,7 +52,19 @@ def export(page, site):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         with open(target, "wb") as f:
             f.write(data)
-        print(f"已寫入 {page['folder']}{path}({len(data) / 1e6:.2f} MB)")
+        if "/parts/" not in path:
+            print(f"已寫入 {page['folder']}{path}({len(data) / 1e6:.2f} MB)")
+    parts = [len(data) for path, data in files.items() if "/parts/" in path]
+    print(f"已寫入 {page['folder']}data/parts/ 共 {len(parts)} 個檔({sum(parts) / 1e6:.2f} MB)")
+    base, removed = os.path.join(site, page["folder"]), 0
+    for folder, _folders, names in os.walk(os.path.join(base, "data")):
+        for name in names:
+            target = os.path.join(folder, name)
+            if os.path.relpath(target, base).replace(os.sep, "/") not in files:
+                os.remove(target)
+                removed += 1
+    if removed:
+        print(f"已刪除 {removed} 個不再使用的舊資料檔")
     print(f"{page['name']}缺少的檔案: {missing or '無'}")
 
 

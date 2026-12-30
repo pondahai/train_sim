@@ -22,6 +22,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #80b3ff; col
 #speed small { font-size: 14px; font-weight: 400; }
 #distance { font-variant-numeric: tabular-nums; }
 #station { font-weight: 600; }
+#slowed { font-size: 13px; color: var(--accent); }
 #mapbox { right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); padding: 6px; }
 #map { display: block; margin: 0 auto; width: clamp(130px, 26vmin, 240px); aspect-ratio: 1; border-radius: 8px; touch-action: none; }
 #credit { font-size: 10px; text-align: center; opacity: .85; }
@@ -60,7 +61,7 @@ button kbd { display: block; margin-top: 3px; font: 11px/1 system-ui, sans-serif
 #stations div { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 #stations button, #stations a { min-height: 44px; padding: 0 12px; touch-action: manipulation; }
 #stations a { display: flex; align-items: center; border-radius: 10px; background: var(--accent); color: #1b1b1b; font-weight: 600; text-decoration: none; }
-#loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; background: #16202b; }
+#waiting, #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; background: #16202b; }
 [hidden] { display: none !important; }
 /* 按 H 或「隱藏」切換:info 只留速度與站名,none 全部隱藏 */
 body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[data-display="none"] #dash { display: none; }
@@ -68,7 +69,8 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
 </head>
 <body data-display="all">
 <canvas id="view" aria-label="3D 場景"></canvas>
-<div id="dash" class="panel"><div id="speed">0 <small>km/h</small></div><div id="distance"></div><div id="station"></div></div>
+<div id="waiting" role="status" hidden>載入中…</div>
+<div id="dash" class="panel"><div id="speed">0 <small>km/h</small></div><div id="distance"></div><div id="station"></div><div id="slowed" role="status"></div></div>
 <div id="mapbox" class="panel"><canvas id="map" aria-label="小地圖"></canvas><div id="credit"></div></div>
 <div id="tools">
   <button id="btn-help" type="button" aria-label="操作說明">?</button>
@@ -113,7 +115,7 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
 </div>
 <div id="loading" role="status">載入中…</div>
 <script type="text/plain" id="data-scene" data-src="%SCENE_SRC%">%SCENE%</script>
-<script type="text/plain" id="data-images" data-src="%IMAGES_SRC%">%IMAGES%</script>
+<script type="text/plain" id="data-parts">%PARTS%</script>
 <script type="text/plain" id="data-sounds" data-src="%SOUNDS_SRC%">%SOUNDS%</script>
 <script type="text/plain" id="data-map" data-src="%MAP_SRC%">%MAP%</script>
 <script type="text/plain" id="data-three-core">%THREE_CORE%</script>
@@ -135,24 +137,34 @@ body:not([data-display="all"]) :is(#tools, #pedals, #mapbox, #lock-hint), body[d
     const load = async id => {
       const src = document.getElementById(id).dataset.src;
       if (!src) return decode(id);
+      return download(src);
+    };
+    const download = async src => {
       const response = await fetch(src);
-      if (!response.ok) throw new Error(`資料下載失敗(${response.status}),請重新整理。`);
+      if (!response.ok) throw Object.assign(new Error(`資料下載失敗(${response.status}),請重新整理。`), { status: response.status });
       return new Uint8Array(await response.arrayBuffer());
+    };
+    // 分區與貼圖:網站上是各自的檔案,離線單檔則是內嵌資料裡的一段 [位移, 長度]
+    let parts;
+    const loadPart = async place => {
+      if (typeof place === 'string') return download(place);
+      parts ??= decode('data-parts');
+      return parts.slice(place[0], place[0] + place[1]);
     };
     const gunzip = bytes => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')));
     const source = async id => (await gunzip(decode(id))).text();
     const moduleUrl = code => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    const data = Promise.all([load('data-scene'), load('data-images')]);
+    const data = load('data-scene');
     data.catch(() => {});  // 錯誤留到下方 await 時處理
     // 模組之間以 blob 網址互相引用,離線直接開啟檔案也能載入
     const coreUrl = moduleUrl(await source('data-three-core'));
     const threeUrl = moduleUrl((await source('data-three')).replaceAll('./three.core.js', coreUrl));
     const THREE = await import(threeUrl);
     const viewer = await import(moduleUrl(await source('data-viewer')));
-    const [scene, images] = await data;
+    const scene = await data;
     const unpack = async bytes => (await gunzip(bytes)).arrayBuffer();
     // 聲音與小地圖等開場後才載入,不和場景搶頻寬
-    await viewer.start(THREE, await unpack(scene), images, async name => unpack(await load(`data-${name}`)));
+    await viewer.start(THREE, await unpack(scene), async name => unpack(await load(`data-${name}`)), loadPart);
     loading.remove();
   } catch (error) {
     console.error(error);

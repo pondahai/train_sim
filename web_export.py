@@ -86,6 +86,29 @@ class BinaryPack:
         return b"".join(self._chunks)
 
 
+class PartStore:
+    """網頁邊開邊載入的小檔(分區與貼圖)。發佈成網站時各自成檔,離線單檔時接成一段。"""
+
+    def __init__(self, external):
+        self.external = external
+        self.pack = BinaryPack()
+
+    def add(self, data, suffix):
+        if self.external is None:
+            return self.pack.add(data)
+        # 檔名是內容雜湊:沒改到的部分檔名不變,瀏覽器與 git 都不必重存
+        path = f"data/parts/{hashlib.sha256(data).hexdigest()[:16]}{suffix}"
+        self.external[path] = data
+        return path
+
+
+def _with_header(meta, pack):
+    """[標頭長度][JSON 標頭][二進位資料],以 gzip 壓縮。"""
+    header = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    header += b" " * (-len(header) % 4)
+    return _gzip(struct.pack("<I", len(header)) + header + pack.to_bytes())
+
+
 # --- 精簡存放 ---
 # 相鄰頂點的數值很接近:先換成整數、只記與前一列的差,再把各位元組分開排列,gzip 才壓得小。
 # 還原在 web/viewer.js 的 createReader。
@@ -158,7 +181,7 @@ def _load_texture(filename):
 
 
 class TextureSet:
-    def __init__(self, filenames, images):
+    def __init__(self, filenames, store):
         unique = sorted({name for name in filenames if name})
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
             loaded = dict(zip(unique, pool.map(_load_texture, unique)))
@@ -172,7 +195,7 @@ class TextureSet:
                 base = os.path.basename(name)
                 # 檔名「室內_」開頭的貼圖自帶燈光亮度,含「燈」者視為發光體
                 glow = 0 if not base.startswith("室內_") else 1 if "燈" in base else 0.45
-                self.entries.append({"image": images.add(data), "alpha": has_alpha, "glow": glow})
+                self.entries.append({"image": store.add(data, ".webp"), "alpha": has_alpha, "glow": glow})
 
     def index(self, filename):
         """返回紋理編號；沒有紋理時返回 -1。"""
@@ -253,8 +276,12 @@ def _coplanar_levels(order, group_of, arrays):
     return levels
 
 
-def _export_objects(scene, textures, geometry):
-    exported = []
+def _export_objects(scene, textures, store):
+    """
+    返回 (物件種類清單, 分區清單)。同一格、同一可視距離的各類物件合成一個分區檔,網頁依行車位置逐區載入。
+    分區清單依格子排序,網頁依這個順序繪製。
+    """
+    exported, zones = [], {}
     far_views = scene.far_views  # farview 之後的物件依可視距離另外成組
     for attr, world_vertices, file_index, fallback_color, view in (
             (*spec, view) for spec in OBJECT_SPECS for view in [0.0, *sorted(set(far_views.values()))]):
@@ -284,33 +311,49 @@ def _export_objects(scene, textures, geometry):
         high = np.array([v[:, :3].max(axis=0) for v in arrays])
         cells = cull_cells(low, high, WEB_CULL_CELL)
         order.sort(key=lambda i: (cells[i], materials[i]))
-        zones, first = [], 0
-        for _cell, members in itertools.groupby(order, key=lambda i: cells[i]):
+        for cell, members in itertools.groupby(order, key=lambda i: cells[i]):
             members = list(members)
             zone_low, zone_high = low[members].min(axis=0), high[members].max(axis=0)
-            groups = []
+            groups, first = [], 0
             for texture_index, indices in itertools.groupby(members, key=lambda i: materials[i]):
                 count = sum(len(arrays[i]) for i in indices)
                 groups.append([first, count, texture_index])
                 first += count
-            sphere = [*((zone_low + zone_high) / 2).round(1).tolist(), round(float(np.linalg.norm(zone_high - zone_low)) / 2 + .2, 1)]
-            zones.append({"sphere": sphere, "groups": groups})
-        merged = np.concatenate([arrays[i] for i in order])
-        normals = np.empty((len(merged), 4), dtype=np.int8)  # 第四欄是共面層級
-        normals[:, 3] = np.repeat(levels[order], [len(arrays[i]) for i in order])
-        normals[:, :3] = np.round(np.clip(merged[:, 3:6], -1, 1) * 127)
-        kept, corners = _unique_corners(geometry, merged[:, :3].astype(np.float32), normals, merged[:, 6:8].astype(np.float32))
+            merged = np.concatenate([arrays[i] for i in members])
+            normals = np.empty((len(merged), 4), dtype=np.int8)  # 第四欄是共面層級
+            normals[:, 3] = np.repeat(levels[members], [len(arrays[i]) for i in members])
+            normals[:, :3] = np.round(np.clip(merged[:, 3:6], -1, 1) * 127)
+            zone = zones.setdefault((cell, view), {"pack": BinaryPack(), "parts": [], "low": [], "high": []})
+            pack = zone["pack"]
+            kept, corners = _unique_corners(pack, merged[:, :3].astype(np.float32), normals, merged[:, 6:8].astype(np.float32))
+            zone["low"].append(zone_low)
+            zone["high"].append(zone_high)
+            zone["parts"].append({
+                "object": len(exported),
+                # 包圍球 [x, y, z, 半徑],供視野剔除
+                "sphere": [*((zone_low + zone_high) / 2).round(1).tolist(), round(float(np.linalg.norm(zone_high - zone_low)) / 2 + .2, 1)],
+                "groups": groups,  # [起始頂點, 頂點數, 紋理編號]
+                "corners": corners,
+                "position": _pack_numbers(pack, merged[kept, :3], POSITION_SCALE),
+                "normal": _pack_small(pack, normals[kept]),
+                "uv": _pack_numbers(pack, merged[kept, 6:8], UV_SCALE),
+            })
         exported.append({
             "kind": attr,
             **({"far": view} if view else {}),
             "color": list(fallback_color),
-            "zones": zones,  # 每區的包圍球 [x, y, z, 半徑] 與 [起始頂點, 頂點數, 紋理編號]
-            "corners": corners,
-            "position": _pack_numbers(geometry, merged[kept, :3], POSITION_SCALE),
-            "normal": _pack_small(geometry, normals[kept]),
-            "uv": _pack_numbers(geometry, merged[kept, 6:8], UV_SCALE),
+            "textures": sorted(set(materials)),
         })
-    return exported
+    listed = []
+    for (_cell, view), zone in sorted(zones.items(), key=lambda item: item[0]):
+        low, high = np.min(zone["low"], axis=0), np.max(zone["high"], axis=0)
+        listed.append({
+            "file": store.add(_with_header(zone["parts"], zone["pack"]), ".bin"),
+            "bounds": [math.floor(low[0]), math.floor(low[2]), math.ceil(high[0]), math.ceil(high[2])],
+            **({"far": view} if view else {}),
+            "textures": sorted({texture for part in zone["parts"] for _first, _count, texture in part["groups"]} - {-1}),
+        })
+    return exported, listed
 
 
 def _split_routes(track):
@@ -582,24 +625,26 @@ def _export_sounds(scene, geometry):
 def build_html(scene, title, external=None, links=()):
     """返回 (HTML 文字, 找不到的紋理與音效檔名清單)。
 
-    external 為 dict 時,場景與貼圖資料不嵌入 HTML,改以 {相對路徑: 內容} 放進 external,
+    external 為 dict 時,場景、分區與貼圖資料不嵌入 HTML,改以 {相對路徑: 內容} 放進 external,
     由呼叫端寫在 HTML 旁邊;這種網頁必須經由網站開啟。
     links 是同一個網站裡其他路線的 (名稱, 網址),列在選站面板最上面。
     """
-    geometry, images = BinaryPack(), BinaryPack()
+    geometry, store = BinaryPack(), PartStore(external)
     sound_files, map_data = BinaryPack(), BinaryPack()  # 開場後才載入,見 web/viewer.js 的 loadLater
 
     backgrounds = [(0.0, scene.initial_background_info)] + list(scene.background_triggers)
     filenames = [data[file_index] for attr, _fn, file_index, _color in OBJECT_SPECS for _id, data in getattr(scene, attr)]
     for _distance, info in backgrounds:
         filenames += _background_files(info)
-    textures = TextureSet(filenames, images)
+    textures = TextureSet(filenames, store)
 
     sounds, missing_sounds = _export_sounds(scene, sound_files)
+    objects, zones = _export_objects(scene, textures, store)
     meta = {
         "title": title,
         "start": {"position": [float(v) for v in scene.start_position], "angle": float(scene.start_angle_deg)},
-        "objects": _export_objects(scene, textures, geometry),
+        "objects": objects,
+        "zones": zones,
         "track": _export_track(scene.track, geometry),
         "stations": _export_stations(scene),
         "links": [{"title": text, "href": href} for text, href in links],
@@ -613,12 +658,9 @@ def build_html(scene, title, external=None, links=()):
     if not meta["objects"] and not scene.track.segments:
         raise ExportError("場景沒有軌道也沒有物件，沒有東西可以匯出。")
 
-    header = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    header += b" " * (-len(header) % 4)
-    replacements = {}
+    replacements = {"%PARTS%": _base64(store.pack.to_bytes()) if external is None else ""}  # 內容都已各自壓縮過
     for key, path, data in (
-            ("SCENE", "data/scene.bin", _gzip(struct.pack("<I", len(header)) + header + geometry.to_bytes())),
-            ("IMAGES", "data/images.bin", images.to_bytes()),  # WebP 已壓縮過
+            ("SCENE", "data/scene.bin", _with_header(meta, geometry)),
             ("SOUNDS", "data/sounds.bin", _gzip(sound_files.to_bytes())),
             ("MAP", "data/map.bin", _gzip(map_data.to_bytes()))):
         if external is None:
