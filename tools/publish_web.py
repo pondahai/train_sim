@@ -3,6 +3,7 @@
 用法: python tools/publish_web.py 網站資料夾 [頁面 ...]
 頁面是 PAGES 裡的代號(tamsui、danhai),不寫就全部匯出。
 網站資料夾是 tamsui-line-sim 的本機複本,分享圖在其中的 images/。只寫檔,不提交也不推送。
+匯出後會檢查小地圖底圖有沒有缺塊(check_minimap.py),有缺只提醒,不會中斷。
 每頁的場景與貼圖資料另存在該頁旁邊的 data/(這個資料夾完全由本程式管理,不再使用的舊檔會刪除);網頁太大時,臉書等網站會抓不到標題與縮圖。
 """
 import html
@@ -12,6 +13,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
+import check_minimap
 import scene_parser
 import web_export
 
@@ -66,6 +68,7 @@ def export(page, site):
     if removed:
         print(f"已刪除 {removed} 個不再使用的舊資料檔")
     print(f"{page['name']}缺少的檔案: {missing or '無'}")
+    check_minimap.report(scene, page["name"])
 
 
 def main(argv):

@@ -1,7 +1,8 @@
 #淡海輕軌綠山線(紅樹林到崁頂)主場景,與 scene.txt(捷運淡水線)同一套真實座標
 #資料來源: © OpenStreetMap contributors (ODbL)、國土測繪中心等高線
 map map_北投至淡水.png 4778.8 8746.2 1
-addmap map_淡海輕軌.png 7100 13700 1
+addmap map_淡海輕軌.png 7100 13695 1
+addmap map_藍海線.png 10145 13695 1
 latlon 25.0657556 121.5181223
 #列車聲音暫用捷運的音檔
 vehiclesound roll 行駛_滾動.wav 1

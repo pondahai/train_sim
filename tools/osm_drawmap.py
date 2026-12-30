@@ -20,6 +20,16 @@
         --anchor 25.1343073 121.4965158 2177.5 7577.7 --window -1200 7740 1710 9300 \\
         --out-name map_新北投.png
 
+淡海輕軌的兩張底圖。這一帶面向開闊海面,要加 --open-coast;南緣和北投至淡水的底圖重疊 6 公尺:
+    python tools/osm_drawmap.py --bbox 25.171 121.4235 25.208 121.470 --open-coast \\
+        --anchor 25.1343073 121.4965158 2177.5 7577.7 --window 4900 11790 9300 15600 \\
+        --out-name map_淡海輕軌.png
+    python tools/osm_drawmap.py --bbox 25.171 121.407 25.208 121.4275 --open-coast \\
+        --anchor 25.1343073 121.4965158 2177.5 7577.7 --window 9290 11790 11000 15600 \\
+        --out-name map_藍海線.png
+
+畫好加進場景後,用 tools/check_minimap.py 檢查沿線有沒有缺塊。
+
 座標慣例與其他工具相同:遊戲世界 +X=西、+Z=北,1 單位 = 1 公尺。
 --anchor 把某個經緯度釘在指定的世界座標上;--cut 的範圍畫成透明,
 讓原本的底圖露出來。
@@ -111,6 +121,41 @@ def element_polygons(element):
     return join_rings(groups["outer"]), join_rings(groups["inner"])
 
 
+def join_coastlines(lines):
+    """把頭尾相接的海岸線接成長線;方向不變(OSM 規定水在前進方向的右側)。"""
+    chains = [list(line) for line in lines if len(line) > 1]
+    joined = True
+    while joined:
+        joined = False
+        for a in chains:
+            b = next((c for c in chains if c is not a and c[0] == a[-1]), None)
+            if b:
+                a += b[1:]
+                chains = [c for c in chains if c is not b]
+                joined = True
+                break
+    return chains
+
+
+def sea_polygon(chain, width, height):
+    """海岸線(像素座標,y 向下)右側的海面:從線尾沿外框順時針走回線頭。"""
+    if chain[0] == chain[-1]:
+        return chain
+    xs, ys = [p[0] for p in chain] + [0, width], [p[1] for p in chain] + [0, height]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = x1 - x0, y1 - y0
+
+    def along(point):  # 外框上最近的點,以左上角起順時針的距離表示
+        x, y = point[0] - x0, point[1] - y0
+        return min((y, x), (w - x, w + y), (h - y, w + h + w - x), (x, 2 * w + h + h - y))[1]
+
+    start, end = along(chain[-1]), along(chain[0])
+    end += 0 if end >= start else 2 * (w + h)
+    corners = [(0, (x0, y0)), (w, (x1, y0)), (w + h, (x1, y1)), (2 * w + h, (x0, y1))]
+    corners += [(s + 2 * (w + h), p) for s, p in corners]
+    return chain + [p for s, p in corners if start < s < end]
+
+
 def load_font(size):
     from PIL import ImageFont
     for path in FONT_FILES:
@@ -119,7 +164,7 @@ def load_font(size):
     return ImageFont.load_default()
 
 
-def draw_map(elements, anchor, window, scale, cut):
+def draw_map(elements, anchor, window, scale, cut, open_coast=False):
     from PIL import Image, ImageDraw
 
     lat0, lon0, anchor_x, anchor_z = anchor
@@ -166,9 +211,12 @@ def draw_map(elements, anchor, window, scale, cut):
                 or t.get("leisure") in ("park", "garden", "golf_course", "nature_reserve", "pitch")), GREEN)
     fill(select(lambda t: t.get("natural") == "water"), WATER)
     # 感潮河段(如淡水河下游)在 OSM 是一條繞過兩岸的海岸線;頭尾在河口相連就是河面。
-    # 只適用於河口兩岸在同一條線上的情況,一般開闊海岸要另外處理。
-    for element in select(lambda t: t.get("natural") == "coastline"):
-        draw.polygon([pixel((p["lat"], p["lon"])) for p in element["geometry"]], fill=WATER)
+    # 只適用於河口兩岸在同一條線上的情況,一般開闊海岸要用 open_coast。
+    coastlines = [[(p["lat"], p["lon"]) for p in e["geometry"] if p]
+                  for e in select(lambda t: t.get("natural") == "coastline")]
+    for line_points in join_coastlines(coastlines) if open_coast else coastlines:
+        points = [pixel(p) for p in line_points]
+        draw.polygon(sea_polygon(points, *image.size) if open_coast else points, fill=WATER)
     fill(select(lambda t: t.get("natural") == "wetland"), WETLAND)
     for element in select(lambda t: "waterway" in t and t.get("tunnel") is None):
         line(element, WATER, 8.0 if element["tags"]["waterway"] in ("river", "canal") else 3.0)
@@ -238,6 +286,7 @@ def main():
                     metavar=("X小", "Z小", "X大", "Z大"), help="底圖涵蓋的世界範圍")
     ap.add_argument("--cut", type=float, nargs=4, metavar=("X小", "Z小", "X大", "Z大"),
                     help="這個世界範圍留透明,露出原本的底圖")
+    ap.add_argument("--open-coast", action="store_true", help="範圍內是開闊海岸:海岸線靠海的一側到圖邊都畫成海面")
     ap.add_argument("--scale", type=float, default=1.0, help="公尺/像素(預設 1)")
     ap.add_argument("--out-name", required=True, help="輸出檔名(存到 textures/)")
     ap.add_argument("--api-url", default=DEFAULT_API_URL)
@@ -248,7 +297,7 @@ def main():
     data = fetch_overpass(build_query(*args.bbox, 120), args.api_url, args.cache_dir,
                           not args.no_cache, 150)
     print(f"# OSM 物件 {len(data['elements'])} 個", file=sys.stderr)
-    image = draw_map(data["elements"], args.anchor, args.window, args.scale, args.cut)
+    image = draw_map(data["elements"], args.anchor, args.window, args.scale, args.cut, args.open_coast)
     path = os.path.join("textures", args.out_name)
     image.save(path, optimize=True)
     print(f"# 已存 {path}({image.width}x{image.height} px,{os.path.getsize(path) / 1e6:.1f} MB)",
