@@ -182,11 +182,16 @@ def wharf_house():
     for s in np.linspace(a + 1, b - 1, 5):
         tube(rows, s, [(5.6, 0.0), (5.55, 4.2), (5.9, 5.1), (6.8, 5.75), (8.2, 5.9), (9.7, 5.45)], 0.0, -1)
     rows.append("#止衝擋")
-    s = line.LENGTH - 0.6
+    s, out = line.LENGTH - 1.8, 3.2                              # 線形只到軌道終點,先在終點內搭好,再整組沿軌道往外移,列車開到底才不會穿過去;回程軌道比去程多伸出約 0.7 公尺
+    stops = []
     for u in (0.0, gap(s)):
-        bar(rows, s - 0.25, s + 0.25, u, u, 2.6, 0.75, 0.55, "沿線/黃黑緣石.png", "0 0 0 2 8 3")
+        bar(stops, s - 0.25, s + 0.25, u, u, 2.6, 0.75, 0.55, "沿線/黃黑緣石.png", "0 0 0 2 8 3")
         for k in (-0.85, 0.85):
-            bar(rows, s - 0.2, s + 1.6, u + k, u + k, 0.25, 0.1, 0.7, "沿線/月台警戒線.png", PLAIN)
+            bar(stops, s - 0.2, s + 1.6, u + k, u + k, 0.25, 0.1, 0.7, "沿線/月台警戒線.png", PLAIN)
+    along = np.subtract(off(line.LENGTH, 0.0), off(line.LENGTH - 2.0, 0.0)) / 2.0 * out
+    for row in stops:
+        kind, x, y, z, rest = row.split(" ", 4)
+        rows.append("%s %.2f %s %.2f %s" % (kind, float(x) + along[0], y, float(z) + along[1], rest))
     return rows
 
 
