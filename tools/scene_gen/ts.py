@@ -1,0 +1,541 @@
+"""scene_淡海1904.txt:淡海輕軌二期(淡水漁人碼頭站到淡水站)走在 1904 年的淡水。獨立主場景。
+
+原則:軌道照現況計畫,地勢與景觀依 1904 年臺灣堡圖,軌道在水上就架橋(見 docs/淡海二期1904復原紀錄.md)。
+線形在 ts.json(ts_fit.py);河岸、街區、道路在 docs/淡海二期1904描線座標.json,地面標高在 docs/淡海二期1904地形高度.json。
+車站沿用藍海線的平面車站(bc_sta.py);房屋與景點先用方塊佔位。依計畫為無架空線,不立電桿。
+用法: venv/Scripts/python.exe tools/scene_gen/ts.py(要讀 scene.txt,需要 OpenGL)     場景高度 = 標高 - 6.5
+"""
+import functools
+import json
+import math
+import sys
+
+import numpy as np
+from scipy.ndimage import distance_transform_edt, gaussian_filter1d
+from scipy.spatial import cKDTree
+
+import bc
+import dh as green
+import ts_mrt
+from dh import PLAIN, STEEL, WALL
+
+SP, SEA, ZERO = green.SP, bc.SEA, green.ground.ZERO
+NAME = "淡海1904"
+MAIN = "scene_%s.txt" % NAME
+OLD = json.load(open("docs/淡海二期1904描線座標.json", encoding="utf-8"))
+LAND = json.load(open("docs/淡海二期1904地形高度.json", encoding="utf-8"))
+CELL = 10.0
+GRID_X, GRID_Z = np.arange(6500.0, 10701.0, CELL), np.arange(10500.0, 14001.0, CELL)
+REACH = 900.0                                    # 離軌道多遠以內才畫
+RAIL_LOW, RAIL_BRIDGE = 3.6, 4.0                 # 陸上軌面最低標高、水上橋的軌面標高(估計)
+WATERSIDE = 7.0                                  # 軌道離水邊不到這個距離就架橋
+CROSSOVERS = ((165.0, 193.0, 40.0), (1501.0, 1529.0, 40.0))      # (起, 訖, 道岔半徑),位置依定線圖:淡水站外、觀潮廣場到紅毛城間
+# 沙崙海岸在堡圖描線範圍以北的延伸(估計)
+COAST = [(10560, 14300), (10520, 13800), (10480, 13500), (10400, 13250), (10300, 12960)]
+# 電子地圖的標高點(X, Z, 標高):低地沒有 1904 年的高程,用現代標高
+SPOTS = json.load(open(SP + "/ts_spots.json", encoding="utf-8"))["spots"]
+# 中正路路面標高的上限:(里程, 標高),依電子地圖標高點;山腳的等高線離路太近,內插會偏高
+STREET = ((1100, 3.4), (1535, 4.3), (1950, 3.4))
+SKY, SKY_CHANGE = "skydome 天空_淡海1904_%s.jpg", (1115.0, 2192.0)      # ts_sky.py 的三張天空圖;在觀潮廣場站、V24 站換
+MUD, PADDY, ROAD = "沿線/泥灘.png", "沿線/水田_1904.png", "沿線/泥路_1904.png"
+HOUSE, FARM, SIGHT = "沿線/方塊_街屋.png", "沿線/方塊_農家.png", "沿線/方塊_景點.png"
+
+# 1904 年已有的景點:(名稱, X, Z, 長, 寬, 高);位置依 docs/淡海輕軌二期與沿線古蹟調查.md,尺寸為估計
+SIGHTS = [("殼牌倉庫", 7168, 11070, 45, 18, 7), ("鄞山寺", 7010, 11431, 26, 18, 6), ("龍山寺", 7666, 11531, 26, 15, 6), ("福佑宮", 7876, 11560, 28, 13, 6),
+          ("偕醫館", 8019, 11725, 14, 9, 5), ("得忌利士洋行", 8177, 11818, 28, 14, 7), ("小白宮", 8253, 11979, 34, 16, 6), ("牛津學堂", 8429, 12192, 24, 12, 6),
+          ("馬偕故居", 8348, 12065, 20, 14, 5), ("海關碼頭倉庫", 8662, 12010, 34, 12, 6),
+          ("滬尾礮臺", 8949, 12560, 90, 70, 6)]
+
+
+# 已有實際造型的建築:檔名, X, Z, 匯入角度, 建物範圍(自身座標 x0 x1 z0 z1)。honmao.py 的模型,原點在建物中心地面
+MODELS = [("紅毛城", 8585.9, 12117.0, 16.0, (-15, 24, -15, 22)), ("領事官邸", 8528.8, 12116.5, 16.0, (-19, 19, -31, 20))]
+
+
+def model_gap(model, points):
+    """離建物範圍多遠,在裡面為 0"""
+    _, x, z, turn, (x0, x1, z0, z1) = model
+    c, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    q = np.atleast_2d(points) - (x, z)
+    a, b = q @ (c, n), q @ (-n, c)
+    return np.hypot(np.maximum(np.maximum(x0 - a, a - x1), 0), np.maximum(np.maximum(z0 - b, b - z1), 0))
+
+
+@functools.lru_cache(None)
+def model_level(index):
+    """建物地面的場景高度:範圍內真實地面的中位數"""
+    _, x, z, turn, (x0, x1, z0, z1) = MODELS[index]
+    c, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    a, b = (v.ravel() for v in np.meshgrid(np.linspace(x0, x1, 8), np.linspace(z0, z1, 8)))
+    found = natural(np.c_[x + a * c - b * n, z + a * n + b * c]) - ZERO
+    print(MODELS[index][0], "範圍內地面標高 %.1f 到 %.1f" % (found.min() + ZERO, found.max() + ZERO))
+    return float(np.median(found))
+
+
+# 淡江大橋沿用淡海輕軌場景的模型(世界座標,直接匯入);路面各塊的 (X, Z, 高度)
+BRIDGE = [line.split() for line in open("淡江大橋.txt", encoding="utf-8") if line.startswith("building")]
+DECKS = np.array([[t[1], t[3], t[2]] for t in BRIDGE if "_車道" in t[10] or "_步道" in t[10]], float)
+BRIDGE_TREE = cKDTree(np.array([[t[1], t[3]] for t in BRIDGE], float))
+
+
+# --- 水陸分界 ---
+def arr(points):
+    return np.array(points, float)
+
+
+def paths(name):
+    """描線資料裡的折線;只有一條時檔案裡沒有外層的清單"""
+    found = OLD[name]
+    return [found] if isinstance(found[0][0], (int, float)) else found
+
+
+SHORE = np.vstack([arr(COAST), arr(OLD["河岸"]), arr(OLD["淡水驛一帶河岸"])])
+RING = np.vstack([SHORE, [(6000, 9500), (12500, 9500), (12500, 14300)]])
+SHORE_TREE = cKDTree(bc.straight(SHORE, 1.0))
+
+
+def away(points):
+    """離水邊的距離,陸地為正"""
+    points = np.atleast_2d(arr(points))
+    return np.where(bc.inside(RING, points), -1, 1) * SHORE_TREE.query(points)[0]
+
+
+def inside(name, points):
+    result = np.zeros(len(points), bool)
+    for ring in paths(name):
+        result |= bc.inside(ring, points)
+    return result
+
+
+# --- 地面標高(還沒配合軌道整平) ---
+def natural(points):
+    x, z = points.T
+    h, x0, z0, step = arr(LAND["h"]), LAND["x0"], LAND["z0"], LAND["格距"]
+    x1, z1 = x0 + step * (h.shape[1] - 1), z0 + step * (h.shape[0] - 1)
+    now = np.zeros(len(points))
+    for name, low, high in (("dh_dem", -1e9, 9150), ("bc_dem", 9150, 1e9)):
+        dem = json.load(open(SP + "/%s.json" % name, encoding="utf-8"))
+        part = (x >= low) & (x < high)
+        now[part] = green.bilinear(dem["x"][0], dem["z"][0], dem["x"][1] - dem["x"][0], arr(dem["h"]), x[part], z[part])
+    edge = np.minimum.reduce([x - x0, x1 - x, z - z0, z1 - z])
+    weight = bc.ease(edge, 0, 80)
+    d = away(points)
+    old = np.where(d > 0, np.maximum(green.bilinear(x0, z0, step, h, x, z), 1.5), 1.5)
+    height = np.maximum(now * (1 - weight) + old * weight, 1.5)
+    # 低地依標高點修正,越近越準;10 公尺以上仍照等高線
+    spots = arr(SPOTS)
+    if len(points) != len(spots) or not np.allclose(points, spots[:, :2]):
+        miss = spots[:, 2] - natural(spots[:, :2])
+        miss[natural(spots[:, :2]) > 13] = 0
+        k = np.exp(-((x[:, None] - spots[:, 0]) ** 2 + (z[:, None] - spots[:, 1]) ** 2) / (2 * 110.0 ** 2))
+        height = height + (k * miss).sum(1) / (k.sum(1) + 0.12) * (1 - bc.ease(height, 9.5, 14))
+    return np.where(d > 0, np.minimum(np.maximum(height, 1.5), np.maximum(d * 0.34, 0.2)), np.maximum(d * 0.22, -2.5))
+
+
+def streams():
+    for path in paths("溪"):
+        path = bc.dense(path, 4.0)
+        if away(path).max() > 0:
+            yield path
+
+
+# --- 軌道 ---
+def spans(mask, step, join, grow):
+    """mask 為真的里程範圍,相隔不到 join 的併成一段,兩端各加長 grow"""
+    result = []
+    for s in np.flatnonzero(mask) * step:
+        if result and s - result[-1][1] <= join:
+            result[-1][1] = s
+        else:
+            result.append([s, s])
+    return [(max(a - grow, 0.0), b + grow) for a, b in result]
+
+
+def setup():
+    m = bc.load("dh")
+    data = json.load(open(SP + "/ts.json", encoding="utf-8"))
+    m.D = data
+    m.OUT, m.IN = m.trace(data["out"]), m.trace(data["in"])
+    m.LENGTH = m.OUT[-1, 0]
+    m.OUT_TREE, m.IN_TREE = cKDTree(m.OUT[:, 1:3]), cKDTree(m.IN[:, 1:3])
+    m.STATIONS, m.DETAILED = [], {}
+    for ref, name, x, z, size in data["stations"]:
+        s = float(m.OUT[m.OUT_TREE.query((x, z))[1], 0])
+        s = min(max(s, size / 2 + 7), m.LENGTH - size / 2 - 7)
+        m.STATIONS.append((ref, name, s))
+        m.DETAILED[ref] = (s - size / 2, s + size / 2)
+    fine = np.arange(0, m.LENGTH, 2.0)
+    rails = [np.array([m.off(s, u(s)) for s in fine]) for u in (lambda s: 0.0, m.gap)]
+    near = np.minimum(*[away(p) for p in rails]) < WATERSIDE
+    for path in streams():                                       # 跨過溪流也架橋
+        near |= np.minimum(*[cKDTree(path).query(p)[0] for p in rails]) < 5
+    m.BRIDGES = spans(near, 2.0, 45.0, 6.0)
+    m.BRIDGES = [(a, min(b, m.LENGTH)) for a, b in m.BRIDGES]
+    for p, q in m.DETAILED.values():                             # 橋的欄杆不進月台
+        m.BRIDGES = [(a, p - 1) if a < p < b < q else (q + 1, b) if p < a < q < b else (a, b) for a, b in m.BRIDGES]
+    ground = natural((rails[0] + rails[1]) / 2)
+    street = arr(STREET)
+    part = (fine >= street[0, 0]) & (fine <= street[-1, 0])
+    ground[part] = np.minimum(ground[part], np.interp(fine[part], *street.T))
+    target = np.maximum(ground + 0.25, RAIL_LOW)
+    for a, b in m.BRIDGES:
+        part = (fine >= a) & (fine <= b)
+        target[part] = np.maximum(target[part], RAIL_BRIDGE) if away(rails[0][part]).min() < WATERSIDE else target[part]
+    smooth = gaussian_filter1d(target, 22, mode="nearest")
+    for a, b in m.DETAILED.values():                             # 車站保持水平
+        keep = 1 - bc.ease(np.maximum(a - 6 - fine, fine - b - 6), 0, 45)
+        smooth = smooth * (1 - keep) + smooth[(fine >= a) & (fine <= b)].mean() * keep
+    m.KNOTS = np.append(np.arange(0, m.LENGTH - m.KNOT / 2, m.KNOT), m.LENGTH)
+    m.HEIGHT = np.interp(m.KNOTS, fine, smooth) - ZERO
+    for a, b, _ in CROSSOVERS:                                   # 交叉軌整組同一坡度
+        ends = [np.searchsorted(m.KNOTS, a, "right") - 1, np.searchsorted(m.KNOTS, b)]
+        m.HEIGHT[ends[0]:ends[1] + 1] = m.HEIGHT[ends[0]:ends[1] + 1].mean()
+    m.LAND = m.HEIGHT
+    m.LEVEL_JUNCTIONS, m.CROSSWALKS, m.SOIL, m.SLAB, m.NOISE_WALLS = (), (), (), tuple(m.BRIDGES), ()
+    m.GROUND_END, m.SHARED_END, m.EQUIPMENT = -100.0, -1.0, (-9.0, -8.0)
+    m.LEVEL_BREAKS = sorted({float(k) for pair in m.SLAB + tuple(m.DETAILED.values()) for k in pair})
+    m.lift = lambda s: 0.0
+    return m
+
+
+line = setup()
+
+
+def bridged(s, more=0.0):
+    return any(a - more <= s <= b + more for a, b in line.BRIDGES)
+
+
+def track_distance(points):
+    """離兩條軌道中心較近者的距離,與最近處的里程"""
+    d, i = line.OUT_TREE.query(points)
+    return np.minimum(d, line.IN_TREE.query(points)[0]), line.OUT[i, 0]
+
+
+# --- 地形 ---
+@functools.lru_cache(None)
+def metro():
+    """捷運淡水站與站外的軌道"""
+    return ts_mrt.Station(green, line.OUT_TREE, REACH)
+
+
+@functools.lru_cache(1)
+def heights():
+    gx, gz = np.meshgrid(GRID_X, GRID_Z)
+    flat = np.c_[gx.ravel(), gz.ravel()]
+    height, edge = natural(flat), away(flat)
+    for path in streams():
+        d = cKDTree(path).query(flat)[0]
+        height = np.where((d < 12) & (edge > 0), height - 1.8 * (1 - bc.ease(d, 5, 12)), height)
+    height -= ZERO
+    d, s = track_distance(flat)
+    rail = np.interp(s, line.KNOTS, line.HEIGHT)
+    over = np.array([bridged(k, 4) for k in s])
+    for x, z, y in DECKS[DECKS[:, 1] > 12400]:                   # 大橋的引道:地面讓到路面下,往外緩升
+        near = np.hypot(flat[:, 0] - x, flat[:, 1] - z)
+        part = near < 50
+        height[part] = np.minimum(height[part], y - 0.45 + 0.35 * np.maximum(near[part] - 16, 0))
+    height = metro().grade(flat, height, bc.ease)
+    for i, model in enumerate(MODELS):                           # 建物坐在平台上,外圍接回原坡面
+        w = 1 - bc.ease(model_gap(model, flat), 9, 26)
+        near = np.minimum.reduce([model_gap(m, flat) for m in MODELS]) >= model_gap(model, flat)
+        w = np.where(near, w, 0)
+        height = height * (1 - w) + (model_level(i) - 0.05) * w
+    # 捷運站區與輕軌之間只有約 10 公尺,站區那側的輕軌路基收窄,免得把站區壓低
+    weight = np.where(over | (edge <= 0), 0, 1 - bc.ease(d, 14, np.where(metro().pad(flat) < 30, 20, 36)))
+    height = height * (1 - weight) + (rail - 0.25) * weight
+    height = np.where(over & (d < 16), np.minimum(height, rail - 1.9), height)       # 橋下留空
+    height = np.where(edge <= 0, np.minimum(height, SEA - 0.05), height)
+    shape = lambda v: v.reshape(gx.shape)
+    return shape(height), shape((d < REACH) & (edge > -45)), shape(edge)
+
+
+def level(points):
+    points = np.atleast_2d(arr(points))
+    return green.bilinear(GRID_X[0], GRID_Z[0], CELL, heights()[0], points[:, 0], points[:, 1])
+
+
+def textures():
+    noise = np.random.default_rng(4)
+    save = lambda image, path: green.Image.fromarray(np.clip(image, 0, 255).astype("uint8")).save("textures/" + path)
+    grain = lambda size: noise.normal(0, 5, (size, size, 1))
+    image = np.full((256, 256, 3), (118, 146, 78.0)) + grain(256)
+    image[::9] -= 12
+    image[:7] = image[:, :7] = (134, 118, 84)                    # 田埂
+    save(image, PADDY)
+    save(np.full((128, 128, 3), (168, 146, 112.0)) + grain(128) * 1.6, ROAD)
+    for path, color in ((HOUSE, (176, 104, 82.0)), (FARM, (176, 150, 112.0)), (SIGHT, (232, 206, 120.0))):
+        image = np.full((64, 64, 3), color) + grain(64) * 0.5
+        image[:2] = image[-2:] = image[:, :2] = image[:, -2:] = arr(color) * 0.72
+        save(image, path)
+
+
+def terrain():
+    height, show, edge = heights()
+    gx, gz = np.meshgrid(GRID_X, GRID_Z)
+    flat = np.c_[gx.ravel(), gz.ravel()]
+    shape = lambda v: v.reshape(gx.shape)
+    near = shape(track_distance(flat)[0])
+    slope = np.hypot(*np.gradient(height, CELL))
+    town, dune, paddy = (shape(inside(name, flat)) & (edge > 6) for name in ("街區", "沙丘", "水田"))
+    mud = edge <= 6
+    town |= shape(metro().pad(flat) < 6) & ~mud
+    paddy &= ~town & ~dune & (slope < 0.08) & (near > 14)
+    town &= ~dune
+    wood = (slope > 0.2) & ~(town | dune | paddy | mud) & (near > 24)
+    grass = ~(town | dune | paddy | mud | wood)
+    rows = ["#%s 沿線坡面(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME]
+    layers = (("樹林", wood, -0.3, "沿線/樹冠.png", 32), ("草地", grass, -0.12, "沿線/草地.png", 16), ("水田", paddy, -0.06, PADDY, 24),
+              ("街區", town, 0, "沿線/市區地面.png", 16), ("沙丘", dune, 0.03, "沿線/沙灘.png", 24), ("泥灘", mud, 0.05, MUD, 24))
+    for name, mask, up, texture, size in layers:
+        mask = show & green.grow(mask)
+        js, xs = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
+        part = np.s_[js[0]:js[-1] + 1, xs[0]:xs[-1] + 1]
+        path = "地形_%s_%s.txt" % (NAME, name)
+        green.write(path, ["#坡面高度(公尺),由 tools/scene_gen/ts.py 產生;山坡依國土測繪中心等高線,河岸依 1904 年臺灣堡圖", "%g" % CELL]
+                    + [" ".join("%.2f" % v if q else "-" for v, q in zip(*row)) for row in zip(height[part], mask[part])])
+        rows.append("terrain %s %g %g %g %s %d" % (path, GRID_X[xs[0]], up, GRID_Z[js[0]], texture, size))
+    green.write("地形_%s.txt" % NAME, rows)
+    return dict(樹林=wood, 草地=grass, 水田=paddy, 街區=town, 沙丘=dune, 泥灘=mud)
+
+
+def river():
+    rows, size = ["#淡水河河面(世界座標子場景),由 tools/scene_gen/ts.py 產生;高度為平均海平面"], 80.0
+    for x in np.arange(6300, 11500, size):
+        for z in np.arange(10100, 14300, size):
+            q = np.array([(x + a * size, z + b * size) for a in np.linspace(0, 1, 5) for b in np.linspace(0, 1, 5)])
+            if track_distance(q)[0].min() < 1100 and away(q).min() < 0:
+                rows.append("building %.0f %.2f %.0f 0 0 0 %g %g 0.4 沿線/河口水面.png 0 0 0 2 8 6" % (x + size / 2, SEA - 0.4, z + size / 2, size, size))
+    green.write("河面_%s.txt" % NAME, rows)
+
+
+# --- 橋與道床 ---
+def structures():
+    bar, gap, yt, off = line.bar, line.gap, line.yt, line.off
+    slab, bed, deck, pier, rail = [], [], [], [], []
+    for a, b in line.pieces(0.0, line.LENGTH):
+        ga, gb, middle = gap(a), gap(b), (a + b) / 2
+        if bridged(middle):
+            wide = max(ga, gb) + 5.6
+            bar(deck, a, b, ga / 2, gb / 2, wide, -0.7, 0.7)
+            bar(deck, a, b, ga / 2, gb / 2, wide * 0.62, -1.5, 0.8)
+            for side in (-1, 1):
+                u = [(g if side > 0 else 0) + side * 2.62 for g in (ga, gb)]
+                bar(deck, a, b, *u, 0.3, 0.0, 0.3)
+                for y in (0.6, 0.95):
+                    bar(rail, a, b, *u, 0.05, y, 0.05, STEEL, PLAIN)
+                for s in np.arange(math.ceil(a / 2.5) * 2.5, b, 2.5):
+                    v = float(np.interp(s, (a, b), u))
+                    bar(rail, s - 0.03, s + 0.03, v, v, 0.06, 0.3, 0.7, STEEL, PLAIN)
+        else:
+            for u, v in ((0, 0), (ga, gb)):
+                bar(slab, a, b, u, v, 2.9, -0.7, 0.72)
+        for u, v in ((0, 0), (ga, gb)):
+            bar(bed, a, b, u, v, 2.86, 0.03, 0.095, line.level_bed(middle), "0 0 0 2 4 %.2f" % (3 * (b - a) / 2.8))
+    for a, b, _ in CROSSOVERS:                                   # 交叉軌兩軌之間鋪平
+        for p, q in line.pieces(a - 3, b + 3):
+            bar(bed, p, q, gap(p) / 2, gap(q) / 2, gap(p) - 2.4, 0.02, 0.095)
+    for a, b in line.BRIDGES:
+        ends = [s for s in (a, b) if 1 < s < line.LENGTH - 1]
+        count = max(1, round((b - a) / 20))
+        for s in np.linspace(a, b, count + 1)[1:-1]:
+            low = min(float(level(off(s, gap(s) / 2))[0]), SEA) - 1.5
+            for u in (0.0, gap(s)):                              # 每軌下方一根柱,上面一道帽梁
+                bar(pier, s - 0.5, s + 0.5, u, u, 1.0, 0, yt(s) - 2.1 - low, ground_y=low)
+            bar(pier, s - 0.6, s + 0.6, gap(s) / 2, gap(s) / 2, gap(s) + 2.6, -2.2, 0.75)
+        for s in ends:                                           # 橋台
+            low = float(level(off(s, gap(s) / 2))[0]) - 2.0
+            bar(pier, max(s - 0.8, 0), min(s + 0.8, line.LENGTH), gap(s) / 2, gap(s) / 2, gap(s) + 6.0, 0, yt(s) - 0.05 - low, ground_y=low)
+    rows = ["#%s 的軌道版、道床與水上橋(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME, "#線形:東段依 2020 年官方定線圖,西段依中正路中央(© OpenStreetMap contributors, ODbL);橋的樣式與高度是估計"]
+    for title, part in (("軌道版", slab), ("道床", bed), ("橋面", deck), ("橋墩", pier), ("欄杆", rail)):
+        rows += ["#" + title] + part
+    green.write("軌道結構_%s.txt" % NAME, rows)
+
+
+# --- 方塊佔位的房屋、景點與泥土路 ---
+def block(p, ry, wide, deep, high, texture):
+    """底面埋進坡面的長方塊;ry 是長邊(wide)的方向角,由 +X 往 +Z 量"""
+    d, n = np.array((math.cos(ry), math.sin(ry))), np.array((-math.sin(ry), math.cos(ry)))
+    foot = level([p + d * a * wide / 2 + n * b * deep / 2 for a in (-1, 0, 1) for b in (-1, 0, 1)])
+    low = float(foot.min()) - 0.5
+    return "building %.2f %.2f %.2f 0 %.2f 0 %.2f %.2f %.2f %s 0 0 0 2 4 3" % (p[0], low, p[1], -math.degrees(ry), wide, deep, float(foot.max()) + high - low, texture)
+
+
+def blocks():
+    rng = np.random.default_rng(1904)
+    sights, taken, houses, farms, roads = [], [], [], [], []
+
+    def free(p, radius, clear=4.5):
+        d = track_distance(p[None])[0][0]
+        if BRIDGE_TREE.query(p)[0] < radius + 12 or metro().away(p)[0] < radius + 8 or min(model_gap(m, p)[0] for m in MODELS) < radius + 3:
+            return False
+        return d > radius + clear and d < REACH - 60 and away(p)[0] > radius + 1 and all(math.hypot(*(p - q)) > radius + r for q, r in taken)
+    for name, x, z, wide, deep, high in SIGHTS:
+        p = arr((x, z))
+        i = line.OUT_TREE.query(p)[1]
+        if track_distance(p[None])[0][0] > REACH:
+            print("離軌道太遠不放:", name)
+            continue
+        sights.append("#" + name)
+        sights.append(block(p, line.OUT[i, 3], wide, deep, high, SIGHT))
+        taken.append((p, math.hypot(wide, deep) / 2))
+        print(name, "離軌道 %.0f" % track_distance(p[None])[0][0], "地面標高 %.0f" % (level(p)[0] + ZERO))
+    for key in ("滬尾街道路", "淡水驛一帶道路", "西段道路"):
+        for path in paths(key):
+            path = bc.dense(path, 7.0)
+            turn = np.gradient(path, axis=0)
+            length = np.hypot(*turn.T)
+            if len(path) < 3 or length.min() < 1e-6:
+                continue
+            turn /= length[:, None]
+            for p, q in zip(path, path[1:]):
+                if track_distance(((p + q) / 2)[None])[0][0] < REACH - 60 and away([p, q]).min() > 2 and metro().pad([p, q]).min() > 2 and min(model_gap(m, [p, q]).min() for m in MODELS) > 2.5:
+                    ya, yb = level([p, q]) - 0.4
+                    line.beam(roads, p, q, ya, yb, 3.6, 0.5, ROAD, "0 0 0 2 4 5")
+            for row in (0, 1):                                   # 臨街一排、後面再一排
+                for p, d in zip(path, turn):
+                    for side in (-1, 1):
+                        wide, deep = rng.uniform(5.2, 6.8), rng.uniform(9, 13)
+                        q = p + np.array((-d[1], d[0])) * side * (2.4 + deep / 2 + row * 14.5)
+                        if inside("街區", q[None])[0] and free(q, 3.3, 5.0):
+                            houses.append(block(q, math.atan2(d[1], d[0]), wide, deep, rng.uniform(3.6, 6.4), HOUSE))
+                            taken.append((q, 2.9))
+    for ring in paths("農家"):
+        ring = arr(ring)
+        for _ in range(60):
+            q = rng.uniform(ring.min(0), ring.max(0))
+            if bc.inside(ring, q[None])[0] and free(q, 9):
+                farms.append(block(q, rng.uniform(0, math.pi), rng.uniform(12, 18), rng.uniform(6, 8), rng.uniform(3.2, 4.2), FARM))
+                taken.append((q, 9))
+    print("街屋", len(houses), "農家", len(farms), "道路段", len(roads))
+    green.write("方塊_%s.txt" % NAME, ["#%s 的房屋與景點,先用方塊佔位(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME, "#位置:街區、道路與農家依 1904 年臺灣堡圖;個別房屋是示意",
+                                     "#泥土路"] + roads + ["#街屋"] + houses + ["#農家"] + farms + ["#景點"] + sights)
+
+
+# --- 車站 ---
+# 站名括號裡的舊地名:堡圖上離站最近的地名;漁人碼頭站附近沒有地名,依地貌取
+OLD_NAMES = {"V21": "淡水驛", "V22": "滬尾街", "V23": "領事館", "V24": "油車口", "V25": "竹仔林", "V26A": "中崙", "V26": "沙丘"}
+
+
+def sign(ref, name):
+    """站名牌貼圖,字數多時縮小;檔名「站名看板單」供網頁版認出車站"""
+    image = green.Image.new("RGB", (1024, 64), (206, 36, 52))
+    draw = green.ImageDraw.Draw(image)
+    font = lambda size: green.ImageFont.truetype("C:/Windows/Fonts/msjhbd.ttc", size)
+    size = 38
+    while draw.textlength(name + "站", font=font(size)) > 400:
+        size -= 1
+    left = 256 - (64 + draw.textlength(name + "站", font=font(size))) / 2
+    for x in (left, left + 512):
+        draw.ellipse((x, 6, x + 52, 58), fill="white")
+        draw.text((x + 26, 32), ref, (206, 36, 52), font=font(20 if len(ref) > 3 else 22), anchor="mm")
+        draw.text((x + 64, 32), name + "站", "white", font=font(size), anchor="lm")
+    image.save("textures/沿線/%s站看板單.png" % name)
+    return "沿線/%s站看板單.png" % name
+
+
+def totem(ref, name):
+    """直式站名柱:站號圓圈、直書站名,舊地名用較小的字"""
+    image = green.Image.new("RGB", (128, 1024), (62, 65, 74))
+    draw = green.ImageDraw.Draw(image)
+    font = lambda size: green.ImageFont.truetype("C:/Windows/Fonts/msjhbd.ttc", size)
+    draw.rectangle((0, 0, 127, 190), fill=(200, 36, 48))
+    draw.rectangle((8, 8, 119, 182), fill="white")
+    for x in (28, 54, 80):                                       # 三道斜線
+        draw.polygon([(x, 130), (x + 14, 130), (x + 30, 62), (x + 16, 62)], fill=(0, 128, 128))
+    draw.ellipse((24, 205, 104, 285), fill="white")
+    draw.text((64, 245), ref, (206, 36, 52), font=font(28 if len(ref) > 3 else 34), anchor="mm")
+    now, old = name.rstrip("）").split("（")
+    rows = [(now, 40)] if now.startswith("V") else [(c, 60) for c in now]
+    rows += [("站", 60), ("︵", 44)] + [(c, 48) for c in old] + [("︶", 44)]
+    scale = min(1, 700 / sum(size * 1.14 for _, size in rows))
+    y = 305
+    for text, size in rows:
+        size *= scale
+        draw.text((64, y + size * 0.57), text, "white", font=font(int(size)), anchor="mm")
+        y += size * 1.14
+    image.save("textures/沿線/%s站名柱.png" % name)
+    return "沿線/%s站名柱.png" % name
+
+
+def clear_glass():
+    """透明玻璃側牆:引擎只分全透與不透,所以只留細框,其餘全透"""
+    image = green.Image.new("RGBA", (512, 256), (226, 240, 242, 0))
+    draw = green.ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 5, 255), fill=(236, 240, 240, 255))
+    image.save("textures/沿線/輕軌玻璃_透明.png")
+    return "沿線/輕軌玻璃_透明.png"
+
+
+def stations():
+    bc.line = line                                               # bc_sta.py 的零件改用這條線
+    import bc_sta
+    line.sign, bc_sta.sta.totem_texture = sign, totem            # 用這條線自己的站名,不改淡海線共用的貼圖
+    rows = ["#%s 的七座車站(世界座標子場景),由 tools/scene_gen/ts.py 產生;沿用藍海線的平面車站,位置東段依定線圖,V24 以西是推定" % NAME]
+    for ref, name, s in line.STATIONS:
+        a, b = line.DETAILED[ref]
+        title = "%s（%s）" % ("輕軌淡水" if ref == "V21" else name, OLD_NAMES[ref])
+        part = bc_sta.side_station(ref, title) if ref == "V21" else bc_sta.island(ref, title, -1 if ref == "V26" else 1, max(5, round((b - a) / 10)))
+        rows += [row.replace(bc_sta.GLASS, clear_glass()) for row in part] if ref == "V22" else part      # 滬尾街站的側牆看得到河
+        print(ref, name, "里程 %.0f" % s, "軌面標高 %.2f" % (line.yt(s) + ZERO), "兩軌相距 %.1f" % line.gap(s), "在橋上" if bridged(s) else "")
+    green.write("輕軌站_%s.txt" % NAME, rows)
+
+
+# --- 小地圖底圖與主場景 ---
+def base_map(layers):
+    """每像素 2 公尺,上北左西"""
+    colors = dict(樹林=(150, 182, 128), 草地=(214, 222, 190), 水田=(190, 212, 160), 街區=(226, 204, 184), 沙丘=(236, 222, 180), 泥灘=(196, 184, 160))
+    edge = heights()[2]
+    image = np.full((*edge.shape, 3), (214, 222, 190), float)
+    for name, mask in layers.items():
+        image[mask] = colors[name]
+    image = green.Image.fromarray(image[::-1, ::-1].astype("uint8")).resize((edge.shape[1] * 5, edge.shape[0] * 5), green.Image.BICUBIC)
+    draw = green.ImageDraw.Draw(image)
+    left, top = GRID_X[-1] + CELL / 2, GRID_Z[-1] + CELL / 2
+    pixel = lambda points: [((left - x) / 2, (top - z) / 2) for x, z in points]
+    draw.polygon(pixel(RING), fill=(170, 201, 222), outline=(70, 110, 140))
+    for key in ("滬尾街道路", "淡水驛一帶道路", "西段道路"):
+        for path in paths(key):
+            draw.line(pixel(path), fill=(150, 120, 90), width=2)
+    for path in paths("溪"):
+        draw.line(pixel(path), fill=(120, 165, 200), width=2)
+    image.save("textures/map_%s.png" % NAME)
+    return (GRID_X[0] + GRID_X[-1]) / 2, (GRID_Z[0] + GRID_Z[-1]) / 2
+
+
+def scene(center):
+    crossing = [[], []]
+    for item in CROSSOVERS:
+        line.CROSSOVER = item
+        for k, part in enumerate(line.crossover()[:2]):
+            crossing[k] += part
+    rows = ["#淡海輕軌二期(淡水漁人碼頭站到淡水站)走在 1904 年的淡水,由 tools/scene_gen/ts.py 產生(整個檔會被改寫)", "#線形依現況計畫,地勢、河岸、街區依 1904 年臺灣堡圖描繪,水上架橋;房屋與景點先用方塊佔位",
+            "#資料來源: © OpenStreetMap contributors (ODbL)、國土測繪中心等高線、新北市政府捷運工程局定線圖", "map map_%s.png %g %g 2" % (NAME, *center), "latlon 25.0657556 121.5181223",
+            "vehiclesound roll 行駛_滾動.wav 1", "vehiclesound motor 行駛_馬達.wav 1 220", "vehiclesound brake 行駛_煞車.wav 1",
+            "#平板車廂,同 scene_淡海輕軌.txt", "vehicle 7 2.65 0.35 0.6 1.8 0 1.85", SKY % "西"]
+    rows += ["import %s_%s.txt %s" % (name, NAME, green.ANCHOR) for name in ("地形", "河面", "軌道結構", "輕軌站", "方塊")]
+    rows += ["#淡江大橋:1904 年還不存在,和輕軌一樣是現代元素", "import 淡江大橋.txt %s" % green.ANCHOR]
+    rows += ["#紅毛城主堡與英國領事官邸"] + ["import %s.txt %.2f %.2f %.2f %g" % (name, x, model_level(i), z, turn) for i, (name, x, z, turn, _) in enumerate(MODELS)]
+    rows += ["#捷運淡水站:同樣是現代元素,站體與淡水線共用", metro().import_line(), "import 捷運淡水站外_%s.txt %s" % (NAME, green.ANCHOR)]
+    for title, way, marks in (("淡水漁人碼頭站往淡水站", "in", crossing[1]), ("淡水站往淡水漁人碼頭站", "out", crossing[0])):
+        change = zip(SKY_CHANGE, (("中", "西") if way == "out" else ("東", "中")))
+        begin, part = line.commands(line.D[way], line.on_main, 0.0, None, marks + [(k, SKY % name) for k, name in change])
+        rows += ["#" + title, begin, SKY % ("東" if way == "out" else "西")] + part
+    green.write(MAIN, rows)
+
+
+def main():
+    print("全長 %.1f" % line.LENGTH, "最大坡度 %.1f‰" % (np.abs(np.diff(line.HEIGHT) / np.diff(line.KNOTS)).max() * 1000),
+          "架橋", [(round(a), round(b)) for a, b in line.BRIDGES], "共 %.0f 公尺" % sum(b - a for a, b in line.BRIDGES))
+    textures()
+    layers = terrain()
+    river()
+    structures()
+    blocks()
+    stations()
+    green.write("捷運淡水站外_%s.txt" % NAME, ["#捷運淡水站外的高架與軌道(世界座標子場景),由 tools/scene_gen/ts_mrt.py 產生;只供觀看,不能行駛",
+                                           "#線形: © OpenStreetMap contributors (ODbL)"] + metro().rows(level) + metro().footing())
+    scene(base_map(layers))
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    main()
