@@ -695,6 +695,22 @@ tree 20 0 5 8
 
 ---
 
+## 授權
+
+程式碼、場景檔（`.txt`）、文件的文字，以及 `tools/make_sounds.py` 合成的音效，採 [MIT 授權](LICENSE)：可以自由使用、修改、散布與商用，只要保留著作權聲明與授權全文。
+
+以下項目**不在** MIT 授權範圍內：
+
+- **圖片：** `textures/`、`map/`、`docs/` 裡的圖檔。部分貼圖取自照片、線上地圖截圖、車站資訊圖或圖庫插畫，權利屬於各自的權利人；要散布或商用時，請換成自己的圖，或自行取得授權。
+- **OpenStreetMap 資料：** 場景檔、`tools/scene_gen/*.json` 與小地圖底圖中取自 OSM 的部分，© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，採 ODbL 授權。
+- **其他機構的資料：** 場景中參考國土測繪中心等來源的部分，依各來源的使用規定。
+- **岔軌聲：** `sounds/行駛_岔軌_電車.wav` 剪自 InspectorJ 的錄音，採 CC BY 4.0 授權，標示方式見 `sounds/標示.txt`。
+- **Three.js：** `web/vendor/` 採它自己的 MIT 授權，見 [three.LICENSE](web/vendor/three.LICENSE)。
+
+站名與標誌屬於各自的權利人。本專案是個人作品，與臺北捷運公司、新北捷運公司無關。
+
+---
+
 ## Support the Project! ❤️
 
 This project is a labor of love, and I'm incredibly grateful for your use and feedback. If you appreciate what I'm building and want to help keep it going, any contribution would be greatly appreciated!  Your support allows me to dedicate more time to development, bug fixes, and new features.
