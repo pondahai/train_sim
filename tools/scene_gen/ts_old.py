@@ -1,8 +1,10 @@
-"""1904 年淡水的四處歷史建築:產生獨立子場景 淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt、小白宮.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
+"""1904 年淡水的六處歷史建築:產生獨立子場景 淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt、小白宮.txt、馬偕故居.txt、滬尾偕醫館.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
 
 自身座標 +z 是正面(海關碼頭的 +z 朝陸地),原點在地面;匯入位置與角度在 ts.py 的 MODELS。
 平面輪廓取自 OSM(© OpenStreetMap contributors,ODbL)。洋行前棟的五開間磚拱、石砌山牆與後棟的九個磚拱依維基百科的文字說明;
 小白宮的拱數(正面 11、東西各 4)、三面迴廊、煙囪與抬高的地基依淡水古蹟博物館摺頁;
+馬偕故居的輪廓量自國土測繪中心正射影像,正面 9 拱、9 階石階、老虎窗與兩支煙囪依近年照片,側面拱數與後方讀書樓是推估;
+偕醫館的輪廓依 OSM,門面依近年照片,朝向與後棟是推估;
 高度、門窗、彩繪、廟的進深分配、碼頭倉庫與洋樓的外觀都是示意。
 """
 import math
@@ -171,6 +173,99 @@ def textures():
                 draw.line((x - 32, y, x - 4, y), fill=(92, 28, 24), width=3)
                 draw.line((x + 4, y, x + 32, y), fill=(92, 28, 24), width=3)
         save(image, name)
+    # 馬偕故居:拱圈透空、拱間有白欄杆;內牆是白百葉,正中是玻璃門
+    for name, w, bays in (("故居正面.png", 1800, 9), ("故居側面.png", 1600, 8)):
+        image = Image.new("RGBA", (w, 400), white + (255,))
+        draw = ImageDraw.Draw(image)
+        for k in range(bays):
+            x, half = w * (k + .5) / bays, 74
+            arch(draw, x - half, x + half, 76, 400, (0, 0, 0, 0), line + (255,), 5)
+            for s in (-1, 1):
+                draw.rectangle((x + s * 87 - 15, 146, x + s * 87 + 15, 162), fill=line + (255,))      # 柱頭
+                draw.rectangle((x + s * 87 - 15, 378, x + s * 87 + 15, 400), fill=line + (255,))
+            if bays == 9 and k == 4:                                                         # 正中對著石階,沒有欄杆
+                continue
+            for y0, y1 in ((318, 328), (386, 394)):
+                draw.rectangle((x - half, y0, x + half, y1), fill=white + (255,))
+            for q in range(-66, 74, 12):
+                draw.rectangle((x + q, 328, x + q + 5, 386), fill=white + (255,))
+        for y, h in ((8, 5), (22, 9), (44, 4)):                                              # 簷口線腳
+            draw.rectangle((0, y, w, y + h), fill=line + (255,))
+        save(image, name)
+    for name, front in (("故居內牆正面.png", True), ("故居內牆側面.png", False)):
+        image = Image.new("RGB", (1400, 400), (216, 213, 203))
+        draw = ImageDraw.Draw(image)
+        for x in (170, 440, 960, 1230) if front else (170, 440, 700, 960, 1230):
+            draw.rectangle((x - 52, 96, x + 52, 396), fill=(190, 187, 176))
+            draw.rectangle((x - 44, 104, x + 44, 396), fill=(238, 236, 228))
+            for y in range(112, 388, 9):
+                for a in (-38, 4):
+                    draw.line((x + a, y, x + a + 34, y), fill=(186, 184, 174), width=3)
+        if front:
+            draw.rectangle((590, 70, 810, 400), fill=(240, 238, 230))
+            for a in range(604, 790, 32):                                                    # 門上氣窗
+                draw.rectangle((a, 84, a + 24, 118), fill=DARK)
+            for a in (604, 772):
+                for y in (136, 196, 256):
+                    draw.rectangle((a, y, a + 24, y + 50), fill=DARK)
+            for a in (652, 712):
+                draw.rectangle((a, 170, a + 40, 280), fill=DARK)
+            draw.line((700, 130, 700, 400), fill=(170, 168, 158), width=4)
+        save(image, name)
+    image = Image.new("RGB", (640, 330), (222, 219, 209))
+    draw = ImageDraw.Draw(image)
+    for x in (110, 320, 530):
+        draw.rectangle((x - 50, 90, x + 50, 250), fill=(190, 187, 176))
+        draw.rectangle((x - 42, 98, x + 42, 242), fill=(238, 236, 228))
+        for y in range(106, 238, 9):
+            for a in (-36, 4):
+                draw.line((x + a, y, x + a + 32, y), fill=(186, 184, 174), width=3)
+    save(image, "讀書樓牆.png")
+    # 偕醫館:白漆磚牆,正中扁拱大開口裡是對開門、兩側各兩扇拱窗與放射狀氣窗,左右各一扇大拱窗
+    own = np.random.default_rng(1879)                                                        # 自己的亂數,才不會改到後面的貼圖
+
+    def washed(w, h):
+        image = Image.new("RGB", (w, h), (222, 220, 212))
+        draw = ImageDraw.Draw(image)
+        for j in range(h // 14 + 1):
+            for i in range(-1, w // 40 + 1):
+                k, x = int(own.integers(-7, 8)), i * 40 + (j % 2) * 20
+                draw.rectangle((x, j * 14, x + 38, j * 14 + 12), fill=(230 + k, 228 + k, 221 + k))
+        return image, draw
+    image, draw = washed(1370, 380)
+    save(image, "偕醫館牆.png")
+    blue, trim = (186, 198, 204), (206, 198, 178)
+
+    def lattice(x0, x1, y0, y1):
+        """扁拱裡的放射狀氣窗"""
+        draw.pieslice((x0 - 10, y0 - 10, x1 + 10, 2 * y1 - y0 + 10), 180, 360, fill=trim)
+        draw.pieslice((x0, y0, x1, 2 * y1 - y0), 180, 360, fill=DARK)
+        c = (x0 + x1) / 2
+        for a in np.linspace(.06, math.pi - .06, 27):
+            draw.line((c, y1, c - math.cos(a) * (x1 - x0) / 2, y1 - math.sin(a) * (y1 - y0)), fill=blue, width=5)
+    draw.rectangle((455, 118, 915, 380), fill=trim)
+    lattice(465, 905, 34, 122)
+    draw.rectangle((465, 118, 905, 380), fill=blue)
+    draw.rectangle((625, 132, 745, 380), fill=(24, 20, 20))
+    for c in (505, 583, 787, 865):
+        arch(draw, c - 29, c + 29, 142, 262, (46, 54, 60), (214, 222, 226), 5)
+        draw.line((c, 142, c, 262), fill=(214, 222, 226), width=4)
+        for y in (182, 222):
+            draw.line((c - 29, y, c + 29, y), fill=(214, 222, 226), width=4)
+        draw.rectangle((c - 29, 282, c + 29, 366), outline=(150, 164, 172), width=4)
+    draw.rectangle((590, 62, 780, 112), fill=(34, 30, 30), outline=trim, width=3)
+    if font:
+        draw.text((685, 87), "館醫偕尾滬", font=ImageFont.truetype(font, 34), fill=(222, 214, 190), anchor="mm")      # 由右往左讀
+    for c in (215, 1155):
+        lattice(c - 95, c + 95, 70, 140)
+        draw.rectangle((c - 105, 138, c + 105, 312), fill=trim)
+        draw.rectangle((c - 95, 138, c + 95, 302), fill=blue)
+        for y in range(146, 298, 9):
+            for a in (-88, 4):
+                draw.line((c + a, y, c + a + 84, y), fill=(140, 152, 160), width=3)
+    draw.rectangle((0, 352, 455, 380), fill=STONE)
+    draw.rectangle((915, 352, 1370, 380), fill=STONE)
+    save(image, "偕醫館正面.png", 96)
     image, draw = base(1024, 64, "stone")
     for x in range(40, 1024, 128):                                                           # 台基的通氣孔
         draw.rectangle((x, 20, x + 22, 40), fill=DARK)
@@ -314,6 +409,55 @@ def white_house():
     write("小白宮", ["輪廓依 OSM;拱數、三面迴廊、煙囪、抬高的地基依淡水古蹟博物館摺頁;高度、煙囪位置、門窗顏色與樹是示意"])
 
 
+def mackay_house():
+    """原點在建物中央,+z 朝淡水河;20 公尺見方,三面迴廊,後方是廚房與讀書樓"""
+    wide, floor, high = 20., 1.25, 4.4
+    box(0, -1.5, 0, wide + .3, wide + .3, floor + 1.5, "白宮台基.png")
+    for gap in (0, .4):                                                                        # 內外兩層,看得出牆厚
+        box(0, floor, wide / 2 - .02 - gap, wide - 2 * gap, .02, high, "故居正面.png")
+        for s in (-1, 1):
+            box(s * (wide / 2 - .02 - gap), floor, 0, .02, wide - 2 * gap, high, "故居側面.png")
+    box(0, floor, -1.4, wide - 5.6, wide - 2.8, high, "故居內牆側面.png")
+    box(0, floor, 7.02, wide - 5.6, .04, high, "故居內牆正面.png")
+    box(0, floor + high, 0, wide + .5, wide + .5, .22, "灰泥.png")
+    y = floor + high + .22                                                                     # 迴廊屋頂低一階,室內屋頂高一階
+    out.append("flexroof 0 %.2f 0 0 0 0 21.4 21.4 15.4 15.4 0.95 0 0 %s白宮瓦.png" % (y, P))
+    box(0, y + .8, 0, 14.6, 14.6, .5, "灰泥.png")
+    out.append("flexroof 0 %.2f 0 0 0 0 15.6 15.6 2.4 0.2 2.5 0 0 %s白宮瓦.png" % (y + 1.3, P))
+    for s in (-1, 1):                                                                          # 前後老虎窗、煙囪
+        box(0, y + 1.6, s * 5.4, 1.5, 1.6, .7, "灰泥.png")
+        gable(0, y + 2.3, s * 5.4, 1.8, 1.9, .55, "白宮瓦.png", 90, .1, .1)
+        box(s * 5.2, y + 1.2, -1.5, 1., .8, 2.7, "灰泥.png")
+        box(s * 5.2, y + 3.9, -1.5, 1.2, 1., .18, "石.png")
+    for k in range(9):                                                                         # 九階石階,越下面越寬
+        h = floor * (9 - k) / 9
+        box(0, -.6, wide / 2 + .3 + .34 * k, 4.4 + .55 * k, .36, h + .6, "石.png")
+    box(-9, -1.5, -14.6, 6.6, 6.2, 2.1, "白宮台基.png")                                         # 讀書樓(兩層)與一層的廚房
+    for k in (0, 3.3):
+        box(-9, .6 + k, -14.6, 6.4, 6., 3.3, "讀書樓牆.png")
+    out.append("flexroof -9 7.2 -14.6 0 0 0 7.4 7 1.6 0.2 1.8 0 0 %s白宮瓦.png" % P)
+    box(-1, -1.5, -15.4, 9.4, 4.6, 2.1, "白宮台基.png")
+    box(-1, .6, -15.4, 9.2, 4.4, 3., "讀書樓牆.png")
+    gable(-1, 3.6, -15.4, 9.2, 4.4, 1.3, "白宮瓦.png")
+    for a, b, h in ((-15.5, 7, 6.5), (15.5, 3, 7.), (14.5, -12, 7.5), (-17, -9, 7.)):            # 樹是示意,避開面河的一側
+        out.append("tree %.2f -0.40 %.2f %.1f 沿線/樹_闊葉.png" % (a, b, h))
+    write("馬偕故居", ["輪廓量自正射影像;正面拱數、石階、老虎窗與煙囪依近年照片;側面拱數、高度、讀書樓與廚房的外觀、樹是推估或示意"])
+
+
+def clinic():
+    """滬尾偕醫館;原點在建物中央,+z 是門面。前棟是閩南式平房,屋脊平行門面,後棟是推估"""
+    box(0, -1.5, 0, 14.1, 13.8, 1.9, "石.png", uv=tiled(14.1, 1.9))
+    box(0, .4, 2.7, 13.7, 8., 3.8, "偕醫館牆.png")
+    box(0, .4, 6.72, 13.7, .04, 3.8, "偕醫館正面.png")
+    gable(0, 4.2, 2.7, 13.7, 8., 2.1, "廟瓦.png", eave=.6, side=.25)
+    box(0, 6.2, 2.7, 13.9, .34, .26, "灰泥.png")
+    box(0, .4, -4.1, 13.7, 5.2, 3., "偕醫館牆.png")
+    gable(0, 3.4, -4.1, 13.7, 5.2, 1.3, "廟瓦.png", eave=.3, side=.2)
+    for k in range(3):
+        box(0, -.5, 7.05 + .32 * k, 3.2 + .5 * k, .34, .9 - .13 * k, "石.png")
+    write("滬尾偕醫館", ["輪廓依 OSM;門面依近年照片;朝向、高度與後棟是推估"])
+
+
 def local(p, origin, turn):
     c, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     a, b = p[0] - origin[0], p[1] - origin[1]
@@ -329,4 +473,6 @@ if __name__ == "__main__":
     lapraik()
     wharf()
     white_house()
+    mackay_house()
+    clinic()
     print("倉庫與洋樓的自身座標", WAREHOUSES, HOUSE)
