@@ -1,10 +1,11 @@
-"""1904 年淡水的六處歷史建築:產生獨立子場景 淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt、小白宮.txt、馬偕故居.txt、滬尾偕醫館.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
+"""1904 年淡水的七處歷史建築:產生獨立子場景 淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt、小白宮.txt、馬偕故居.txt、滬尾偕醫館.txt、牛津學堂.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
 
 自身座標 +z 是正面(海關碼頭的 +z 朝陸地),原點在地面;匯入位置與角度在 ts.py 的 MODELS。
 平面輪廓取自 OSM(© OpenStreetMap contributors,ODbL)。洋行前棟的五開間磚拱、石砌山牆與後棟的九個磚拱依維基百科的文字說明;
 小白宮的拱數(正面 11、東西各 4)、三面迴廊、煙囪與抬高的地基依淡水古蹟博物館摺頁;
 馬偕故居的輪廓量自國土測繪中心正射影像,正面 9 拱、9 階石階、老虎窗與兩支煙囪依近年照片,側面拱數與後方讀書樓是推估;
 偕醫館的輪廓依 OSM,門面依近年照片,朝向與後棟是推估;
+牛津學堂的輪廓依 OSM,二進二護龍、凹壽門廊、護龍山牆一門二窗依數位典藏的文字,女兒牆與小尖塔依近年照片,各進深分配與高度是推估;
 高度、門窗、彩繪、廟的進深分配、碼頭倉庫與洋樓的外觀都是示意。
 """
 import math
@@ -146,6 +147,50 @@ def textures():
         q = lambda x: 1023 - x if s else x
         draw.polygon(((q(90), curve(90) + 14), (q(0), 0), (q(12), 0), (q(110), curve(110) + 4)), fill=(150, 66, 46, 255))
     save(image, "燕尾脊.png")
+
+    # 牛津學堂:護龍山牆(一門二窗)、開拱窗的側牆、凹壽裡的前廳、綠釉花磚女兒牆
+    keep = rng.bit_generator.state                                                           # 畫完還原亂數,後面的貼圖才不會跟著變
+    louver = (112, 36, 46)
+
+    def leaf(x, half, top, low):
+        arch(draw, x - half, x + half, top, low, louver, (186, 104, 78), 8)
+        for y in range(int(top + half), low - 6, 10):
+            draw.line((x - half + 6, y, x - 4, y), fill=(78, 24, 32), width=3)
+            draw.line((x + 4, y, x + half - 6, y), fill=(78, 24, 32), width=3)
+    image, draw = base(620, 380, "brick")
+    for x in (115, 505):
+        leaf(x, 44, 130, 290)
+        draw.rectangle((x - 56, 290, x + 56, 302), fill=STONE)
+    leaf(310, 58, 84, 380)
+    save(image, "學堂山牆.png")
+    image, draw = base(1900, 380, "brick")
+    for k in range(6):
+        x = 1900 * (k + .5) / 6
+        leaf(x, 46, 120, 290)
+        draw.rectangle((x - 60, 290, x + 60, 302), fill=STONE)
+    draw.rectangle((0, 350, 1900, 380), fill=STONE)
+    save(image, "學堂側牆.png")
+    image, draw = base(1100, 380, "brick")
+    arch(draw, 484, 616, 60, 380, (30, 26, 26), (186, 104, 78), 10)
+    draw.rectangle((494, 150, 540, 380), fill=(58, 62, 84))
+    draw.rectangle((560, 150, 606, 380), fill=(58, 62, 84))
+    for x in (330, 770):
+        leaf(x, 42, 130, 290)
+    for x in (150, 950):
+        draw.rectangle((x - 48, 170, x + 48, 240), fill=(44, 42, 42), outline=STONE, width=5)
+    save(image, "學堂前廳.png")
+    image, draw = base(1100, 110, "brick")                                                   # 上半是綠釉花磚,下半是石門楣
+    for k in range(4):
+        x0, x1 = 16 + k * 271, 271 + k * 271
+        draw.rectangle((x0, 6, x1 - 14, 48), fill=(36, 74, 62))
+        for x in range(int(x0), int(x1) - 30, 20):
+            draw.ellipse((x, 8, x + 18, 26), outline=(92, 158, 128), width=3)
+            draw.ellipse((x, 28, x + 18, 46), outline=(92, 158, 128), width=3)
+    draw.rectangle((60, 62, 1040, 104), fill=(74, 72, 68))
+    if font:
+        draw.text((550, 83), "理學堂大書院   OXFORD COLLEGE   1882", font=ImageFont.truetype("C:/Windows/Fonts/msjh.ttc", 32) if os.path.exists("C:/Windows/Fonts/msjh.ttc") else ImageFont.truetype(font, 32), fill=(222, 216, 200), anchor="mm")
+    save(image, "學堂女兒牆.png")
+    rng.bit_generator.state = keep
 
     # 小白宮:拱圈透空的白牆、迴廊內牆、台基、四坡瓦頂
     white, line = (232, 229, 219), (198, 194, 182)
@@ -458,6 +503,44 @@ def clinic():
     write("滬尾偕醫館", ["輪廓依 OSM;門面依近年照片;朝向、高度與後棟是推估"])
 
 
+def oxford():
+    """牛津學堂(理學堂大書院);原點同 OSM 輪廓的節點中心,+z 朝南是正面。東西 23、南北 37 公尺"""
+    x, floor, high = .95, .5, 3.7
+    roof = lambda a, z, wide, deep, y, rise, ry: out.append("gableroof %.2f %.2f %.2f 0 %.2f 0 %.2f %.2f %.2f 0 0.30 0.15 沿線/街屋1904_瓦頂_磚_1.png" % (a, y, z, ry + 90, deep, wide, rise))
+    box(x, -1.5, 13, 23.8, 19.6, 1.5 + floor, "石.png", uv=tiled(23.8, 2))
+    box(x, -1.5, -5.6, 25.2, 18.8, 1.5 + floor, "石.png", uv=tiled(25.2, 2))
+    for s in (-1, 1):                                                                          # 左右護龍,山牆朝正面
+        a = x + s * 8.5
+        box(a, floor, 13, 6.3, 19, high, "學堂側牆.png")
+        for z in (22.52, 3.48):
+            box(a, floor, z, 6.3, .04, high, "學堂山牆.png")
+        roof(a, 13, 19, 6.3, floor + high, 1.9, 90)
+        box(a, floor, -.6, .4, 8., 2.6, "磚.png", uv=tiled(8, 2.6))                            # 連到後堂的圍牆
+        for k in range(2):
+            box(a, -.6, 22.75 + .34 * k, 2. + .4 * k, .36, 1.05 - .22 * k, "石.png")
+    box(x, floor, 16.4, 10.8, 6.6, high, "磚.png", uv=tiled(10.8, high))                       # 前廳,退縮成凹壽門廊
+    box(x, floor, 19.72, 10.8, .04, high, "學堂前廳.png")
+    roof(x, 16.6, 10.8, 7., floor + high, 1.8, 0)
+    for a in (-5.1, -1.75, 1.75, 5.1):
+        box(x + a, floor, 22.1, .55, .55, high, "磚.png", uv=tiled(.55, high))
+    box(x, floor + high - .1, 21.0, 10.8, 2.6, .12, "灰泥.png")
+    box(x, floor + high, 22.2, 10.9, .3, 1.1, "學堂女兒牆.png")
+    for k in range(2):
+        box(x, -.6, 22.75 + .34 * k, 4. + .4 * k, .36, 1.05 - .22 * k, "石.png")
+    box(x + .3, floor, -9.65, 24.7, 10.3, 4.1, "學堂側牆.png")                                 # 後堂
+    for s in (-1, 1):
+        box(x + .3 + s * 12.37, floor, -9.65, .04, 10.3, 4.1, "學堂山牆.png")
+    roof(x + .3, -9.65, 24.7, 10.3, floor + 4.1, 2.9, 0)
+    for a, z, y in ((x - 8.5, 22.3, 6.0), (x + 8.5, 22.3, 6.0), (x - 8.5, 3.7, 6.0), (x + 8.5, 3.7, 6.0), (x - 5.2, 16.6, 5.9), (x + 5.2, 16.6, 5.9),
+                    (x + .3 - 12.2, -9.65, 7.4), (x + .3 + 12.2, -9.65, 7.4)):                 # 八座小尖塔
+        box(a, y, z, .5, .5, .45, "磚.png", uv=tiled(.5, .45))
+        box(a, y + .45, z, .3, .3, .4, "灰泥.png")
+        out.append("flexroof %.2f %.2f %.2f 0 0 0 0.42 0.42 0.04 0.04 0.75 0 0 %s灰泥.png" % (a, y + .85, z, P))
+    for a, b, h in ((-17, 16, 7.5), (18.5, 12, 7.), (-18, -8, 8.), (19.5, -14, 7.5)):            # 樹是示意
+        out.append("tree %.2f -0.40 %.2f %.1f 沿線/樹_闊葉.png" % (a, b, h))
+    write("牛津學堂", ["輪廓依 OSM(標記 1882 年);格局依數位典藏的文字,門面依近年照片;進深分配、高度、尖塔位置與樹是推估或示意"])
+
+
 def local(p, origin, turn):
     c, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     a, b = p[0] - origin[0], p[1] - origin[1]
@@ -475,4 +558,5 @@ if __name__ == "__main__":
     white_house()
     mackay_house()
     clinic()
+    oxford()
     print("倉庫與洋樓的自身座標", WAREHOUSES, HOUSE)
