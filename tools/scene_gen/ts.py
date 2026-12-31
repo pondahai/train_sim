@@ -358,6 +358,12 @@ def house_textures():
     image.quantize(32).save("textures/" + STONE)
 
 
+# 1904 年堡圖上闊葉樹符號的位置;符號以外的坡地圖上是草地或水田,不當成樹林
+LEAFY = [(7362, 11845), (7145, 11832), (8450, 12030), (8450, 12093), (8357, 12063), (8372, 12040), (8363, 11985), (8318, 11947), (8253, 12042),
+         (8230, 12105), (8285, 12245), (8240, 12300), (8115, 12135), (8145, 12070), (8667, 12060), (8650, 12528), (8782, 12490), (8750, 12435),
+         (8815, 12265), (9053, 12590), (9105, 12500), (9065, 12447), (9038, 12485), (9105, 12640), (9105, 12760), (9105, 12815), (9020, 12820), (9130, 12180), (9093, 12180)]
+
+
 def terrain():
     height, show, edge = heights()
     gx, gz = np.meshgrid(GRID_X, GRID_Z)
@@ -378,7 +384,9 @@ def terrain():
     town &= ~dune
     slopes = shape(np.minimum.reduce([model_gap(m, flat) for m in OPEN[2:]])) <= 0        # 小白宮前的空坡是草地
     town &= ~slopes
-    wood = (slope > 0.2) & ~(town | dune | paddy | mud | slopes) & (near > 24)
+    wood = shape(cKDTree(arr(LEAFY)).query(flat)[0]) < 46        # 堡圖的闊葉樹符號
+    wood |= (slope > 0.2) & (gx > 7990) & (gx < 8790) & (gz < 12200)      # 市街到紅毛城後面的前坡:1900 年代照片上是密林
+    wood &= ~(town | dune | paddy | mud | slopes) & (near > 24)
     grass = ~(town | dune | paddy | mud | wood)
     rows = ["#%s 沿線坡面(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME]
     layers = (("樹林", wood, -0.3, "沿線/樹冠.png", 32), ("草地", grass, -0.12, "沿線/草地.png", 16), ("水田", paddy, -0.06, PADDY, 24),
@@ -591,13 +599,17 @@ def clear_view(p, base, high):
     return limit
 
 
-def treeline(path, seed):
+def treeline(path, seed, sparse=False):
     """稜線用的一片樹影:上緣高低起伏,左右兩端收低,前後片交疊時看不出接縫"""
     rng, wide, tall = np.random.default_rng(seed), 768, 256
     image = green.Image.new("RGBA", (wide, tall), (0, 0, 0, 0))
     draw = green.ImageDraw.Draw(image)
     for x in np.arange(26, wide - 20, 22):
         body = min(1, math.sin(math.pi * x / wide) * 2.2)        # 兩端收低
+        if sparse:                                               # 草坡的稜線:一兩棵、一小群,中間空著
+            body *= 0.62 if math.sin(x / 47 + seed) * math.sin(x / 83 + 2 * seed) > 0.12 else 0
+            if body < 0.2:
+                continue
         top = 238 - body * (168 + 22 * math.sin(x / 61 + seed) + rng.uniform(-34, 24))
         for _ in range(170):
             u, v = x + rng.normal(0, 17), top + rng.uniform(0, 1) ** 1.3 * (246 - top)
@@ -609,17 +621,17 @@ def treeline(path, seed):
     green.Image.fromarray(image).save("textures/" + path)
 
 
-RIDGE_TREES = ("沿線/樹影稜線1904_0.png", "沿線/樹影稜線1904_1.png")
+RIDGE_TREES = ("沿線/樹影稜線1904_0.png", "沿線/樹影稜線1904_1.png", "沿線/樹影稜線1904_2.png", "沿線/樹影稜線1904_3.png")      # 前兩張是樹林,後兩張是草坡上零星的樹
 
 
-def ridges(allowed):
+def ridges(wood, allowed):
     """從軌道往兩側看,找出丘陵與天空交界的稜線,沿線立平面樹影;看得到古蹟的里程不擋視線"""
     for k, path in enumerate(RIDGE_TREES):
-        treeline(path, 31 + k)
+        treeline(path, 31 + k, k > 1)
     reach = np.arange(90.0, 1000.0, 8.0)
     turns = np.radians(np.arange(0, 360, 1.5))
     ways = np.c_[np.cos(turns), np.sin(turns)]
-    shown = heights()[1]
+    shown, wooded = heights()[1], green.grow(wood)
     pick = lambda grid, q: grid[np.clip(np.rint((q[:, 1] - GRID_Z[0]) / CELL).astype(int), 0, len(GRID_Z) - 1), np.clip(np.rint((q[:, 0] - GRID_X[0]) / CELL).astype(int), 0, len(GRID_X) - 1)]
     found = {}
     for s in np.arange(10, line.LENGTH, 30):
@@ -644,7 +656,7 @@ def ridges(allowed):
     for e in ends:
         good &= clear_view(e, base, high) >= high
     for k in np.flatnonzero(good):
-        path = RIDGE_TREES[k % 2]
+        path = RIDGE_TREES[k % 2 + (0 if pick(wooded, p[k][None])[0] else 2)]
         ry = math.degrees(math.atan2(way[k, 0], way[k, 1]))
         rows.setdefault(path, []).append("building %.1f %.2f %.1f 0 %.1f 0 %g 0.02 %.1f %s 0 0 0 2 4 3" % (p[k, 0], base[k], p[k, 1], ry, wide, high[k], path))
         count += 1
@@ -652,19 +664,62 @@ def ridges(allowed):
     green.write("稜線_%s.txt" % NAME, ["#%s 丘陵稜線的平面樹影(世界座標子場景),由 tools/scene_gen/ts.py 產生;依軌道上的視線找出稜線,樹是示意" % NAME] + [row for key in sorted(rows) for row in rows[key]])
 
 
-def trees(wood, grass, roads, homes, farms):
-    """山坡的樹、農家旁的竹叢;位置、樹種與疏密都是示意"""
+def crown(name, tone, blobs, trunk, seed, size=5.0, squash=0.8):
+    """畫一張去背的樹:blobs 是一團團樹冠 (x, y, 橫半徑, 直半徑, 葉數),座標 0 到 256"""
+    rng, image = np.random.default_rng(seed), green.Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    draw = green.ImageDraw.Draw(image)
+    for line_ in trunk:
+        draw.line(line_[1:], fill=(92, 78, 62, 255), width=line_[0])
+    for x, y, a, b, count in blobs:
+        turn, far = rng.uniform(0, 2 * math.pi, count), np.sqrt(rng.uniform(0, 1, count))
+        u, v = x + a * far * np.cos(turn), y + b * far * np.sin(turn)
+        for p, q in sorted(zip(u, v), key=lambda w: -w[1]):      # 由下往上畫,上面亮、下面暗
+            k = int(rng.integers(-13, 14) - (q - y) / b * 20)
+            draw.ellipse((p - size, q - size * squash, p + size, q + size * squash), fill=(tone[0] + k, tone[1] + k, tone[2] + k // 2, 255))
+    image = np.array(image)
+    image[:3] = image[:, :3] = image[:, -3:] = 0
+    green.Image.fromarray(image).save("textures/" + name)
+
+
+BANYAN, ACACIA, PINE, SCREW, GROVE = ("沿線/樹_%s1904.png" % k for k in ("榕樹", "相思樹", "馬尾松", "林投", "遠林"))
+
+
+def species():
+    """榕樹:寬圓濃密;相思樹:疏、偏黃綠;馬尾松:層層平展;林投:貼地的劍形葉;遠林:四、五棵畫成一張,給遠處用"""
+    crown(BANYAN, (70, 100, 52), [(128, 104, 104, 78, 1500), (62, 128, 50, 46, 420), (194, 128, 50, 46, 420), (128, 62, 66, 44, 460)], [(20, 128, 254, 128, 140), (9, 116, 254, 84, 150), (9, 142, 254, 178, 146)], 41)
+    crown(ACACIA, (116, 134, 66), [(98, 92, 50, 40, 330), (160, 80, 52, 42, 330), (128, 48, 40, 32, 230), (190, 118, 32, 24, 130), (64, 124, 32, 24, 130)], [(9, 124, 254, 112, 160), (7, 112, 160, 92, 90), (7, 118, 180, 164, 84), (5, 112, 160, 64, 124), (5, 140, 130, 190, 118)], 42, 4.0)
+    crown(PINE, (64, 92, 58), [(126, 34, 34, 13, 190), (104, 66, 44, 13, 230), (160, 82, 48, 13, 240), (92, 110, 50, 13, 240), (156, 134, 44, 12, 190)], [(8, 132, 254, 126, 32), (4, 128, 88, 100, 66), (4, 129, 104, 164, 82), (4, 130, 134, 90, 110), (4, 131, 154, 160, 134)], 43, 4.5, 0.6)
+    rng, image = np.random.default_rng(44), green.Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    draw = green.ImageDraw.Draw(image)
+    for x, y in [(x, 236 - 95 * math.sin(math.pi * x / 256) * rng.uniform(0.3, 1)) for x in rng.uniform(34, 222, 46)]:
+        for turn in rng.uniform(-math.pi * 1.05, math.pi * 0.05, 15):
+            k, long = int(rng.integers(-20, 21)), rng.uniform(26, 44)
+            draw.line((x, y, x + long * math.cos(turn), max(y + long * math.sin(turn), 6)), fill=(104 + k, 132 + k, 84 + k // 2, 255), width=4)
+    image = np.array(image)
+    image[:3] = image[:, :3] = image[:, -3:] = 0
+    green.Image.fromarray(image).save("textures/" + SCREW)
+    crown(GROVE, (82, 110, 58), [(46, 206, 40, 44, 420), (100, 176, 50, 60, 700), (160, 188, 50, 56, 620), (212, 208, 40, 42, 420), (130, 222, 110, 30, 700)], [], 45, 4.0)
+
+
+NEAR = 210.0                                     # 離軌道這麼近的樹一棵一棵種;更遠的樹林改種「遠林」,一張抵四、五棵
+
+
+def trees(layers, roads, homes, farms):
+    """樹林範圍依堡圖的闊葉樹符號與 1900 年代的照片;樹種依當地低海拔常見的樹,每棵的位置與比例是示意"""
     bamboo()
+    species()
+    wood, grass, dune, town = (layers[k] for k in ("樹林", "草地", "沙丘", "街區"))
     rng = np.random.default_rng(1905)
     gx, gz = np.meshgrid(GRID_X, GRID_Z)
-    inner = np.roll(wood, 1, 0) & np.roll(wood, -1, 0) & np.roll(wood, 1, 1) & np.roll(wood, -1, 1)
-    edge = wood & ~inner
+    edge = wood & ~(np.roll(wood, 1, 0) & np.roll(wood, -1, 0) & np.roll(wood, 1, 1) & np.roll(wood, -1, 1))
+    slope = np.hypot(*np.gradient(heights()[0], CELL))
+    noise, chance = np.sin(gx / 31 + 1.9 * np.sin(gz / 47)) * np.sin(gz / 27 + 1.6 * np.sin(gx / 53)), rng.random(gx.shape)
+    hill = grass & (slope > 0.05)
+    shore = green.grow(dune) & grass | dune & (noise > 0.55)     # 沙丘邊緣與沙丘上的草叢
+    LEAFS, BUSH, BAMBOOS, BIG, SPARSE, COAST = range(6)
     spot, kinds = [], []
-    height = heights()[0]
-    slope = np.hypot(*np.gradient(height, CELL))
-    clump = np.sin(gx / 31 + 1.9 * np.sin(gz / 47)) * np.sin(gz / 27 + 1.6 * np.sin(gx / 53)) > 0.42      # 草坡上一群一群的樹
-    open_slope = grass & (slope > 0.05) & (clump | (rng.random(gx.shape) < 0.03))
-    for mask, count, kind in ((wood, 1, 0), (edge, 1, 0), (edge, 1, 1), (open_slope, 1, 0), (open_slope, 1, 1)):
+    for mask, count, kind in ((wood, 2, LEAFS), (edge, 1, BUSH), (hill & (noise > 0.6) & (chance < 0.5), 1, SPARSE), (hill & (chance > 0.985), 1, SPARSE),
+                              (hill & (noise > 0.35) & (chance < 0.4), 1, BUSH), (shore & (chance < 0.45), 1, COAST), (town & (chance < 0.05), 1, BIG)):
         cells = np.c_[gx[mask], gz[mask]]
         for _ in range(count):
             spot.append(cells + rng.uniform(-5, 5, cells.shape))
@@ -673,28 +728,38 @@ def trees(wood, grass, roads, homes, farms):
         turn = rng.uniform(0, 2 * math.pi)
         a = turn + np.linspace(-1.1, 1.1, 6) + rng.normal(0, 0.1, 6)
         spot.append(q + (13 + rng.uniform(0, 2.5, (6, 1))) * np.c_[np.cos(a), np.sin(a)])
-        kinds.append(np.full(6, 2))
+        kinds.append(np.full(6, BAMBOOS))
     p, kind = np.vstack(spot), np.concatenate(kinds)
     d = track_distance(p)[0]
-    good = (d > np.where(kind == 2, 9, 11)) & (d < np.where(kind == 2, 700, SEEN)) & (away(p) > 3) & (cKDTree(roads).query(p)[0] > 5.5) & (cKDTree(homes).query(p)[0] > np.where(kind == 2, 10.5, 7))
+    good = (d > np.where(kind == BAMBOOS, 9, 11)) & (d < np.where(kind == BAMBOOS, 700, SEEN)) & (away(p) > 3) & (cKDTree(roads).query(p)[0] > 5.5) & (cKDTree(homes).query(p)[0] > np.where(kind == BAMBOOS, 10.5, 7))
     good &= (BRIDGE_TREE.query(p)[0] > 12) & (HARBOUR_TREE.query(p)[0] > 14) & (metro().away(p) > 8)
     good &= np.minimum.reduce([model_gap(m, p) for m in MODELS]) > 5
     good &= np.minimum.reduce([model_gap(m, p) for m in OPEN]) > 1
     for path in streams():
         good &= cKDTree(path).query(p)[0] > 8
-    p, kind = p[good], kind[good]
+    p, kind, d = p[good], kind[good], d[good]
     base = level(p) - 0.45
-    high = np.where(kind == 0, rng.uniform(4.8, 8.2, len(p)), np.where(kind == 1, rng.uniform(1.8, 3.0, len(p)), rng.uniform(4.6, 7.8, len(p))))
+    low, tall = arr([(5.5, 9.0), (1.8, 3.0), (4.6, 7.8), (8.0, 11.0), (4.5, 7.0), (1.6, 2.8)])[kind].T
+    high = rng.uniform(low, tall)
     limit = clear_view(p, base, high)
-    low = (limit < high) & (limit >= 1.5)
-    kind, high = np.where(low, 1, kind), np.minimum(high, limit)
+    cut = (limit < high) & (limit >= 1.5)
+    kind, high = np.where(cut, BUSH, kind), np.minimum(high, limit)
     keep = high >= 1.5
-    rows = {}
-    for (x, z), y, h, k in zip(p[keep], base[keep], high[keep], kind[keep]):
-        texture = BAMBOO if k == 2 else SHRUB if k == 1 else LEAF[int(rng.choice(3, p=(0.5, 0.3, 0.2)))]
+    pick = {LEAFS: ((LEAF[0], LEAF[1], BANYAN, ACACIA), (0.38, 0.22, 0.2, 0.2)), BUSH: ((SHRUB,), (1,)), BAMBOOS: ((BAMBOO,), (1,)), BIG: ((BANYAN,), (1,)),
+            SPARSE: ((ACACIA, PINE), (0.6, 0.4)), COAST: ((SCREW, SHRUB), (0.75, 0.25))}
+    rows, far = {}, {}
+    for (x, z), y, h, k, away_ in zip(p[keep], base[keep], high[keep], kind[keep], d[keep]):
+        if away_ > NEAR and k == LEAFS:
+            far.setdefault((int(x // 15), int(z // 15)), []).append((x, y, z, h))
+            continue
+        texture = pick[k][0][int(rng.choice(len(pick[k][0]), p=pick[k][1]))]
         rows.setdefault(texture, []).append("tree %.1f %.2f %.1f %.1f %s" % (x, y, z, h, texture))
-    print("樹木", {k.split("_")[1]: len(v) for k, v in rows.items()}, "為了視線改矮 %d、不種 %d" % (low.sum(), (~keep).sum()))
-    green.write("樹木_%s.txt" % NAME, ["#%s 山坡的樹與農家旁的竹叢(世界座標子場景),由 tools/scene_gen/ts.py 產生;位置、樹種與疏密是示意,擋到古蹟視線的已改矮或不種" % NAME]
+    merged = sum(map(len, far.values()))
+    for group in far.values():                                   # 圖上樹冠頂約在六成高,放大後與單棵同高
+        x, y, z, h = np.mean(group, axis=0)
+        rows.setdefault(GROVE, []).append("tree %.1f %.2f %.1f %.1f %s" % (x, min(g[1] for g in group), z, h / 0.55, GROVE))
+    print("樹木", {k.split("_")[1][:-4]: len(v) for k, v in rows.items()}, "遠處 %d 棵併成 %d 張" % (merged, len(far)), "為了視線改矮 %d、不種 %d" % (cut.sum(), (~keep).sum()))
+    green.write("樹木_%s.txt" % NAME, ["#%s 的樹(世界座標子場景),由 tools/scene_gen/ts.py 產生;樹林範圍依 1904 年堡圖與老照片,樹種比例與位置是示意,擋到古蹟視線的已改矮或不種" % NAME]
                 + [row for key in sorted(rows) for row in rows[key]])
 
 
@@ -731,6 +796,39 @@ def jetties():
             rows.append("flexroof %.2f %.2f %.2f 0 %.2f 0 1.1 4.6 2.1 7.4 0.95 0 0 %s" % (q[0], SEA - 0.3, q[1], ry, wood))
             rows.append("building %.2f %.2f %.2f 0 %.2f 0 1.6 2.4 0.85 沿線/竹篷1904.png 0 0 0 2 4 3" % (q[0], SEA + 0.6, q[1], ry))
     green.write("碼頭_%s.txt" % NAME, ["#%s 沿岸的碼頭與舢舨(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME, "#位置依 1904 年臺灣堡圖,寬度、構造與船是示意"] + rows)
+
+
+# --- 戎克船(ts_junk.py 的模型)---
+# (種類, 里程, 離水邊多遠, 船頭相對於往淡水站方向的角度):停泊的順著水流同向,數量與位置是示意
+JUNKS = [("戎克船_停泊", 455, 104, -5), ("戎克船_停泊", 600, 75, 9), ("戎克船_停泊", 715, 104, 2), ("戎克船_停泊", 760, 78, -8), ("戎克船_停泊", 930, 88, 5), ("戎克船_停泊", 1190, 70, -4),
+         ("戎克船_停泊", 1330, 92, 8), ("戎克船_揚帆", 1010, 285, 172), ("戎克船_揚帆", 1500, 210, 12), ("戎克船_揚帆", 1960, 165, 168), ("戎克船_揚帆", 2260, 230, 8)]
+# 岸邊成群的河船 (里程, 離水邊, 艘數):老照片上一群一群靠在街前
+RIVER_BOATS = [(330, 40, 4), (560, 38, 5), (660, 40, 4), (850, 40, 5), (1040, 42, 4), (1260, 40, 3), (1690, 60, 1), (2330, 70, 2)]
+
+
+def junks():
+    rows = []
+    rng = np.random.default_rng(1908)
+    small = [("淡水河船", s + 9.5 * (k - (n - 1) / 2), out + 5 * (k % 2) + rng.uniform(-1.5, 1.5), rng.uniform(-14, 14) + 180 * (rng.random() < 0.3)) for s, out, n in RIVER_BOATS for k in range(n)]
+    for kind, s, out, turn in JUNKS + small:
+        a, b = arr(line.off(s, 0)), arr(line.off(s + 4, 0))
+        d = (b - a) / np.hypot(*(b - a))
+        n = np.array((-d[1], d[0]))
+        n = n if away(a + n * 150)[0] < away(a - n * 150)[0] else -n
+        reach = np.arange(0, 700, 2.0)
+        found = np.flatnonzero(away(a + n * reach[:, None]) <= -out)
+        if not len(found):
+            print("河面不夠寬,略過", kind, s)
+            continue
+        p = a + n * reach[found[0]]
+        gaps = [track_distance(p[None])[0][0], BRIDGE_TREE.query(p)[0], HARBOUR_TREE.query(p)[0]] + [min(np.hypot(*(p - q)) for q in (u, v)) for _, u, v, _ in JETTIES]
+        if gaps[0] < (28 if kind != "淡水河船" else 14) or gaps[1] < 45 or gaps[2] < 60 or min(gaps[3:]) < (24 if kind != "淡水河船" else 12):
+            print("太靠近軌道、橋或碼頭,略過", kind, s, [round(float(v)) for v in gaps[:3]], round(float(min(gaps[3:]))))
+            continue
+        heading = math.atan2(-d[1], -d[0]) + math.radians(turn)  # 船頭方向;匯入角度 θ 的 +z 朝 (-sinθ, cosθ)
+        rows.append("import %s.txt %.1f %.2f %.1f %.1f" % (kind, p[0], SEA, p[1], math.degrees(math.atan2(-math.cos(heading), math.sin(heading)))))
+    print("戎克船與河船", len(rows), "艘")
+    return ["#戎克船與河船:位置與數量是示意"] + rows
 
 
 # --- 車站 ---
@@ -841,6 +939,7 @@ def scene(center):
     rows += ["#淡江大橋:1904 年還不存在,和輕軌一樣是現代元素", "import 淡江大橋.txt %s" % green.ANCHOR]
     rows += ["#漁人碼頭:現代的港區,1904 年北側是沙灘、南側是水面"] + ["import %s.txt %s" % (name, green.ANCHOR) for name in HARBOUR]
     rows += ["#歷史建築"] + ["import %s.txt %.2f %.2f %.2f %g" % (name, x, model_level(i), z, turn) for i, (name, x, z, turn, _) in enumerate(MODELS)]
+    rows += junks()
     rows += ["#捷運淡水站:同樣是現代元素,站體與淡水線共用", metro().import_line(), "import 捷運淡水站外_%s.txt %s" % (NAME, green.ANCHOR)]
     for title, way, marks in (("淡水漁人碼頭站往淡水站", "in", crossing[1]), ("淡水站往淡水漁人碼頭站", "out", crossing[0])):
         change = zip(SKY_CHANGE, (("中", "西") if way == "out" else ("東", "中")))
@@ -856,8 +955,8 @@ def main():
     layers = terrain()
     river()
     structures()
-    ridges(layers["樹林"] | layers["草地"])
-    trees(layers["樹林"], layers["草地"], *blocks())
+    ridges(layers["樹林"], layers["樹林"] | layers["草地"])
+    trees(layers, *blocks())
     jetties()
     stations()
     green.write("捷運淡水站外_%s.txt" % NAME, ["#捷運淡水站外的高架與軌道(世界座標子場景),由 tools/scene_gen/ts_mrt.py 產生;只供觀看,不能行駛",
