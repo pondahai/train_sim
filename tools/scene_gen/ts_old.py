@@ -1,4 +1,4 @@
-"""1904 年淡水的七處歷史建築:產生獨立子場景 淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt、小白宮.txt、馬偕故居.txt、滬尾偕醫館.txt、牛津學堂.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
+"""1904 年淡水的十處歷史建築:產生獨立子場景 鄞山寺.txt、淡水龍山寺.txt、滬尾礮臺.txt、淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt、小白宮.txt、馬偕故居.txt、滬尾偕醫館.txt、牛津學堂.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
 
 自身座標 +z 是正面(海關碼頭的 +z 朝陸地),原點在地面;匯入位置與角度在 ts.py 的 MODELS。
 平面輪廓取自 OSM(© OpenStreetMap contributors,ODbL)。洋行前棟的五開間磚拱、石砌山牆與後棟的九個磚拱依維基百科的文字說明;
@@ -6,6 +6,7 @@
 馬偕故居的輪廓量自國土測繪中心正射影像,正面 9 拱、9 階石階、老虎窗與兩支煙囪依近年照片,側面拱數與後方讀書樓是推估;
 偕醫館的輪廓依 OSM,門面依近年照片,朝向與後棟是推估;
 牛津學堂的輪廓依 OSM,二進二護龍、凹壽門廊、護龍山牆一門二窗依數位典藏的文字,女兒牆與小尖塔依近年照片,各進深分配與高度是推估;
+鄞山寺、龍山寺、滬尾礮臺的輪廓依 OSM 與國土測繪中心正射影像,礮臺的回字形配置與四個礮座依淡水古蹟博物館摺頁;各部分的高度與門面是推估;
 高度、門窗、彩繪、廟的進深分配、碼頭倉庫與洋樓的外觀都是示意。
 """
 import math
@@ -16,6 +17,7 @@ from PIL import Image, ImageDraw
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 P = "沿線/淡水古蹟_"
+ROAD = "沿線/泥路_1904.png"
 ONE = " 0 0 0 2 4 3"                              # 每面剛好一張
 rng = np.random.default_rng(1796)
 BRICK, STONE, WOOD, DARK, RED = (166, 86, 64), (158, 152, 138), (92, 66, 46), (44, 38, 36), (150, 38, 30)
@@ -326,6 +328,31 @@ def textures():
     save(image, "白宮瓦.png")
 
 
+def fort_textures():
+    own = np.random.default_rng(1886)
+    tan = lambda w, h: Image.fromarray(np.clip(np.full((h, w, 3), (176, 158, 128.)) + own.normal(0, 7, (h, w, 1)) + np.linspace(8, -16, h)[:, None, None]
+                                               + np.repeat(own.normal(0, 7, (1, w // 8, 1)), 8, 1)[:, :w], 0, 255).astype("uint8"))
+    image = tan(512, 256)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 511, 8), fill=(150, 136, 112))
+    for y in (84, 168):                                                                      # 逐層夯築的水平縫
+        draw.line((0, y, 511, y), fill=(146, 128, 100), width=2)
+    save(image, "礮臺牆.png")
+    image = tan(256, 192)                                                                    # 兵房:一間一個拱門,磚砌拱圈
+    draw = ImageDraw.Draw(image)
+    arch(draw, 92, 164, 62, 192, DARK, (150, 84, 62), 9)
+    save(image, "礮臺兵房.png")
+    image = tan(496, 432).convert("RGBA")                                                    # 臺門:扁額由右往左讀「北門鎖鑰」
+    draw = ImageDraw.Draw(image)
+    arch(draw, 88, 408, 118, 432, (0, 0, 0, 0), (142, 124, 98, 255), 12)
+    draw.rectangle((150, 24, 346, 92), fill=(120, 158, 160), outline=(84, 96, 96), width=5)
+    path = "C:/Windows/Fonts/kaiu.ttf"
+    if os.path.exists(path):
+        from PIL import ImageFont
+        draw.text((248, 58), "鑰鎖門北", font=ImageFont.truetype(path, 44), fill=(166, 44, 36), anchor="mm")
+    image.save("textures/" + P + "礮臺臺門.png")
+
+
 # --- 物件 ---
 def box(x, y, z, w, d, h, texture, ry=0., uv=ONE):
     out.append("building %.2f %.2f %.2f 0 %.2f 0 %.2f %.2f %.2f %s%s" % (x, y, z, ry, w, d, h, texture if "/" in texture else P + texture, uv))
@@ -543,6 +570,96 @@ def oxford():
     write("牛津學堂", ["輪廓依 OSM(標記 1882 年);格局依數位典藏的文字,門面依近年照片;進深分配、高度、尖塔位置與樹是推估或示意"])
 
 
+def shrine(z, wide, deep, high, rise):
+    """分三段的廟門面(三川殿):z 是中心,+z 是正面"""
+    front = z + deep / 2
+    box(0, 0, z - .9, wide, deep - 1.8, high, "磚.png", uv=tiled(wide, high))
+    box(0, .1, front - 1.76, wide - .4, .08, high - .1, "廟正面.png")
+    side = wide * .29
+    for s in (-1, 1):
+        box(s * (wide / 2 - .15), 0, front - .9, .3, 1.8, high, "石.png", uv=tiled(1.8, high))
+        for x in (wide * .19, wide * .44):
+            out.append("cylinder %.2f 0.1 %.2f 0 0 0 0.2 %.2f %s石.png 0 0 0 0 1 2" % (s * x, front - .3, high - .3, P))
+        gable(s * (wide + side * 1.45) / 4, high, z, side, deep, rise, "廟瓦.png", eave=.5, side=.25)
+        ridge(high + rise - .7, z, side * 1.4, .8, s * (wide + side * 1.45) / 4)
+    gable(0, high + .5, z, wide * .43, deep, rise + .1, "廟瓦.png", eave=.5, side=.3)
+    box(0, high - .1, z, wide * .42, deep - .4, .7, "沿線/福正宮_側樑.png")
+    ridge(high + rise + .35, z, wide * .56, 1.1)
+
+
+def ridge(y, z, wide, high, x=0.):
+    for q in (-.14, .14):
+        box(x, y, z + q, wide, .02, high, "燕尾脊.png")
+
+
+def yinshan():
+    """鄞山寺;原點在 OSM 輪廓中央,+z 朝西是正面。兩殿兩廊,左右各兩列護室"""
+    box(0, -2.5, 0, 27, 26, 2.6, "石.png", uv=tiled(27, 2.6, 5))
+    box(0, -2.5, 17.5, 27, 10, 2.62, "石.png", uv=tiled(27, 2.5, 5))                           # 廟埕
+    out.append("cylinder 0 -2.5 22.4 0 0 0 11.2 2.56 %s石.png 0 0 0 0 20 1" % P)                 # 半月池,靠廟的一半在廟埕下
+    out.append("cylinder 0 -2.4 22.4 0 0 0 10.6 2.50 沿線/河口水面.png 0 0 0 0 4 1")
+    shrine(8., 10.6, 7., 4., 1.8)
+    box(0, 0, -5.4, 10.6, 8.4, 5., "磚.png", uv=tiled(10.6, 5))
+    gable(0, 5., -5.4, 10.6, 8.4, 2.4, "廟瓦.png", eave=.7, side=.3)
+    ridge(7.2, -5.4, 12.2, 1.4)
+    box(0, 0, -11.2, 10.6, 3.2, 3., "磚.png", uv=tiled(10.6, 3))
+    gable(0, 3., -11.2, 10.6, 3.2, .8, "廟瓦.png", eave=.2, side=.2)
+    for s in (-1, 1):
+        box(s * 4.2, 0, 1.7, 2.2, 6, 3., "磚.png", uv=tiled(6, 3))
+        gable(s * 4.2, 3., 1.7, 6, 2.2, .6, "廟瓦.png", 90, .2, 0)
+        for x, length, z in ((7.4, 22, 0), (11.3, 25, 0)):                                     # 內外兩列護室
+            box(s * x, 0, z, 3.7, length, 2.8, "灰泥.png")
+            gable(s * x, 2.8, z, length, 3.7, 1.1, "廟瓦.png", 90, .25, .2)
+            box(s * x, 0, z + length / 2 + .04, 1.1, .06, 2.1, "沿線/暗紅鋼.png")
+            for k in range(6):                                                                 # 側面的門
+                box(s * (x + 1.86), 0, z - length / 2 + length * (k + .5) / 6, .06, 1., 2.05, "沿線/舊站房木牆.png")
+    for a, b, h in ((-16, -8, 8.), (17, -4, 7.5), (15.5, -15, 7.), (-15, 17, 6.)):              # 樹是示意
+        out.append("tree %.2f -0.30 %.2f %.1f 沿線/樹_闊葉.png" % (a, b, h))
+    write("鄞山寺", ["輪廓依 OSM;兩殿兩廊與左右各兩列護室依國土測繪中心正射影像;高度、門面、半月池的大小與樹是推估或示意"])
+
+
+def longshan():
+    """淡水龍山寺;原點在建物中央,+z 朝東是正面。街屋之間的長條基地,三川殿、天井、正殿、後殿"""
+    box(0, -2.5, 0, 13.4, 37, 2.6, "石.png", uv=tiled(37, 2.6, 5))
+    shrine(13., 12.4, 9., 3.9, 1.8)
+    for z, deep, high, rise in ((-7.2, 8.6, 5.2, 2.5), (-14.9, 6.8, 4.6, 1.7)):
+        box(0, 0, z, 12.4, deep, high, "磚.png", uv=tiled(12.4, high))
+        gable(0, high, z, 12.4, deep, rise, "廟瓦.png", eave=.4, side=.3)
+        ridge(high + rise - .2, z, 14., 1.3)
+    for s in (-1, 1):
+        box(s * 5., 0, 2.8, 2.4, 11.6, 3., "磚.png", uv=tiled(11.6, 3))
+        gable(s * 5., 3., 2.8, 11.6, 2.4, .6, "廟瓦.png", 90, .2, 0)
+    write("淡水龍山寺", ["位置依 OSM,配置依國土測繪中心正射影像;朝向由屋頂分段判讀,高度與門面是推估"])
+
+
+def fort():
+    """滬尾礮臺;原點在 OSM 輪廓中央,+z 朝南是營門。胸牆、覆土的兵房、中央廣場,四個礮座在西、北側"""
+    wide, deep, high, thick = 100., 82., 5., 6.
+    box(0, -3, 0, wide, deep, 3.05, "沿線/草地.png", uv=" 0 0 0 2 26 20")
+    wall = lambda x, z, w, d, h=high, low=-3.: box(x, low, z, w, d, h - low, "礮臺牆.png", uv=" 0 0 0 2 %.1f 3" % (max(w, d) / 6))
+    for s in (-1, 1):
+        wall(s * (wide / 4 + 2.25), deep / 2 - thick / 2, wide / 2 - 4.5, thick)               # 南面留 9 公尺給臺門
+        wall(s * (wide / 2 - thick / 2), 0, thick, deep - 2 * thick)
+        box(s * 25.75, 0, 24, 42.5, 22, 3.8, "礮臺兵房.png", uv=" 0 0 0 2 36 3")                 # 覆土的兵房圍著廣場
+        box(s * 36, 0, -11.5, 22, 49, 3.8, "礮臺兵房.png", uv=" 0 0 0 2 40 3")
+        box(s * 25.75, 3.8, 24, 42.5, 22, .5, "沿線/草地.png", uv=" 0 0 0 2 11 4")
+        box(s * 36, 3.8, -11.5, 22, 49, .5, "沿線/草地.png", uv=" 0 0 0 2 6 9")
+        box(s * 3.75, -3, deep / 2 - 2.6, 1.5, 8.4, 9.4, "礮臺牆.png")                          # 臺門的門柱與門楣,中間穿透
+        for z in (deep / 2 + 1.62, deep / 2 - 6.82):
+            box(0, 0, z, 6.2, .04, 5.4, "礮臺臺門.png")
+    wall(0, -deep / 2 + thick / 2, wide, thick)
+    box(0, 0, -27, 50, 18, 3.8, "礮臺兵房.png", uv=" 0 0 0 2 44 3")
+    box(0, 3.8, -27, 50, 18, .5, "沿線/草地.png", uv=" 0 0 0 2 13 4")
+    box(0, 5.4, deep / 2 - 2.6, 9.4, 8.8, 1., "礮臺牆.png", uv=" 0 0 0 2 1.5 .6")
+    box(0, -3, deep / 2 + 4, 6, 14, 3.1, ROAD, uv=" 0 0 0 2 4 5")
+    for x, z in ((-39, -30), (3, -31), (38, -30), (-39, -4)):                                  # 礮座:圓形胸牆圍著礮盤
+        out.append("cylinder %.2f 3.00 %.2f 0 0 0 7.5 2.10 %s礮臺牆.png 0 0 0 0 6 1" % (x, z, P))
+        out.append("cylinder %.2f 3.00 %.2f 0 0 0 5.8 2.14 %s灰泥.png 0 0 0 0 4 1" % (x, z, P))
+        out.append("cylinder %.2f 3.00 %.2f 0 0 0 2.4 2.30 %s石.png 0 0 0 0 3 1" % (x, z, P))
+    write("滬尾礮臺", ["輪廓依 OSM;回字形配置、臺門與四個礮座依淡水古蹟博物館摺頁;高度、各部分尺寸是推估,外圍的壕溝與土坡護牆沒有做",
+                     "礮座上不放大礮:1904 年是否還在沒有查到"])
+
+
 def local(p, origin, turn):
     c, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     a, b = p[0] - origin[0], p[1] - origin[1]
@@ -554,6 +671,7 @@ WAREHOUSES = [(local((8643.05, 12017.5), *WHARF), 32., 10.8), (local((8596.7, 12
 HOUSE = local((8663.6, 12034.5), *WHARF)
 if __name__ == "__main__":
     textures()
+    fort_textures()
     temple()
     lapraik()
     wharf()
@@ -561,4 +679,7 @@ if __name__ == "__main__":
     mackay_house()
     clinic()
     oxford()
+    yinshan()
+    longshan()
+    fort()
     print("倉庫與洋樓的自身座標", WAREHOUSES, HOUSE)
