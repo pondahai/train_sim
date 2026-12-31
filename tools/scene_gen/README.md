@@ -32,7 +32,8 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `bc_bridge.py`、`bc_sta.py`、`bc_town.py` | 依序為 `藍海橋.txt`;`輕軌站_台北海洋大學.txt`、`輕軌站_沙崙.txt`、`輕軌站_淡水漁人碼頭.txt`;`街景_濱海沙崙至淡水漁人碼頭.txt`。在 `bc.py` 之後依序跑;`dh_town.py` 3 也會讀 `bc.json` |
 | `tj_bridge.py` | `淡江大橋.txt`(檔頭用 `farview` 讓 6 公里內都看得到,淡水線與淡海輕軌共用);在 `bc.py` 之後跑 |
 | `wharf.py` | `漁人碼頭.txt`(岸壁、防波堤、木棧道、船、廣場)、`情人橋.txt`、`情人塔與福容飯店.txt`(後兩個用 `farview` 2500 公尺);岸線在 `bc.py`,在它之後跑,再跑 `bc_town.py` |
-| `honmao.py` | `紅毛城.txt`、`領事官邸.txt`(各自獨立,可單獨開啟,尚未匯入主場景)與 `紅毛城_*.png` 貼圖;由使用者自製的 [et-honmao-taipei](https://github.com/pondahai/et-honmao-taipei) 地圖轉換,參數:該專案的資料夾;只轉建築,不轉地形;主堡 0.5、官邸 0.6 的比例是對照 OSM 輪廓的估計,貼圖是示意;參數 `--tex` 只重畫貼圖 |
+| `honmao.py` | `紅毛城.txt`、`領事官邸.txt`(各自獨立,可單獨開啟,已匯入 `scene_淡海1904.txt`)與 `紅毛城_*.png` 貼圖;由使用者自製的 [et-honmao-taipei](https://github.com/pondahai/et-honmao-taipei) 地圖轉換,參數:該專案的資料夾;只轉建築,不轉地形;主堡 0.5、官邸 0.6 的比例是對照 OSM 輪廓的估計,貼圖是示意;參數 `--tex` 只重畫貼圖 |
+| `ts_fit.py`、`ts.py`、`ts_mrt.py`、`ts_sky.py` | 淡海輕軌二期走在 1904 年淡水的獨立主場景 `scene_淡海1904.txt`:依序為線形 `ts.json`;主場景與各子場景(整個改寫,用 `venv/Scripts/python.exe` 執行);捷運淡水站外(由 `ts.py` 呼叫);白天與日落的 `天空_淡海1904_*.jpg`。來源與推定項目見 `docs/淡海二期1904復原紀錄.md` |
 | `dh_map.py` | `dh_map.json`、`dh_map_2.json`、`dh_map_3.json`(國土測繪中心電子地圖的房屋輪廓與車道位置、正射影像的樹林範圍;參數:圖磚暫存資料夾、第幾段);資料改了依序重跑 `dh.py`、`dh_sta.py`、`dh_town.py` |
 | `mtn.py` | `山_關渡.txt`(山、隧道、洞口擋土牆、大橋旁山腳)與洞口透明貼圖 |
 | `mq.py` | `民權西路站.txt`(地下月台、地面層大廳、對向軌道出站隧道)與 `室內_*.png` 貼圖;電扶梯、閘門的數量與位置是示意 |

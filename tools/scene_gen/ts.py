@@ -2,7 +2,7 @@
 
 原則:軌道照現況計畫,地勢與景觀依 1904 年臺灣堡圖,軌道在水上就架橋(見 docs/淡海二期1904復原紀錄.md)。
 線形在 ts.json(ts_fit.py);河岸、街區、道路在 docs/淡海二期1904描線座標.json,地面標高在 docs/淡海二期1904地形高度.json。
-車站沿用藍海線的平面車站(bc_sta.py);房屋與景點先用方塊佔位。依計畫為無架空線,不立電桿。
+車站沿用藍海線的平面車站(bc_sta.py);房屋造型是示意,部分景點先用方塊佔位。依計畫為無架空線,不立電桿。
 用法: venv/Scripts/python.exe tools/scene_gen/ts.py(要讀 scene.txt,需要 OpenGL)     場景高度 = 標高 - 6.5
 """
 import functools
@@ -25,7 +25,7 @@ MAIN = "scene_%s.txt" % NAME
 OLD = json.load(open("docs/淡海二期1904描線座標.json", encoding="utf-8"))
 LAND = json.load(open("docs/淡海二期1904地形高度.json", encoding="utf-8"))
 CELL = 10.0
-GRID_X, GRID_Z = np.arange(6500.0, 10701.0, CELL), np.arange(10500.0, 14001.0, CELL)
+GRID_X, GRID_Z = np.arange(6500.0, 11421.0, CELL), np.arange(10500.0, 14001.0, CELL)
 REACH = 900.0                                    # 離軌道多遠以內才畫
 RAIL_LOW, RAIL_BRIDGE = 3.6, 4.0                 # 陸上軌面最低標高、水上橋的軌面標高(估計)
 WATERSIDE = 7.0                                  # 軌道離水邊不到這個距離就架橋
@@ -36,19 +36,24 @@ COAST = [(10560, 14300), (10520, 13800), (10480, 13500), (10400, 13250), (10300,
 SPOTS = json.load(open(SP + "/ts_spots.json", encoding="utf-8"))["spots"]
 # 中正路路面標高的上限:(里程, 標高),依電子地圖標高點;山腳的等高線離路太近,內插會偏高
 STREET = ((1100, 3.4), (1535, 4.3), (1950, 3.4))
-SKY, SKY_CHANGE = "skydome 天空_淡海1904_%s.jpg", (1115.0, 2192.0)      # ts_sky.py 的三張天空圖;在觀潮廣場站、V24 站換
+# ts_sky.py 的天空圖,在觀潮廣場站、V24 站換;往淡水是晴天,往漁人碼頭是黃昏(後兩個數字是太陽的方位與仰角,同 ts_sky.SUNSET:夏至,夕陽落進淡江大橋橋塔的時節)
+SKY = {"in": "skydome 天空_淡海1904_%s.jpg", "out": "skydome 天空_淡海1904_%s_日落.jpg 295 2.5"}
+SKY_CHANGE = (1115.0, 2192.0)
 MUD, PADDY, ROAD = "沿線/泥灘.png", "沿線/水田_1904.png", "沿線/泥路_1904.png"
-HOUSE, FARM, SIGHT = "沿線/方塊_街屋.png", "沿線/方塊_農家.png", "沿線/方塊_景點.png"
+HOUSES = ("沿線/街屋1904_磚_平房.png", "沿線/街屋1904_灰泥_平房.png", "沿線/街屋1904_磚_樓房.png", "沿線/街屋1904_灰泥_樓房.png")
+FARM, SIGHT, ROOF, STONE = "沿線/農家1904.png", "沿線/方塊_景點.png", "沿線/街屋1904_瓦頂.png", "沿線/石砌1904.png"
 
 # 1904 年已有的景點:(名稱, X, Z, 長, 寬, 高);位置依 docs/淡海輕軌二期與沿線古蹟調查.md,尺寸為估計
-SIGHTS = [("殼牌倉庫", 7168, 11070, 45, 18, 7), ("鄞山寺", 7010, 11431, 26, 18, 6), ("龍山寺", 7666, 11531, 26, 15, 6), ("福佑宮", 7876, 11560, 28, 13, 6),
+SIGHTS = [("鄞山寺", 7010, 11431, 26, 18, 6), ("龍山寺", 7666, 11531, 26, 15, 6), ("福佑宮", 7876, 11560, 28, 13, 6),
           ("偕醫館", 8019, 11725, 14, 9, 5), ("得忌利士洋行", 8177, 11818, 28, 14, 7), ("小白宮", 8253, 11979, 34, 16, 6), ("牛津學堂", 8429, 12192, 24, 12, 6),
           ("馬偕故居", 8348, 12065, 20, 14, 5), ("海關碼頭倉庫", 8662, 12010, 34, 12, 6),
           ("滬尾礮臺", 8949, 12560, 90, 70, 6)]
 
 
 # 已有實際造型的建築:檔名, X, Z, 匯入角度, 建物範圍(自身座標 x0 x1 z0 z1)。honmao.py 的模型,原點在建物中心地面
-MODELS = [("紅毛城", 8585.9, 12117.0, 16.0, (-15, 24, -15, 22)), ("領事官邸", 8528.8, 12116.5, 16.0, (-19, 19, -31, 20))]
+MODELS = [("紅毛城", 8585.9, 12117.0, 16.0, (-15, 24, -15, 22)), ("領事官邸", 8528.8, 12116.5, 16.0, (-19, 19, -31, 20)),
+          ("淡水殼牌倉庫", 7185.0, 11065.0, 0.0, (-55, 30, -32, 35))]      # shell.py 的模型,同淡水線場景的位置
+LEVELS = {"淡水殼牌倉庫": -0.2}                    # 指定的地面場景高度;倉庫東側在當年的水邊,範圍裡一半是坡、一半是水,不能取中位數
 
 
 def model_gap(model, points):
@@ -63,6 +68,8 @@ def model_gap(model, points):
 @functools.lru_cache(None)
 def model_level(index):
     """建物地面的場景高度:範圍內真實地面的中位數"""
+    if MODELS[index][0] in LEVELS:
+        return LEVELS[MODELS[index][0]]
     _, x, z, turn, (x0, x1, z0, z1) = MODELS[index]
     c, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     a, b = (v.ravel() for v in np.meshgrid(np.linspace(x0, x1, 8), np.linspace(z0, z1, 8)))
@@ -104,6 +111,32 @@ def inside(name, points):
     for ring in paths(name):
         result |= bc.inside(ring, points)
     return result
+
+
+# --- 漁人碼頭:1904 年是海面,現代填出來的港區當成現代元素,填地接到當年的岸邊 ---
+HARBOUR = ("漁人碼頭", "情人橋", "情人塔與福容飯店")
+HARBOUR_NORTH = 13290.0                          # 填地的北緣;再往北照 1904 年的海岸
+HARBOUR_SPOTS = np.array([(t[1], t[3]) for name in HARBOUR for t in map(str.split, open(name + ".txt", encoding="utf-8")) if t and t[0] in ("building", "flexroof", "cylinder")], float)
+HARBOUR_TREE = cKDTree(HARBOUR_SPOTS)
+
+
+@functools.lru_cache(None)
+def modern_shore():
+    lines = [bc.dense(bc.BEACH), bc.dense(bc.RIVER_BANK), bc.straight(bc.SOUTH_MOLE), bc.straight(bc.NORTH_MOLE), bc.straight(bc.QUAYS)]
+    return cKDTree(np.vstack(lines)), np.concatenate([np.full(len(p), k == 4) for k, p in enumerate(lines)])
+
+
+def harbour(points):
+    """港區填地:離填地邊緣的距離(裡面為正)、地面的場景高度(碼頭岸壁邊直落,其他是護岸斜坡)"""
+    points = np.atleast_2d(arr(points))
+    tree, quay = modern_shore()
+    d, i = tree.query(points)
+    d = np.where(bc.wet(points), -d, d)
+    north = HARBOUR_NORTH - points[:, 1]
+    wall = quay[i] & (d < north)
+    d = np.minimum(d, north)
+    d = np.where(points[:, 0] > 10190, d, np.minimum(d, -100))
+    return d, np.minimum(bc.QUAY - 0.05, SEA + np.where(wall, np.clip((d - 4) * 2, -2.2, 9), np.maximum(d * 0.34, -2.2)))
 
 
 # --- 地面標高(還沒配合軌道整平) ---
@@ -226,6 +259,10 @@ def heights():
         d = cKDTree(path).query(flat)[0]
         height = np.where((d < 12) & (edge > 0), height - 1.8 * (1 - bc.ease(d, 5, 12)), height)
     height -= ZERO
+    inner, port = harbour(flat)
+    level_port = bc.ease(flat[:, 0], 10190, 10260) * bc.ease(inner, 0, 12) * (1 - bc.ease(flat[:, 1], 13110, 13180))      # 岸上的港區整平
+    height = np.where(edge > 0, height * (1 - level_port) + (bc.QUAY - 0.05) * level_port, height)
+    height = np.where(inner > -40, np.maximum(height, port), height)
     d, s = track_distance(flat)
     rail = np.interp(s, line.KNOTS, line.HEIGHT)
     over = np.array([bridged(k, 4) for k in s])
@@ -237,15 +274,15 @@ def heights():
     for i, model in enumerate(MODELS):                           # 建物坐在平台上,外圍接回原坡面
         w = 1 - bc.ease(model_gap(model, flat), 9, 26)
         near = np.minimum.reduce([model_gap(m, flat) for m in MODELS]) >= model_gap(model, flat)
-        w = np.where(near, w, 0)
+        w = np.where(near, w, 0) * bc.ease(metro().away(flat), 14, 22)
         height = height * (1 - w) + (model_level(i) - 0.05) * w
     # 捷運站區與輕軌之間只有約 10 公尺,站區那側的輕軌路基收窄,免得把站區壓低
     weight = np.where(over | (edge <= 0), 0, 1 - bc.ease(d, 14, np.where(metro().pad(flat) < 30, 20, 36)))
     height = height * (1 - weight) + (rail - 0.25) * weight
     height = np.where(over & (d < 16), np.minimum(height, rail - 1.9), height)       # 橋下留空
-    height = np.where(edge <= 0, np.minimum(height, SEA - 0.05), height)
+    height = np.where((edge <= 0) & (inner <= 0) & (model_gap(MODELS[-1], flat) > 26), np.minimum(height, SEA - 0.05), height)
     shape = lambda v: v.reshape(gx.shape)
-    return shape(height), shape((d < REACH) & (edge > -45)), shape(edge)
+    return shape(height), shape((d < REACH) & (edge > -45) | (inner > -26)), shape(edge)
 
 
 def level(points):
@@ -262,10 +299,63 @@ def textures():
     image[:7] = image[:, :7] = (134, 118, 84)                    # 田埂
     save(image, PADDY)
     save(np.full((128, 128, 3), (168, 146, 112.0)) + grain(128) * 1.6, ROAD)
-    for path, color in ((HOUSE, (176, 104, 82.0)), (FARM, (176, 150, 112.0)), (SIGHT, (232, 206, 120.0))):
+    house_textures()
+    for path, color in ((SIGHT, (232, 206, 120.0)),):
         image = np.full((64, 64, 3), color) + grain(64) * 0.5
         image[:2] = image[-2:] = image[:, :2] = image[:, -2:] = arr(color) * 0.72
         save(image, path)
+
+
+def house_textures():
+    """房屋的展開圖:一排四格依序是左山牆、背面(+Z)、右山牆、臨街面(-Z);造型是示意"""
+    wide, high = 256, 168
+    brick, plaster, wood, dark = (168, 92, 70), (206, 198, 180), (98, 70, 50), (52, 42, 36)
+
+    def net(path, wall, floors, bays):
+        image = green.Image.new("RGB", (wide * 4, 512), wall)
+        draw = green.ImageDraw.Draw(image)
+        top = 169
+        if wall == brick:
+            for y in range(top, top + high, 7):
+                draw.line((0, y, wide * 4, y), fill=(152, 82, 62))
+        draw.rectangle((0, top + high - 26, wide * 4, top + high + 2), fill=(142, 136, 124))       # 石砌牆腳
+        story = high / floors
+        for cell in (1, 3):
+            for floor in range(floors):
+                base = top + high - floor * story
+                for k in range(bays):
+                    middle = wide * (cell + (k + 0.5) / bays)
+                    half = wide / bays * (0.2 if cell == 1 else 0.3)
+                    door = floor == 0 and (cell == 3 and (k == bays // 2 or bays < 3) or cell == 1 and k == 0)
+                    low = base - 4 if door else base - story * 0.32
+                    box = (middle - half, base - story * 0.8, middle + half, low)
+                    draw.rectangle(box, fill=wood, outline=dark, width=3)
+                    if door:
+                        draw.line((middle, box[1], middle, low), fill=dark, width=3)
+                    else:
+                        for x in np.linspace(box[0], box[2], 6)[1:-1]:
+                            draw.line((x, box[1], x, low), fill=dark, width=2)
+        image.quantize(48).save("textures/" + path)
+    for path, wall, floors, bays in zip(HOUSES + (FARM,), (brick, plaster, brick, plaster, (178, 150, 112)), (1, 1, 2, 2, 1), (2, 2, 2, 2, 3)):
+        net(path, wall, floors, bays)
+    image = green.Image.new("RGB", (512, 512), (150, 74, 54))    # 左邊四分之三是兩個斜面,右邊是山牆
+    draw = green.ImageDraw.Draw(image)
+    for y in range(0, 512, 16):                                  # 瓦溝由屋簷到屋脊
+        draw.rectangle((0, y, 384, y + 5), fill=(112, 54, 42))
+    for x in (0, 184, 376):
+        draw.rectangle((x, 0, x + 8, 511), fill=(104, 60, 50))
+    draw.rectangle((384, 0, 511, 511), fill=(176, 118, 92))
+    image.quantize(16).save("textures/" + ROOF)
+    rng = np.random.default_rng(7)
+    image = green.Image.new("RGB", (256, 256), (104, 100, 92))
+    draw = green.ImageDraw.Draw(image)
+    for row in range(8):
+        x = -int(rng.integers(0, 30))
+        while x < 256:
+            size, tone = int(rng.integers(30, 58)), int(rng.integers(-16, 17))
+            draw.rounded_rectangle((x + 1, row * 32 + 1, x + size - 2, row * 32 + 30), 5, fill=(148 + tone, 142 + tone, 130 + tone))
+            x += size
+    image.quantize(32).save("textures/" + STONE)
 
 
 def terrain():
@@ -276,7 +366,9 @@ def terrain():
     near = shape(track_distance(flat)[0])
     slope = np.hypot(*np.gradient(height, CELL))
     town, dune, paddy = (shape(inside(name, flat)) & (edge > 6) for name in ("街區", "沙丘", "水田"))
-    mud = edge <= 6
+    inner = shape(harbour(flat)[0])
+    mud = (edge <= 6) & (inner <= 3) & (shape(model_gap(MODELS[-1], flat)) > 9)
+    dune &= inner <= 3
     town |= shape(metro().pad(flat) < 6) & ~mud
     paddy &= ~town & ~dune & (slope < 0.08) & (near > 14)
     town &= ~dune
@@ -299,10 +391,10 @@ def terrain():
 
 def river():
     rows, size = ["#淡水河河面(世界座標子場景),由 tools/scene_gen/ts.py 產生;高度為平均海平面"], 80.0
-    for x in np.arange(6300, 11500, size):
+    for x in np.arange(6300, 11900, size):
         for z in np.arange(10100, 14300, size):
             q = np.array([(x + a * size, z + b * size) for a in np.linspace(0, 1, 5) for b in np.linspace(0, 1, 5)])
-            if track_distance(q)[0].min() < 1100 and away(q).min() < 0:
+            if (track_distance(q)[0].min() < 1100 or HARBOUR_TREE.query(q)[0].min() < 350) and away(q).min() < 0:
                 rows.append("building %.0f %.2f %.0f 0 0 0 %g %g 0.4 沿線/河口水面.png 0 0 0 2 8 6" % (x + size / 2, SEA - 0.4, z + size / 2, size, size))
     green.write("河面_%s.txt" % NAME, rows)
 
@@ -359,13 +451,24 @@ def block(p, ry, wide, deep, high, texture):
     return "building %.2f %.2f %.2f 0 %.2f 0 %.2f %.2f %.2f %s 0 0 0 2 4 3" % (p[0], low, p[1], -math.degrees(ry), wide, deep, float(foot.max()) + high - low, texture)
 
 
+def house(p, ry, wide, deep, high, texture):
+    """有屋頂的房子;屋脊與臨街面平行。臨街面朝 ry 轉 -90 度的方向"""
+    row = block(p, ry, wide, deep, high, texture).split()
+    top = float(row[2]) + float(row[9])
+    ground = top - high
+    walls = "building %s %.2f %s 0 %s 0 %s %s %.2f %s 0 0 0 2 1 1" % (row[1], ground, row[3], row[5], row[7], row[8], high, texture)
+    roof = "gableroof %s %.2f %s 0 %.2f 0 %.2f %.2f %.2f 0 0.45 0.12 %s" % (row[1], top, row[3], float(row[5]) + 90, deep, wide, deep * 0.24, ROOF)
+    base = "building %s %s %s 0 %s 0 %.2f %.2f %.2f %s 0 0 0 2 %d 3" % (row[1], row[2], row[3], row[5], wide - 0.04, deep + 0.5, ground - float(row[2]), STONE, 4 * max(1, round(wide / 4)))
+    return [walls, roof] + [base] * (ground - float(row[2]) > 0.55)
+
+
 def blocks():
     rng = np.random.default_rng(1904)
-    sights, taken, houses, farms, roads = [], [], [], [], []
+    sights, taken, houses, farms, roads, count = [], [], [], [], [], {}
 
     def free(p, radius, clear=4.5):
         d = track_distance(p[None])[0][0]
-        if BRIDGE_TREE.query(p)[0] < radius + 12 or metro().away(p)[0] < radius + 8 or min(model_gap(m, p)[0] for m in MODELS) < radius + 3:
+        if BRIDGE_TREE.query(p)[0] < radius + 12 or metro().away(p)[0] < radius + 8 or min(model_gap(m, p)[0] for m in MODELS) < radius + 3 or HARBOUR_TREE.query(p)[0] < radius + 14:
             return False
         return d > radius + clear and d < REACH - 60 and away(p)[0] > radius + 1 and all(math.hypot(*(p - q)) > radius + r for q, r in taken)
     for name, x, z, wide, deep, high in SIGHTS:
@@ -394,19 +497,29 @@ def blocks():
                 for p, d in zip(path, turn):
                     for side in (-1, 1):
                         wide, deep = rng.uniform(5.2, 6.8), rng.uniform(9, 13)
-                        q = p + np.array((-d[1], d[0])) * side * (2.4 + deep / 2 + row * 14.5)
+                        out = np.array((-d[1], d[0])) * side
+                        q = p + out * (2.4 + deep / 2 + row * 14.5)
                         if inside("街區", q[None])[0] and free(q, 3.3, 5.0):
-                            houses.append(block(q, math.atan2(d[1], d[0]), wide, deep, rng.uniform(3.6, 6.4), HOUSE))
+                            tall = rng.random() < 0.25           # 市區改正以前多是平房
+                            turned = math.atan2(d[1], d[0]) + (0 if side > 0 else math.pi)
+                            texture = HOUSES[2 * tall + (rng.random() < 0.3)]
+                            back = q + out * (deep / 2 + 2.1)    # 臨河的房子後面再接一間矮的
+                            if away(back)[0] < 26 and free(back, 2.2, 5.0):
+                                houses += house(back, turned, wide - 0.6, 4.4, 2.5, HOUSES[rng.random() < 0.5])
+                                count["臨河後屋"] = count.get("臨河後屋", 0) + 1
+                            houses += house(q, turned, wide, deep, rng.uniform(5.4, 6.1) if tall else rng.uniform(3.0, 3.7), texture)
+                            count["街屋"] = count.get("街屋", 0) + 1
                             taken.append((q, 2.9))
     for ring in paths("農家"):
         ring = arr(ring)
         for _ in range(60):
             q = rng.uniform(ring.min(0), ring.max(0))
             if bc.inside(ring, q[None])[0] and free(q, 9):
-                farms.append(block(q, rng.uniform(0, math.pi), rng.uniform(12, 18), rng.uniform(6, 8), rng.uniform(3.2, 4.2), FARM))
+                farms += house(q, rng.uniform(0, math.pi), rng.uniform(12, 18), rng.uniform(6, 8), rng.uniform(2.8, 3.3), FARM)
+                count["農家"] = count.get("農家", 0) + 1
                 taken.append((q, 9))
-    print("街屋", len(houses), "農家", len(farms), "道路段", len(roads))
-    green.write("方塊_%s.txt" % NAME, ["#%s 的房屋與景點,先用方塊佔位(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME, "#位置:街區、道路與農家依 1904 年臺灣堡圖;個別房屋是示意",
+    print(count, "道路段", len(roads))
+    green.write("方塊_%s.txt" % NAME, ["#%s 的房屋與景點,景點先用方塊佔位(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME, "#位置:街區、道路與農家依 1904 年臺灣堡圖;個別房屋是示意",
                                      "#泥土路"] + roads + ["#街屋"] + houses + ["#農家"] + farms + ["#景點"] + sights)
 
 
@@ -492,6 +605,9 @@ def base_map(layers):
     left, top = GRID_X[-1] + CELL / 2, GRID_Z[-1] + CELL / 2
     pixel = lambda points: [((left - x) / 2, (top - z) / 2) for x, z in points]
     draw.polygon(pixel(RING), fill=(170, 201, 222), outline=(70, 110, 140))
+    mask = harbour(np.c_[[v.ravel() for v in np.meshgrid(GRID_X, GRID_Z)]].T)[0].reshape(edge.shape) > 0
+    for j, i in zip(*np.nonzero(mask & (edge <= 0))):
+        draw.rectangle((*pixel([(GRID_X[i] + 5, GRID_Z[j] + 5)])[0], *pixel([(GRID_X[i] - 5, GRID_Z[j] - 5)])[0]), fill=(222, 222, 216))
     for key in ("滬尾街道路", "淡水驛一帶道路", "西段道路"):
         for path in paths(key):
             draw.line(pixel(path), fill=(150, 120, 90), width=2)
@@ -507,18 +623,19 @@ def scene(center):
         line.CROSSOVER = item
         for k, part in enumerate(line.crossover()[:2]):
             crossing[k] += part
-    rows = ["#淡海輕軌二期(淡水漁人碼頭站到淡水站)走在 1904 年的淡水,由 tools/scene_gen/ts.py 產生(整個檔會被改寫)", "#線形依現況計畫,地勢、河岸、街區依 1904 年臺灣堡圖描繪,水上架橋;房屋與景點先用方塊佔位",
+    rows = ["#淡海輕軌二期(淡水漁人碼頭站到淡水站)走在 1904 年的淡水,由 tools/scene_gen/ts.py 產生(整個檔會被改寫)", "#線形依現況計畫,地勢、河岸、街區依 1904 年臺灣堡圖描繪,水上架橋;房屋造型是示意,部分景點先用方塊佔位",
             "#資料來源: © OpenStreetMap contributors (ODbL)、國土測繪中心等高線、新北市政府捷運工程局定線圖", "map map_%s.png %g %g 2" % (NAME, *center), "latlon 25.0657556 121.5181223",
             "vehiclesound roll 行駛_滾動.wav 1", "vehiclesound motor 行駛_馬達.wav 1 220", "vehiclesound brake 行駛_煞車.wav 1",
-            "#平板車廂,同 scene_淡海輕軌.txt", "vehicle 7 2.65 0.35 0.6 1.8 0 1.85", SKY % "西"]
+            "#平板車廂,同 scene_淡海輕軌.txt", "vehicle 7 2.65 0.35 0.6 1.8 0 1.85", SKY["in"] % "西"]
     rows += ["import %s_%s.txt %s" % (name, NAME, green.ANCHOR) for name in ("地形", "河面", "軌道結構", "輕軌站", "方塊")]
     rows += ["#淡江大橋:1904 年還不存在,和輕軌一樣是現代元素", "import 淡江大橋.txt %s" % green.ANCHOR]
-    rows += ["#紅毛城主堡與英國領事官邸"] + ["import %s.txt %.2f %.2f %.2f %g" % (name, x, model_level(i), z, turn) for i, (name, x, z, turn, _) in enumerate(MODELS)]
+    rows += ["#漁人碼頭:現代的港區與填地,1904 年這裡是海面"] + ["import %s.txt %s" % (name, green.ANCHOR) for name in HARBOUR]
+    rows += ["#紅毛城主堡、英國領事官邸與殼牌倉庫"] + ["import %s.txt %.2f %.2f %.2f %g" % (name, x, model_level(i), z, turn) for i, (name, x, z, turn, _) in enumerate(MODELS)]
     rows += ["#捷運淡水站:同樣是現代元素,站體與淡水線共用", metro().import_line(), "import 捷運淡水站外_%s.txt %s" % (NAME, green.ANCHOR)]
     for title, way, marks in (("淡水漁人碼頭站往淡水站", "in", crossing[1]), ("淡水站往淡水漁人碼頭站", "out", crossing[0])):
         change = zip(SKY_CHANGE, (("中", "西") if way == "out" else ("東", "中")))
-        begin, part = line.commands(line.D[way], line.on_main, 0.0, None, marks + [(k, SKY % name) for k, name in change])
-        rows += ["#" + title, begin, SKY % ("東" if way == "out" else "西")] + part
+        begin, part = line.commands(line.D[way], line.on_main, 0.0, None, marks + [(k, SKY[way] % name) for k, name in change])
+        rows += ["#" + title, begin, SKY[way] % ("東" if way == "out" else "西")] + part
     green.write(MAIN, rows)
 
 
