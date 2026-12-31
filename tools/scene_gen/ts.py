@@ -12,6 +12,7 @@ import sys
 
 import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter1d
+from scipy.interpolate import RBFInterpolator
 from scipy.spatial import cKDTree
 
 import bc
@@ -31,8 +32,8 @@ REACH = 900.0                                    # 離軌道多遠以內才畫
 RAIL_LOW, RAIL_BRIDGE = 3.6, 4.0                 # 陸上軌面最低標高、水上橋的軌面標高(估計)
 WATERSIDE = 7.0                                  # 軌道離水邊不到這個距離就架橋
 CROSSOVERS = ((165.0, 193.0, 40.0), (1501.0, 1529.0, 40.0))      # (起, 訖, 道岔半徑),位置依定線圖:淡水站外、觀潮廣場到紅毛城間
-# 沙崙海岸在堡圖描線範圍以北的延伸(估計)
-COAST = [(10560, 14300), (10520, 13800), (10480, 13500), (10400, 13250), (10300, 12960)]
+# 沙崙海岸:公司田溪口、沙嘴到淡水河口,依堡圖
+COAST = OLD["沙崙海岸"]
 # 電子地圖的標高點(X, Z, 標高):低地沒有 1904 年的高程,用現代標高
 SPOTS = json.load(open(SP + "/ts_spots.json", encoding="utf-8"))["spots"]
 # 中正路路面標高的上限:(里程, 標高),依電子地圖標高點;山腳的等高線離路太近,內插會偏高
@@ -147,7 +148,8 @@ def harbour(points):
 
 
 # --- 地面標高(還沒配合軌道整平) ---
-def natural(points):
+def today(points):
+    """現代地形,河岸照 1904 年;軌面高度依這個定"""
     x, z = points.T
     h, x0, z0, step = arr(LAND["h"]), LAND["x0"], LAND["z0"], LAND["格距"]
     x1, z1 = x0 + step * (h.shape[1] - 1), z0 + step * (h.shape[0] - 1)
@@ -164,11 +166,41 @@ def natural(points):
     # 低地依標高點修正,越近越準;10 公尺以上仍照等高線
     spots = arr(SPOTS)
     if len(points) != len(spots) or not np.allclose(points, spots[:, :2]):
-        miss = spots[:, 2] - natural(spots[:, :2])
-        miss[natural(spots[:, :2]) > 13] = 0
+        miss = spots[:, 2] - today(spots[:, :2])
+        miss[today(spots[:, :2]) > 13] = 0
         k = np.exp(-((x[:, None] - spots[:, 0]) ** 2 + (z[:, None] - spots[:, 1]) ** 2) / (2 * 110.0 ** 2))
         height = height + (k * miss).sum(1) / (k.sum(1) + 0.12) * (1 - bc.ease(height, 9.5, 14))
     return np.where(d > 0, np.minimum(np.maximum(height, 1.5), np.maximum(d * 0.34, 0.2)), np.maximum(d * 0.22, -2.5))
+
+
+SCARP = arr(OLD["沙崙陡坎"])
+
+
+def scarp(points):
+    """離沙丘陡坎多遠(內陸為正)、最近處的坎頂標高與往內陸緩降的距離"""
+    fine = np.vstack([a + (b - a) * np.linspace(0, 1, 20, endpoint=False)[:, None] for a, b in zip(SCARP, SCARP[1:])] + [SCARP[-1:]])
+    d, i = cKDTree(fine[:, :2]).query(points)
+    return np.where(bc.inside(np.vstack([SCARP[:, :2], [(9500, 13670), (9500, 12395)]]), points), d, -d), fine[i, 2], fine[i, 3]
+
+
+def natural(points):
+    """1904 年的地面:油車口到沙崙改成水田、沙丘崖與沙嘴,其他照 today"""
+    x, z = points.T
+    height, edge = today(points), away(points)
+    spots = arr(OLD["低地標高"])
+    low = RBFInterpolator(spots[:, :2], spots[:, 2], smoothing=2000, kernel="thin_plate_spline")(points)
+    low = np.clip(low, 2.0, 6.5)
+    step = low / 0.6                                             # 水田一階一階往溪邊降,每階約 0.6 公尺
+    low = (np.floor(step) + bc.ease(step % 1, 0.72, 1)) * 0.6
+    d, top, fall = scarp(points)
+    wave = np.sin(x / 23 + 1.3 * np.sin(z / 41)) * np.sin(z / 31 + 1.1 * np.sin(x / 37))
+    sand = np.minimum(0.2 + edge * 0.05, 2.9 + 0.55 * wave)      # 崖下的沙灘與草丘
+    inland = low + (np.maximum(top + 0.35 * wave, low) - low) * (1 - bc.ease(d, 4, 2.2 * fall))
+    outer = np.maximum(np.where(inside("沙丘", points), sand, low), top + d * 0.6)
+    old = np.where(d > 0, inland, outer)
+    old = np.minimum(old, np.maximum(edge * 0.34, 0.2))
+    weight = bc.ease(x, 9170, 9270) * (1 - bc.ease(z, 13720, 13880))
+    return np.where(edge > 0, height * (1 - weight) + old * weight, height)
 
 
 def streams():
@@ -212,7 +244,7 @@ def setup():
     m.BRIDGES = [(a, min(b, m.LENGTH)) for a, b in m.BRIDGES]
     for p, q in m.DETAILED.values():                             # 橋的欄杆不進月台
         m.BRIDGES = [(a, p - 1) if a < p < b < q else (q + 1, b) if p < a < q < b else (a, b) for a, b in m.BRIDGES]
-    ground = natural((rails[0] + rails[1]) / 2)
+    ground = today((rails[0] + rails[1]) / 2)
     street = arr(STREET)
     part = (fine >= street[0, 0]) & (fine <= street[-1, 0])
     ground[part] = np.minimum(ground[part], np.interp(fine[part], *street.T))
@@ -264,7 +296,8 @@ def heights():
     height, edge = natural(flat), away(flat)
     for path in streams():
         d = cKDTree(path).query(flat)[0]
-        height = np.where((d < 12) & (edge > 0), height - 1.8 * (1 - bc.ease(d, 5, 12)), height)
+        near, far = (5, 12) if path[0, 0] < 8000 else (9, 16)      # 沙崙的溪放水面,河床挖寬
+        height = np.where((d < far) & (edge > 0), height - 1.8 * (1 - bc.ease(d, near, far)), height)
     height -= ZERO
     inner, port = harbour(flat)
     level_port = bc.ease(flat[:, 0], 10190, 10260) * bc.ease(inner, 0, 12) * (1 - bc.ease(flat[:, 1], 13110, 13180))      # 岸上的港區整平
@@ -339,8 +372,12 @@ def terrain():
     near = shape(track_distance(flat)[0])
     slope = np.hypot(*np.gradient(height, CELL))
     town, dune, paddy = (shape(inside(name, flat)) & (edge > 6) for name in ("街區", "沙丘", "水田"))
+    beach = (edge <= 6) & (gx > 9700) & (gz > 12200)             # 沙岸的水邊也是沙,不是泥灘
+    away_scarp = shape(scarp(flat)[0])
+    tufts = dune & (edge > 45) & (away_scarp < -22) & (np.sin(gx / 29 + 1.7 * np.sin(gz / 53)) * np.sin(gz / 37 + 1.3 * np.sin(gx / 61)) > 0.35)
+    dune = (dune | (np.abs(away_scarp) < 18) | beach) & ~tufts   # 沙嘴上的草叢依堡圖的荒地符號,疏密是示意
     inner = shape(harbour(flat)[0])
-    mud = (edge <= 6) & (inner <= 3) & (shape(model_gap(MODELS[-1], flat)) > 9)
+    mud = (edge <= 6) & ~beach & (inner <= 3) & (shape(model_gap(MODELS[-1], flat)) > 9)
     dune &= inner <= 3
     town |= shape(metro().pad(flat) < 6) & ~mud
     paddy &= ~town & ~dune & (slope < 0.08) & (near > 14)
@@ -371,6 +408,11 @@ def river():
             q = np.array([(x + a * size, z + b * size) for a in np.linspace(0, 1, 5) for b in np.linspace(0, 1, 5)])
             if (track_distance(q)[0].min() < 1100 or HARBOUR_TREE.query(q)[0].min() < 350) and away(q).min() < 0:
                 rows.append("building %.0f %.2f %.0f 0 0 0 %g %g 0.4 沿線/河口水面.png 0 0 0 2 8 6" % (x + size / 2, SEA - 0.4, z + size / 2, size, size))
+    for path, wide in zip(paths("溪")[1:], (8.0, 6.0, 6.0)):     # 沙崙到油車口的溪
+        path = bc.dense(path, 9.0)
+        bed = np.minimum.accumulate(level(path)) + 0.3
+        for p, q, a, b in zip(path, path[1:], bed, bed[1:]):
+            line.beam(rows, p, q, max(a, SEA) - 0.3, max(b, SEA) - 0.3, wide, 0.3, "沿線/河口水面.png", "0 0 0 2 1 1")
     green.write("河面_%s.txt" % NAME, rows)
 
 
