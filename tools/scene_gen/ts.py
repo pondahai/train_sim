@@ -44,16 +44,22 @@ HOUSES = ("沿線/街屋1904_磚_平房.png", "沿線/街屋1904_灰泥_平房.p
 FARM, SIGHT, ROOF, STONE = "沿線/農家1904.png", "沿線/方塊_景點.png", "沿線/街屋1904_瓦頂.png", "沿線/石砌1904.png"
 
 # 1904 年已有的景點:(名稱, X, Z, 長, 寬, 高);位置依 docs/淡海輕軌二期與沿線古蹟調查.md,尺寸為估計
-SIGHTS = [("鄞山寺", 7010, 11431, 26, 18, 6), ("龍山寺", 7666, 11531, 26, 15, 6), ("福佑宮", 7876, 11560, 28, 13, 6),
-          ("偕醫館", 8019, 11725, 14, 9, 5), ("得忌利士洋行", 8177, 11818, 28, 14, 7), ("小白宮", 8253, 11979, 34, 16, 6), ("牛津學堂", 8429, 12192, 24, 12, 6),
-          ("馬偕故居", 8348, 12065, 20, 14, 5), ("海關碼頭倉庫", 8662, 12010, 34, 12, 6),
+SIGHTS = [("鄞山寺", 7010, 11431, 26, 18, 6), ("龍山寺", 7666, 11531, 26, 15, 6),
+          ("偕醫館", 8019, 11725, 14, 9, 5), ("小白宮", 8253, 11979, 34, 16, 6), ("牛津學堂", 8429, 12192, 24, 12, 6),
+          ("馬偕故居", 8348, 12065, 20, 14, 5),
           ("滬尾礮臺", 8949, 12560, 90, 70, 6)]
 
 
 # 已有實際造型的建築:檔名, X, Z, 匯入角度, 建物範圍(自身座標 x0 x1 z0 z1)。honmao.py 的模型,原點在建物中心地面
 MODELS = [("紅毛城", 8585.9, 12117.0, 16.0, (-15, 24, -15, 22)), ("領事官邸", 8528.8, 12116.5, 16.0, (-19, 19, -31, 20)),
+          # ts_old.py 的模型;海關碼頭的範圍往南伸進水裡,岸壁前緣由模型決定
+          ("淡水福佑宮", 7875.0, 11569.0, 206.6, (-16, 16, -21, 33)), ("得忌利士洋行", 8175.0, 11838.0, 208.0, (-18, 18, -19, 19)),
+          ("淡水海關碼頭", 8655.0, 12005.0, 11.5, (-88, 88, -14, 25)),
           ("淡水殼牌倉庫", 7185.0, 11065.0, 0.0, (-55, 30, -32, 35))]      # shell.py 的模型,同淡水線場景的位置
-LEVELS = {"淡水殼牌倉庫": -0.2}                    # 指定的地面場景高度;倉庫東側在當年的水邊,範圍裡一半是坡、一半是水,不能取中位數
+LEVELS = {"淡水殼牌倉庫": -0.2, "淡水福佑宮": -0.2, "得忌利士洋行": -1.4, "淡水海關碼頭": -2.55}                    # 指定的地面場景高度;倉庫東側在當年的水邊,範圍裡一半是坡、一半是水,不能取中位數
+
+
+TEMPLE_LANE = ("福佑宮廟口", 7875.0, 11569.0, 206.6, (-8, 8, 33, 80))     # 廟前直通河邊碼頭的空地,不放房屋;寬度是示意
 
 
 def model_gap(model, points):
@@ -281,6 +287,10 @@ def heights():
     height = height * (1 - weight) + (rail - 0.25) * weight
     height = np.where(over & (d < 16), np.minimum(height, rail - 1.9), height)       # 橋下留空
     height = np.where((edge <= 0) & (inner <= 0) & (model_gap(MODELS[-1], flat) > 26), np.minimum(height, SEA - 0.05), height)
+    wharf = next(m for m in MODELS if m[0] == "淡水海關碼頭")        # 岸壁後 12 公尺內的坡面藏到水下,由模型的鋪面蓋住,岸壁前才不會露出土坡
+    turn = math.radians(wharf[3])
+    along, deep = (flat - wharf[1:3]) @ (math.cos(turn), math.sin(turn)), (flat - wharf[1:3]) @ (-math.sin(turn), math.cos(turn))
+    height = np.where((np.abs(along) < 86) & (deep < -2.5) & (deep > -40), np.minimum(height, SEA - 0.5), height)
     shape = lambda v: v.reshape(gx.shape)
     return shape(height), shape((d < REACH) & (edge > -45) | (inner > -26)), shape(edge)
 
@@ -468,7 +478,7 @@ def blocks():
 
     def free(p, radius, clear=4.5):
         d = track_distance(p[None])[0][0]
-        if BRIDGE_TREE.query(p)[0] < radius + 12 or metro().away(p)[0] < radius + 8 or min(model_gap(m, p)[0] for m in MODELS) < radius + 3 or HARBOUR_TREE.query(p)[0] < radius + 14:
+        if BRIDGE_TREE.query(p)[0] < radius + 12 or metro().away(p)[0] < radius + 8 or min(model_gap(m, p)[0] for m in MODELS) < radius + 3 or HARBOUR_TREE.query(p)[0] < radius + 14 or model_gap(TEMPLE_LANE, p)[0] < radius:
             return False
         return d > radius + clear and d < REACH - 60 and away(p)[0] > radius + 1 and all(math.hypot(*(p - q)) > radius + r for q, r in taken)
     for name, x, z, wide, deep, high in SIGHTS:
