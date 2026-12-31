@@ -444,7 +444,7 @@ python tools/check_minimap.py
 | --- | --- | --- |
 | 全線設定 | 同一項目第一個生效，後面的忽略並提示，主場景因此優先於匯入的子場景 | `map`、`latlon`、`vehicle`、`vehiclesound`、`vvvfnotes`、`vvvfmodes` |
 | 狀態 | 從寫的那一行起往後生效，直到下一個同類指令；`import` 結束後還原成匯入前的狀態 | `start`、`skybox`、`skydome`、`turnoutsound`、`farview` |
-| 物件 | 只影響自己，座標相對於前一個 `start` 或軌道指令（`hill` 用世界座標） | `building`、`tree`、`sound` 等 |
+| 物件 | 只影響自己，座標相對於前一個 `start` 或軌道指令 | `building`、`tree`、`sound` 等 |
 | 軌道 | 接在前一段軌道的末端，並更新相對原點；`vbranch` 只掛在前一段的末端，不更新原點 | `straight`、`curve`、`vbranch` |
 
 - **同類項目要能並存時，** 用另一個指令逐筆加入，例如 `addmap`。
@@ -456,7 +456,12 @@ python tools/check_minimap.py
 scene.txt 每一行代表一個指令，空白行與 `#` 開頭為註解。下方為完整格式與參數說明範例：
 
 ```plain
-# scene.txt 指令格式說明 (版本：加入 Sphere, Hill, 背景系統)
+# scene.txt 指令格式說明
+
+# 座標與方向：
+#   世界座標 +X 為西、+Z 為北、+Y 為上，1 單位 = 1 公尺。
+#   航向角由 +X 往 +Z 量：0 度朝 +X (西)，90 度朝 +Z (北)。沒有 start 時，原點在 (0, 0, 0)、航向 90 度。
+#   物件的 rel_x 正值在行進方向左側，rel_z 正值在前方。
 
 # 1. 地圖底圖 (用於小地圖)
 map <file> <cx> <cz> <scale>
@@ -475,7 +480,7 @@ addmap <file> <cx> <cz> <scale>
 start <x> <y> <z> <angle°> [reverse|both|spare]
 # 參數說明：
 #   <x>, <y>, <z> ：起點的世界座標。
-#   <angle°>      ：起始朝向角度（度）。0 度朝向世界 +Z 軸，90 度朝向世界 +X 軸。
+#   <angle°>      ：起始航向角（度）。0 度朝向世界 +X 軸，90 度朝向世界 +Z 軸。
 #   reverse       ：可省略。這個 start 之後的軌道由終點開往起點，例如往返兩軌都從同一端畫起時用在回程。
 #   both          ：可省略。同一軌往返行駛：開到終點後，下一條路線是沿原軌開回起點，例如單線運轉的支線。
 #   spare         ：可省略。備用軌：車站不列入選站清單，軌道照畫、仍可開過去。
@@ -505,7 +510,7 @@ straight <length> [<grad‰>]
 curve <radius> <angle°> [<grad‰>]
 # 參數說明：
 #   <radius>  ：彎道半徑 (必須為正)。
-#   <angle°>  ：彎道角度（度）。正值向左轉，負值向右轉。
+#   <angle°>  ：彎道角度（度）。正值向右轉，負值向左轉。
 #   <grad‰>   ：坡度（千分比），可選，預設 0。
 
 # --- 物件指令 (座標相對於上一個 start 或最後一段軌道的起點) ---
@@ -520,21 +525,24 @@ vbranch straight <angle°> <length> [<grad‰>]
 # 7. 建築物 (立方體)
 building <rel_x> <rel_y> <rel_z> <rx°> <rel_ry°> <rz°> <w> <d> <h> [<tex>] [<uOf>] [<vOf>] [<tAng°>] [<uvMd>] [<uSc>] [<vSc>]
 # 參數說明：
-#   <rel_x/y/z> ：相對於當前原點的座標 (x:左右, y:上下, z:前後)。
+#   <rel_x/y/z> ：相對於當前原點的座標 (x:左為正, y:上為正, z:前為正)。
 #   <rx°>       ：繞物件自身 X 軸旋轉角度。
-#   <rel_ry°>   ：繞物件自身 Y 軸旋轉角度 (相對於當前軌道方向)。
+#   <rel_ry°>   ：繞物件自身 Y 軸旋轉角度 (相對於當前軌道方向，由上往下看逆時針為正)。
 #   <rz°>       ：繞物件自身 Z 軸旋轉角度。
 #   <w/d/h>     ：寬(X) / 深(Z) / 高(Y)。
 #   <tex>       ：貼圖檔名 (預設 "building.png")。
 #   <uOf/vOf>   ：UV 座標偏移 (預設 0)。
 #   <tAng°>     ：貼圖旋轉角度 (預設 0)。
-#   <uvMd>      ：UV 模式 (0:世界單位, 1:物件比例, 預設 1)。
-#   <uSc/vSc>   ：UV 縮放 (模式 0 時有效, 預設 1.0)。
+#   <uvMd>      ：UV 模式 (預設 2)。building 固定使用展開圖貼圖，這個值不影響結果，但要寫 uSc/vSc 時必須先填。
+#   <uSc/vSc>   ：貼圖倍率 (預設 1.0)。1 時六個面各取十字展開圖 (橫 4 格、直 3 格) 的一格；
+#                 每面重複次數為 uSc÷4、vSc÷3，要讓每面各貼滿一整張圖就寫 4 3。
 
 # 8. 圓柱體
 cylinder <rel_x> <rel_y> <rel_z> <rx°> <rel_ry°> <rz°> <rad> <h> [<tex>] [<uOf>] [<vOf>] [<tAng°>] [<uvMd>] [<uSc>] [<vSc>]
 # 參數說明：(同 building，除了 <rad>/<h> 代表半徑/高度)
 #   <tex> (預設 "metal.png")
+#   <uvMd>    ：UV 模式 (0:世界單位, 1:物件比例, 預設 1)。
+#   <uSc/vSc> ：貼圖每次重複的長度，單位公尺 (模式 0 時有效, 預設 1.0)。
 
 # 9. 樹木 (使用交叉面片 Billboard)
 tree <rel_x> <rel_y> <rel_z> <height> [<tex>]
@@ -547,15 +555,18 @@ tree <rel_x> <rel_y> <rel_z> <height> [<tex>]
 sphere <rel_x> <rel_y> <rel_z> <rx°> <rel_ry°> <rz°> <radius> [<tex>] [<uOf>] [<vOf>] [<tAng°>] [<uvMd>] [<uSc>] [<vSc>]
 # 參數說明：(同 building，除了 <radius> 代表球體半徑)
 #   <tex> (預設 "default_sphere.png")
+#   <uvMd> <uSc/vSc> ：同 cylinder。
 
 # 11. 山丘 (基於中心點生成)
-hill <cx> <height> <cz> <radius> [<tex>] [<uSc>] [<vSc>]
+hill <cx> <base_y> <cz> <radius> <peak_h> [<tex>] [<uSc>] [<vSc>] [<uOf>] [<vOf>]
 # 參數說明：
-#   <cx>, <cz>  ：山峰最高點的世界座標 X, Z。
-#   <height>    ：山峰相對於 Y=0 的高度。
-#   <radius>    ：山丘基底的半徑。
-#   <tex>       ：應用於山坡的貼圖檔名 (預設 "grass.png")。
-#   <uSc/vSc>   ：貼圖重複比例 (預設 10.0)。
+#   <cx>, <cz>  ：山丘中心相對於當前原點的座標，方向同 building 的 rel_x、rel_z。
+#   <base_y>    ：山腳相對於當前原點的高度。
+#   <radius>    ：山丘基底的半徑 (必須為正)。
+#   <peak_h>    ：山頂比山腳高多少 (必須為正)。
+#   <tex>       ：應用於山坡的貼圖檔名 (預設 "grass.png")，由正上方往下投影。
+#   <uSc/vSc>   ：貼圖在整座山丘範圍內重複的次數 (預設 10.0)。
+#   <uOf/vOf>   ：UV 座標偏移 (預設 0)。
 
 # 12. 地形面 (連續的山坡，讀取高度格檔)
 terrain <file> <rel_x> <rel_y> <rel_z> [<tex>] [<size>]
@@ -565,6 +576,30 @@ terrain <file> <rel_x> <rel_y> <rel_z> [<tex>] [<size>]
 #   <rel_x/y/z> ：格子左下角相對於當前原點的座標。
 #   <tex>   ：貼圖檔名 (預設 "grass.png")。
 #   <size>  ：貼圖重複一次的邊長，單位公尺 (預設 20)。
+
+# 12b. 人字形屋頂
+gableroof <rel_x> <rel_y> <rel_z> <rx°> <rel_ry°> <rz°> <base_w> <base_l> <ridge_h> [<ridge_off>] [<eave_x>] [<eave_z>] [<tex>]
+# 參數說明：
+#   <rel_x/y/z> ：屋頂底面中心的座標，rel_y 是屋簷 (牆頂) 的高度。
+#   <rx°> <rel_ry°> <rz°> ：旋轉角度，同 building。rel_ry 為 0 時屋脊與軌道平行。三個都要寫，省略會使後面的數值錯位。
+#   <base_w>    ：屋頂寬 (與屋脊垂直的方向)。
+#   <base_l>    ：屋頂長 (沿屋脊方向)。
+#   <ridge_h>   ：屋脊比屋簷高多少 (不可為負)。
+#   <ridge_off> ：屋脊偏離中心的距離 (預設 0)。rel_ry 為 0 時，正值偏向行進方向右側。
+#   <eave_x> <eave_z> ：屋簷往兩側、往兩端伸出的長度 (預設 0)，兩側伸出的部分沿斜面往下延伸。
+#   <tex>       ：貼圖檔名 (預設 "default_roof_atlas.png")，兩個斜面與兩面山牆各取圖中的一塊。
+
+# 12c. 梯形屋頂 (上下底可不同大小，也用來做汽車、樹冠、錐形等)
+flexroof <rel_x> <rel_y> <rel_z> <rx°> <rel_ry°> <rz°> <base_w> <base_l> <top_w> <top_l> <height> [<top_off_x>] [<top_off_z>] [<tex>]
+# 參數說明：
+#   <rel_x/y/z> ：下底中心的座標。
+#   <rx°> <rel_ry°> <rz°> ：同 gableroof，三個都要寫。
+#   <base_w> <base_l> ：下底的寬 (X)、長 (Z)，必須為正。
+#   <top_w> <top_l>   ：上底的寬、長，可以是 0：一個為 0 時收成一條脊，兩個都為 0 時收成尖頂。
+#   <height>    ：上底比下底高多少 (必須為正)。
+#   <top_off_x> <top_off_z> ：上底中心偏離下底中心的距離 (預設 0)。rel_ry 為 0 時，正值偏向行進方向的右側、後方。
+#   <tex>       ：貼圖檔名 (預設 "default_flexroof_atlas.png")，十字展開圖，每面取一格、不會重複；底面不畫。
+#              不寫偏移時可以直接接貼圖檔名。
 
 # 13. 音源
 sound <file> <rel_x> <rel_y> <rel_z> [<radius>] [<volume>] [loop|once]
@@ -607,10 +642,29 @@ farview <distance>
 #   <distance>：之後的物件在這個距離 (公尺) 內都看得到，用於大橋、高塔等地標；0 恢復一般可視距離 (約 800)。
 #              網頁版的霧跟著拉長，到這個距離時完全淡出。寫在地標的子場景檔開頭即可，import 結束後自動還原。
 
+# 14. 經緯度錨點 (全線設定)
+latlon <lat°> <lon°>
+# 參數說明：
+#   把目前軌道端點 (沒有軌道時是 start 的位置，兩者都沒有時是世界原點) 對應到這組緯度、經度，方位固定為 +X 西、+Z 北。
+#   經緯度形式的 import 需要它，所以要寫在那些 import 之前。
+
+# 15. 匯入子場景
+import <file>
+import <file> <lat°> <lon°>
+import <file> <rel_x> <rel_y> <rel_z> [<angle°>]
+# 參數說明：
+#   <file>          ：場景檔名，路徑相對於寫這一行的檔案。
+#   只寫檔名        ：子場景的原點與方向同當前原點，例如車站檔接在所屬的軌道指令後面。
+#   <lat°> <lon°>   ：檔名後恰好兩個數字時當成經緯度。子場景原點放在該經緯度、高度 0，方向對齊世界座標 (不受軌道方向影響)。
+#                     場景要先有 latlon，否則顯示警告並改用只寫檔名的方式。
+#   <rel_x/y/z>     ：子場景原點相對於當前原點的座標，同 building。寫在第一個 start 之前就等於世界座標。
+#   <angle°>        ：子場景轉動的角度 (預設 0)，由上往下看順時針為正，與 building 的 rel_ry 相反。
+#   子場景可以再匯入別的檔案，循環匯入會略過；同一個檔案可以匯入多次。
+#   匯入結束後，原點、方向與各個狀態指令都還原成匯入前的樣子。
+
 # 備註：
 # - `skybox` 或 `skydome` 指令會設定其後的軌道段開始時的背景。第一個出現的背景指令也會作為初始背景。
-# - 物件指令 (`building`, `cylinder`, `tree`, `sphere`) 的座標 `rel_x/y/z` 和相對 Y 旋轉 `rel_ry` 是相對於定義它們之前的最後一個 `start` 或軌道指令 (`straight`, `curve`) 的結束點和方向。
-# - `hill` 指令使用絕對世界座標 `cx`, `cz` 定義中心點。
+# - 物件指令的座標 `rel_x/y/z` 和相對 Y 旋轉 `rel_ry` 是相對於定義它們之前的最後一個 `start`，或最後一段軌道 (`straight`, `curve`) 的起點和方向。
 # - 帶 [] 的參數代表可省略，將使用預設值。
 # - 指令順序很重要。
 ```
