@@ -1,7 +1,8 @@
-"""1904 年淡水的三處歷史建築:產生獨立子場景 淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
+"""1904 年淡水的四處歷史建築:產生獨立子場景 淡水福佑宮.txt、得忌利士洋行.txt、淡水海關碼頭.txt、小白宮.txt 與貼圖 textures/沿線/淡水古蹟_*.png。
 
 自身座標 +z 是正面(海關碼頭的 +z 朝陸地),原點在地面;匯入位置與角度在 ts.py 的 MODELS。
 平面輪廓取自 OSM(© OpenStreetMap contributors,ODbL)。洋行前棟的五開間磚拱、石砌山牆與後棟的九個磚拱依維基百科的文字說明;
+小白宮的拱數(正面 11、東西各 4)、三面迴廊、煙囪與抬高的地基依淡水古蹟博物館摺頁;
 高度、門窗、彩繪、廟的進深分配、碼頭倉庫與洋樓的外觀都是示意。
 """
 import math
@@ -144,6 +145,46 @@ def textures():
         draw.polygon(((q(90), curve(90) + 14), (q(0), 0), (q(12), 0), (q(110), curve(110) + 4)), fill=(150, 66, 46, 255))
     save(image, "燕尾脊.png")
 
+    # 小白宮:拱圈透空的白牆、迴廊內牆、台基、四坡瓦頂
+    white, line = (232, 229, 219), (198, 194, 182)
+    for name, w, bays in (("白宮正面.png", 2048, 11), ("白宮側面.png", 832, 4)):
+        image = Image.new("RGBA", (w, 296), white + (255,))
+        draw = ImageDraw.Draw(image)
+        for k in range(bays):
+            x, half = w * (k + .5) / bays, 65
+            arch(draw, x - half, x + half, 52, 296, (0, 0, 0, 0), line + (255,), 7)
+            draw.rectangle((x - half - 26, 112, x - half, 122), fill=line + (255,))          # 拱腳線
+            draw.rectangle((x + half, 112, x + half + 26, 122), fill=line + (255,))
+        for x in range(0, w, 3):                                                             # 簷下陰影與雨痕
+            draw.line((x, 0, x, 10 + int(rng.integers(0, 14))), fill=(196, 193, 183, 255), width=3)
+        draw.rectangle((0, 24, w, 31), fill=line + (255,))
+        save(image, name)
+    for name, w, bays in (("白宮內牆.png", 1600, 7), ("白宮後牆.png", 1024, 5)):
+        image = Image.new("RGB", (w, 296), (214, 210, 198))
+        draw = ImageDraw.Draw(image)
+        for k in range(bays):
+            x = w * (k + .5) / bays
+            low = 290 if name == "白宮內牆.png" else 210
+            draw.rectangle((x - 46, 66, x + 46, low), fill=(240, 237, 228))
+            draw.rectangle((x - 38, 74, x + 38, low), fill=(134, 44, 36))                    # 落地門窗與百葉
+            for y in range(82, low - 6, 9):
+                draw.line((x - 32, y, x - 4, y), fill=(92, 28, 24), width=3)
+                draw.line((x + 4, y, x + 32, y), fill=(92, 28, 24), width=3)
+        save(image, name)
+    image, draw = base(1024, 64, "stone")
+    for x in range(40, 1024, 128):                                                           # 台基的通氣孔
+        draw.rectangle((x, 20, x + 22, 40), fill=DARK)
+    save(image, "白宮台基.png")
+    image = Image.new("RGB", (1024, 1024), (168, 86, 58))
+    draw = ImageDraw.Draw(image)
+    for x in range(0, 1024, 8):
+        k = int(rng.integers(-12, 13))
+        draw.rectangle((x, 0, x + 4, 1023), fill=(176 + k, 92 + k, 64 + k))
+        draw.rectangle((x + 5, 0, x + 7, 1023), fill=(110, 54, 40))
+    for y in range(0, 1024, 14):
+        draw.line((0, y, 1023, y), fill=(128, 64, 46))
+    save(image, "白宮瓦.png")
+
 
 # --- 物件 ---
 def box(x, y, z, w, d, h, texture, ry=0., uv=ONE):
@@ -248,6 +289,31 @@ def wharf():
     write("淡水海關碼頭", ["岸線依 1904 年臺灣堡圖,倉庫與洋樓輪廓依 OSM;倉庫確切建造年代與各棟外觀沒有查到,是示意", "洋樓原址會擋到輕軌,往河邊挪了約 5 公尺"])
 
 
+def white_house():
+    """原點在建物中央,+z 朝淡水河;正面 29.1 公尺,三面迴廊,背面西側有附屬房間"""
+    x, z, wide, deep, floor, high = 2.75, 1.7, 29.1, 11.8, 1.0, 4.2
+    box(x, -1.5, z, wide, deep, floor + 1.5, "白宮台基.png")
+    for gap in (0, .38):                                                                       # 內外兩層,看得出牆厚
+        box(x, floor, z + deep / 2 - .02 - gap, wide - 2 * gap, .02, high, "白宮正面.png")
+        for s in (-1, 1):
+            box(x + s * (wide / 2 - .02 - gap), floor, z, .02, deep - 2 * gap, high, "白宮側面.png")
+    box(x, floor, z - 1.3, wide - 5.2, deep - 2.6, high, "白宮內牆.png")
+    box(x, floor + high, z, wide + .5, deep + .5, .16, "灰泥.png")
+    out.append("flexroof %.2f %.2f %.2f 0 0 0 %.2f %.2f %.2f 0 3.3 0 0 %s白宮瓦.png" % (x, floor + high + .16, z, wide + 1.5, deep + 1.5, wide - deep, P))
+    box(x, floor + high + 3.36, z, wide - deep + .3, .34, .24, "灰泥.png")
+    box(-4.45, -1.5, -7.4, 14.6, 7, 1.5 + floor, "白宮台基.png")
+    box(-4.45, floor, -7.4, 14.6, 7, high - .4, "白宮後牆.png")
+    out.append("flexroof -4.45 %.2f -6.4 0 0 0 15.8 10 9 0 2.6 0 0 %s白宮瓦.png" % (floor + high - .4, P))
+    for a in (-4., 9.5):                                                                       # 煙囪
+        box(a, floor + high + .8, z - 1.6, 1.1, .8, 3.6, "灰泥.png")
+        box(a, floor + high + 4.4, z - 1.6, 1.3, 1., .2, "石.png")
+    for k in range(4):                                                                         # 正面台階
+        box(x, -.6, z + deep / 2 + 1.35 - .35 * k, 3., .7, .8 + .2 * k, "石.png")
+    for a, b, h in ((-10.5, 12.5, 4.2), (21.5, 3., 6.5), (-17, -4, 8.), (12, -11, 7.5)):        # 樹的位置是示意;左前是雞蛋花
+        out.append("tree %.2f -0.40 %.2f %.1f 沿線/樹_闊葉.png" % (a, b, h))
+    write("小白宮", ["輪廓依 OSM;拱數、三面迴廊、煙囪、抬高的地基依淡水古蹟博物館摺頁;高度、煙囪位置、門窗顏色與樹是示意"])
+
+
 def local(p, origin, turn):
     c, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     a, b = p[0] - origin[0], p[1] - origin[1]
@@ -262,4 +328,5 @@ if __name__ == "__main__":
     temple()
     lapraik()
     wharf()
+    white_house()
     print("倉庫與洋樓的自身座標", WAREHOUSES, HOUSE)
