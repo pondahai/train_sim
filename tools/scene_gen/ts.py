@@ -59,6 +59,7 @@ LEVELS = {"淡水殼牌倉庫": -0.2, "淡水福佑宮": -0.2, "得忌利士洋�
 
 
 OPEN = [("福佑宮廟口", 7875.0, 11569.0, 206.6, (-8, 8, 33, 80)),              # 不放房屋的空地。廟前直通河邊碼頭,寬度是示意
+        ("偕醫館前廣場", 8020.0, 11724.1, 223.8, (-12, 12, 8, 122)),                    # 仿現代的開闊做法,1904 年堡圖這裡是街區
         ("小白宮前坡", 8253.0, 11989.0, 208.4, (-23, 23, 11, 125)), ("小白宮坡腳", 8253.0, 11989.0, 208.4, (-46, 23, 85, 125))]         # 1904 年堡圖在這裡是空白的坡面
 
 
@@ -344,7 +345,7 @@ def terrain():
     town |= shape(metro().pad(flat) < 6) & ~mud
     paddy &= ~town & ~dune & (slope < 0.08) & (near > 14)
     town &= ~dune
-    slopes = shape(np.minimum.reduce([model_gap(m, flat) for m in OPEN[1:]])) <= 0        # 小白宮前的空坡是草地
+    slopes = shape(np.minimum.reduce([model_gap(m, flat) for m in OPEN[2:]])) <= 0        # 小白宮前的空坡是草地
     town &= ~slopes
     wood = (slope > 0.2) & ~(town | dune | paddy | mud | slopes) & (near > 24)
     grass = ~(town | dune | paddy | mud | wood)
