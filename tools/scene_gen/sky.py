@@ -1,11 +1,12 @@
-"""北投以北的天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站,以及淡海輕軌紅樹林到淡水行政中心)、
-天空_淡海.png(淡海輕軌淡水行政中心站到崁頂,觀景點在淡海新市鎮站附近)、
+"""北投以北的天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站,以及淡海輕軌紅樹林到淡金鄧公)、
+天空_淡江大學.png(淡海輕軌淡金鄧公站到新市一路站)、天空_行政中心.png(新市一路站到濱海義山站),觀景點各在同名車站、
+天空_淡海.png(淡海輕軌濱海義山站到崁頂,觀景點在淡海新市鎮站附近)、
 天空_藍海.png(藍海線台北海洋大學站以西,觀景點在藍海橋)。
 天空_淡海_日落.jpg、天空_藍海_日落.jpg 是同樣的山與海換成日落;太陽位置 SUNSET 要和 bc.py 寫進 skydome 的一致。
 參數:只做檔名含這個字的圖,不給就全部重做。
 
 淡江大橋不畫在天空圖上,由立體的 淡江大橋.txt(farview)顯示。
-遠山輪廓依 NASA SRTM(公有領域,horizon2.json 到 horizon5.json)由觀景點推算,顏色、水面與市區剪影為示意。
+遠山輪廓依 NASA SRTM(公有領域,horizon2.json 到 horizon5.json、horizon7.json、horizon8.json)由觀景點推算,顏色、水面與市區剪影為示意。
 圖寬對應方位:u=0 正南、0.25 正東、0.5 正北、0.75 正西;圖高中央是地平線。
 """
 import json
@@ -158,6 +159,11 @@ if __name__ == "__main__":
     if not wanted:
         make("天空_關渡平原.png", "horizon2.json", (230, 290), (100, 235))
         make("天空_淡水河.png", "horizon3.json", (150, 340), (130, 185))
+    for seed, place, options in ((47, "淡江大學", ("horizon7.json", (200, 20), (138, 178), 81.0, (174, 252, 1900))),
+                                 (53, "行政中心", ("horizon8.json", (200, 20), (146, 188), 44.0, (169, 235, 2100)))):
+        if wanted in "天空_%s.png" % place:
+            rng = np.random.default_rng(seed)
+            make("天空_%s.png" % place, *options)
     for seed, place, options in ((41, "淡海", ("horizon4.json", (200, 20), (150, 196), 38.0, (198, 238, 2300))),
                                  (43, "藍海", ("horizon5.json", (182, 15), (140, 176), 14.0, (180, 244, 900, 60)))):
         for name, sun in (("天空_%s.png" % place, None), ("天空_%s_日落.jpg" % place, SUNSET)):

@@ -90,6 +90,7 @@ METRO_CLEAR = 17.0                               # 捷運軌道兩側壓低坡�
 SEAM = 690.0                                     # 這個里程以後,軌道兩旁改用自己的地形
 FLOOR, GROUND_END = 4850.0, 5119.0               # 開始下坡、落到平面的里程(後者依 OSM)
 BLUE_X = 8880.0                                  # 濱海沙崙以西這條南北向的線以外是藍海線的範圍,地形與街景由 bc.py、bc_town.py 產生
+SKIES = (("V01", "淡水河"), ("V03", "淡江大學"), ("V06", "行政中心"), ("V08", "淡海"))   # 天空圖與開始使用的車站,在月台中央切換;各以當地為觀景點(sky.py),觀音山只有四到七公里遠,一張圖用太長方位會偏
 BUFFER = 24.0                                    # 紅樹林站止衝擋的里程,軌道從這裡開始
 CROSSOVER = 86.5, 143.5, 50.0                  # 紅樹林站外的交叉軌:兩端里程(正射影像)、道岔半徑
 CROSSOVER_POLES = 115.0, 144.0                   # 這一帶的電桿(正射影像);第一支在交叉點,改立在兩側
@@ -970,12 +971,11 @@ def main():
     track, turnouts = [BEGIN], crossover()
     back = float(IN[IN_TREE.query(at(BUFFER)[0])[1], 0])
     for title, route, first, last in (("紅樹林往崁頂", D["out"], BUFFER, None), ("崁頂往紅樹林", D["in"], 0.0, back)):
-        skies = ["skydome 天空_%s.png" % k for k in ("淡水河", "淡海")]   # 各以當地為觀景點,在淡水行政中心站的頂棚下切換
-        if route is D["in"]:
-            begin, rows = commands(route, on_main, first, last, [(STATIONS[6][2], skies[0])] + turnouts[1])
-        else:
-            begin, rows = commands(route, on_main, first, last, [(STATIONS[6][2], skies[1])] + turnouts[0])
-        track += ["#" + title, begin, skies[1] if route is D["in"] else skies[0]] + rows
+        inbound = route is D["in"]
+        skies = ["skydome 天空_%s.png" % name for _ref, name in SKIES]
+        where = [next(s for ref, _name, s in STATIONS if ref == start) for start, _name in SKIES[1:]]
+        begin, rows = commands(route, on_main, first, last, list(zip(where, skies[:-1] if inbound else skies[1:])) + turnouts[inbound])
+        track += ["#" + title, begin, skies[-1 if inbound else 0]] + rows
     track.append(END)
     if os.path.exists(MAIN):
         text = open(MAIN, encoding="utf-8").read()
