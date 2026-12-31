@@ -486,6 +486,16 @@ def house(p, ry, wide, deep, high, kind):
     return [walls, roof, ridge] + [base] * (ground - float(row[2]) > 0.55)
 
 
+def manor(p, ry):
+    """白牆、四坡頂的兩層洋樓"""
+    row = block(p, ry, 12, 10, 6.4, STONE).split()
+    top = float(row[2]) + float(row[9])
+    turn = float(row[5])
+    return ["building %s %.2f %s 0 %.2f 0 12 10 6.4 %s 0 0 0 2 1 1" % (row[1], top - 6.4, row[3], turn + 180, ts_tex.MANOR),
+            "building %s %s %s 0 %.2f 0 12.3 10.3 %.2f %s 0 0 0 2 12 3" % (row[1], row[2], row[3], turn, top - 6.4 - float(row[2]) + 0.05, STONE),
+            "flexroof %s %.2f %s 0 %.2f 0 13.2 11.2 3.4 0.3 2.7 0 0 %s" % (row[1], top, row[3], turn, ts_tex.HIP)]
+
+
 def blocks():
     rng = np.random.default_rng(1904)
     taken, houses, farms, roads, count = [], [], [], [], {}
@@ -501,7 +511,21 @@ def blocks():
         ends = [float(level([e - side, e, e + side]).max()) - 1.42 for e in (a, b)]
         line.beam(roads, a, b, *ends, wide, 1.5, ROAD, uv)
 
-    for key in ("滬尾街道路", "淡水驛一帶道路", "西段道路"):
+    keys = ("滬尾街道路", "淡水驛一帶道路", "西段道路")
+    lanes = np.vstack([bc.dense(path, 2.0) for key in keys for path in paths(key)])
+    lane_tree, manors = cKDTree(lanes), []
+    spots = np.array([(x, z) for x in np.arange(7700, 8560, 6.0) for z in np.arange(11450, 12100, 6.0)])
+    spots = spots[inside("街區", spots) & (away(spots) > 12) & (away(spots) < 75)]
+    for p in spots[rng.permutation(len(spots))]:                 # 老照片裡市街靠河一側散著幾棟洋樓;位置是示意
+        gap, i = lane_tree.query(p)
+        if 9.5 < gap < 14 and all(math.hypot(*(p - q)) > 75 for q in manors) and free(p, 8, 5.0) and len(manors) < 6:
+            to = lanes[i] - p
+            houses += manor(p, math.atan2(to[1], to[0]) + math.pi / 2)
+            manors.append(p)
+            taken.append((p, 7.5))
+    count["洋樓"] = len(manors)
+    print("洋樓", [tuple(int(v) for v in p) for p in manors])
+    for key in keys:
         for path in paths(key):
             path = bc.dense(path, 7.0)
             turn = np.gradient(path, axis=0)
@@ -512,21 +536,27 @@ def blocks():
             for p, q in zip(path, path[1:]):
                 if track_distance(((p + q) / 2)[None])[0][0] < REACH - 60 and away([p, q]).min() > 2 and metro().pad([p, q]).min() > 2 and min(model_gap(m, [p, q]).min() for m in MODELS) > 2.5:
                     street(p, q, 4.6, "0 0 0 2 4 5")
+            runs = {}                                            # 連棟:幾戶相接,同深、同高、共用屋脊
             for row in (0, 1):                                   # 臨街一排、後面再一排
-                for p, d in zip(path, turn):
+                for p, d, pitch in zip(path, turn, length):
                     for side in (-1, 1):
-                        wide, deep = rng.uniform(5.2, 6.8), rng.uniform(9, 13)
+                        if runs.get((row, side), [0])[0] < 1:
+                            tall = rng.random() < 0.25           # 市區改正以前多是平房
+                            runs[row, side] = [int(rng.integers(2, 7)), rng.uniform(9, 12.5), tall, rng.uniform(5.4, 6.1) if tall else rng.uniform(3.0, 3.7), rng.random() < 0.5]
+                        run = runs[row, side]
+                        run[0] -= 1
+                        _, deep, tall, high, white = run
+                        wide = min(pitch, 7.4) + (0.06 if run[0] else -0.9)      # 每一排的最後一戶窄一點,留出防火巷
                         out = np.array((-d[1], d[0])) * side
                         q = p + out * (2.4 + deep / 2 + row * 14.5)
                         if inside("街區", q[None])[0] and free(q, 3.3, 5.0):
-                            tall = rng.random() < 0.25           # 市區改正以前多是平房
                             turned = math.atan2(d[1], d[0]) + (0 if side > 0 else math.pi)
-                            kind = ("灰泥" if rng.random() < 0.3 else "磚") + ("_樓房" if tall else "_平房")
+                            kind = ("灰泥" if white else "磚") + ("_樓房" if tall else "_平房")
                             back = q + out * (deep / 2 + 2.1)    # 臨河的房子後面再接一間矮的
                             if away(back)[0] < 26 and free(back, 2.2, 5.0):
                                 houses += house(back, turned, wide - 0.6, 4.4, 2.5, "灰泥_平房" if rng.random() < 0.5 else "磚_平房")
                                 count["臨河後屋"] = count.get("臨河後屋", 0) + 1
-                            houses += house(q, turned, wide, deep, rng.uniform(5.4, 6.1) if tall else rng.uniform(3.0, 3.7), kind)
+                            houses += house(q, turned, wide, deep, high + rng.uniform(-0.05, 0.05), kind)
                             count["街屋"] = count.get("街屋", 0) + 1
                             taken.append((q, 2.9))
                             if row:                              # 後排屋前的巷子,在前排的屋後
@@ -771,7 +801,7 @@ JETTIES = [("淡水驛旁突堤", (7325, 11193), (7362, 11138), 5.0), ("淡水�
            ("街尾碼頭 2", (8326, 11852), (8334, 11812), 11.0), ("油車口碼頭", (9117, 12130), (9117, 12078), 9.0)]
 
 
-def jetties():
+def jetties(homes):
     top, rows, wood = SEA + 1.9, [], "沿線/舊站房木牆.png"
     for name, a, b, wide in JETTIES:
         a, b = arr(a), arr(b)
@@ -795,6 +825,37 @@ def jetties():
                 continue
             rows.append("flexroof %.2f %.2f %.2f 0 %.2f 0 1.1 4.6 2.1 7.4 0.95 0 0 %s" % (q[0], SEA - 0.3, q[1], ry, wood))
             rows.append("building %.2f %.2f %.2f 0 %.2f 0 1.6 2.4 0.85 沿線/竹篷1904.png 0 0 0 2 4 3" % (q[0], SEA + 0.6, q[1], ry))
+    rows.append("#街前的亂石灘")
+    rng, shore, stones = np.random.default_rng(31), bc.dense(SHORE, 2.6), 0
+    town = inside("街區", shore) | (cKDTree(np.vstack([bc.dense(ring, 5.0) for ring in paths("街區")])).query(shore)[0] < 30)
+    for p in shore[town & (shore[:, 0] > 7450) & (shore[:, 0] < 8560)]:
+        q = p + rng.normal(0, 1.5, 2)
+        if track_distance(q[None])[0][0] < 5 or min(model_gap(m, q)[0] for m in MODELS) < 2 or min(np.hypot(*(arr(a) + (arr(b) - arr(a)) * t - q)) for _, a, b, _ in JETTIES for t in (0, .5, 1)) < 9:
+            continue
+        size = rng.uniform(0.7, 1.9)
+        low = min(float(level(q)[0]), SEA) - 0.6
+        rows.append("building %.2f %.2f %.2f %.0f %.0f %.0f %.2f %.2f %.2f %s 0 0 0 2 1 1" % (q[0], low, q[1], rng.uniform(-28, 28), rng.uniform(0, 180), rng.uniform(-28, 28), size, size * rng.uniform(0.6, 1), max(float(level(q)[0]), SEA) + rng.uniform(0.15, 0.7) - low, ts_tex.ROCK))
+        stones += 1
+    print("亂石", stones)
+    spots = np.array([(x, z) for x in np.arange(8150, 8620, 4.0) for z in np.arange(11700, 12060, 4.0)])       # 海關東邊岸上的長棚
+    gap, reach = away(spots), track_distance(spots)[0]
+    lanes = cKDTree(np.vstack([bc.dense(path, 2.0) for path in paths("滬尾街道路") + paths("西段道路")]))
+    fit = (gap > 7) & (gap < 40) & (reach > 9) & (lanes.query(spots)[0] > 8) & (np.min([model_gap(m, spots) for m in MODELS + OPEN], 0) > 14) & (cKDTree(homes).query(spots)[0] > 18)
+    print("長棚候選", int(fit.sum()), spots[fit][:3].tolist())
+    if fit.any():
+        p = spots[fit][np.argmin(gap[fit])]
+        near = SHORE_TREE.query(p)[1]
+        d = bc.straight(SHORE, 1.0)
+        d = d[min(near + 8, len(d) - 1)] - d[max(near - 8, 0)]
+        ry = math.atan2(d[1], d[0])
+        row = block(p, ry, 22, 6.5, 2.7, STONE).split()
+        along, across, top = np.array((math.cos(ry), math.sin(ry))), np.array((-math.sin(ry), math.cos(ry))), float(row[2]) + float(row[9])
+        rows.append("#岸邊長棚(位置是示意)")
+        for k in np.linspace(-10.5, 10.5, 6):
+            for side in (-3, 3):
+                q = p + along * k + across * side
+                rows.append("building %.2f %s %.2f 0 %s 0 0.26 0.26 %.2f %s 0 0 0 2 1 1" % (q[0], row[2], q[1], row[5], top - float(row[2]), wood))
+        rows += ["gableroof %s %.2f %s 0 %.2f 0 6.5 22 1.5 0 0.8 0.5 %s" % (row[1], float(row[2]) + float(row[9]), row[3], float(row[5]) + 90, ts_tex.SHED)]
     green.write("碼頭_%s.txt" % NAME, ["#%s 沿岸的碼頭與舢舨(世界座標子場景),由 tools/scene_gen/ts.py 產生" % NAME, "#位置依 1904 年臺灣堡圖,寬度、構造與船是示意"] + rows)
 
 
@@ -956,8 +1017,9 @@ def main():
     river()
     structures()
     ridges(layers["樹林"], layers["樹林"] | layers["草地"])
-    trees(layers, *blocks())
-    jetties()
+    town = blocks()
+    trees(layers, *town)
+    jetties(town[1])
     stations()
     green.write("捷運淡水站外_%s.txt" % NAME, ["#捷運淡水站外的高架與軌道(世界座標子場景),由 tools/scene_gen/ts_mrt.py 產生;只供觀看,不能行駛",
                                            "#線形: © OpenStreetMap contributors (ODbL)"] + metro().rows(level) + metro().footing())

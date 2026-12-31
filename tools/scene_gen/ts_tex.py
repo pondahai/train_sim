@@ -9,6 +9,10 @@ from PIL import Image, ImageDraw
 W, H, TOP = 512, 340, 342                         # 一格的寬、高,中間一排的上緣
 VARIANTS = 2
 WALLS = {"磚_平房": (1, 6.0, 3.4), "灰泥_平房": (1, 6.0, 3.4), "磚_樓房": (2, 6.0, 5.8), "灰泥_樓房": (2, 6.0, 5.8)}      # 樓層、臨街寬、牆高(公尺)
+MANOR = "沿線/洋樓1904.png"                       # 近河處的白牆洋樓,四面開窗
+SHED = "沿線/棚頂1904.png"                        # 河岸長棚的淺色屋頂
+HIP = "沿線/洋樓瓦頂1904.png"
+ROCK = "沿線/亂石1904.png"
 SIDE = 11.0                                       # 山牆側的深度(公尺)
 
 
@@ -49,8 +53,8 @@ def plaster(rng, w, h, under):
     base = np.array((208, 200, 180), float) + (cloud(rng, w, h, 7)[..., None] - 0.5) * 34 + (cloud(rng, w, h, 40)[..., None] - 0.5) * 14
     height = np.linspace(0, 1, h)[:, None]
     peel = cloud(rng, w, h, 9) * 0.75 + cloud(rng, w, h, 28) * 0.25 + 0.16 * height ** 3      # 剝落處露出磚,牆腳較多
-    base = np.where((peel > 0.785)[..., None], base * 0.72, base)                              # 剝落邊緣的陰影
-    return np.where((peel > 0.81)[..., None], under, base)
+    base = np.where((peel > 0.865)[..., None], base * 0.72, base)                              # 剝落邊緣的陰影
+    return np.where((peel > 0.89)[..., None], under, base)
 
 
 def stones(rng, w, h, size):
@@ -148,9 +152,9 @@ def face(rng, kind, floors, wide, high, layout):
     return image * light[..., None]
 
 
-def wall(path, kind, floors, wide, high, front, back, rng):
+def wall(path, kind, floors, wide, high, front, back, rng, side=()):
     image = np.zeros((1024, W * 4, 3)) + (130, 110, 92)
-    for cell, (size, layout) in enumerate(((SIDE, []), (wide, back), (SIDE, []), (wide, front))):
+    for cell, (size, layout) in enumerate(((SIDE, side), (wide, back), (SIDE, side), (wide, front))):
         image[TOP:TOP + H, cell * W:(cell + 1) * W] = face(rng, kind, floors, size, high, layout)
     image[TOP + H:TOP + H + 2] = image[TOP + H - 1]
     image[TOP - 2:TOP] = image[TOP]
@@ -173,12 +177,15 @@ def roof(path, plastered, rng):
     lap = ((x + rng.integers(0, 3)) % 15.0 < 2)
     parts = []
     for flip in (False, True):
-        image = (np.array((160, 82, 60), float) + tone[..., None] * (1, .8, .7)) * shape[..., None]
+        image = (np.array((138, 84, 66), float) + tone[..., None] * (1, .8, .7)) * shape[..., None]
         image[lap] *= 0.80
         dirt = cloud(rng, slope, size, 6) * 0.6 + cloud(rng, slope, size, 24) * 0.4
         image = image * (1 - 0.42 * np.clip(dirt - 0.5, 0, 1) * 2)[..., None]
         moss = np.clip(cloud(rng, slope, size, 14) - 0.70, 0, 1)[..., None] * 2.2
         image = image * (1 - moss) + np.array((92, 94, 66)) * moss
+        lime = np.array((206, 197, 176)) * (0.78 + 0.34 * cloud(rng, slope, size, 30))[..., None]      # 山牆頂的白灰壓邊,連棟時也是各戶的分界
+        band = (y < 40) | (y > size - 41)
+        image[band] = lime[band]
         image[:, :6] *= 0.7                                                                     # 屋簷
         parts.append(image[:, ::-1] if flip else image)
     gables = []
@@ -187,7 +194,7 @@ def roof(path, plastered, rng):
         under = bricks(rng, w, h, 256 / (SIDE / 0.25), 512 / (2.6 / 0.075))
         g = plaster(rng, w, h, under) if plastered else under
         edge = np.abs(np.linspace(-1, 1, w))[None, :] + np.linspace(1, 0, h)[:, None]            # 離山牆斜邊
-        g = np.where((edge > 0.9)[..., None], np.array((172, 160, 140)) * (0.8 + 0.3 * cloud(rng, w, h, 12))[..., None], g)
+        g = np.where((edge > 0.84)[..., None], np.array((214, 206, 186)) * (0.8 + 0.3 * cloud(rng, w, h, 12))[..., None], g)
         gables.append(g)
     save(np.hstack((parts[0], parts[1], np.vstack(gables))), path)
 
@@ -219,9 +226,16 @@ def build():
         side = "window" if k else "shutter"
         wall(path, ("土角", "灰泥")[k], 1, 14.0, 3.1, [[(0.5, 1.6, "door"), (0.12, 1.0, side), (0.3, 1.0, side), (0.7, 1.0, side), (0.88, 1.0, side)]],
              [[(0.25, 0.9, "window"), (0.75, 0.9, "window")]], rng)
+    five = [(c, 1.0, "shutter") for c in (0.1, 0.3, 0.5, 0.7, 0.9)]
+    wall(MANOR, "灰泥", 2, 12.0, 6.4, [[(0.5, 1.5, "door")] + five[:2] + five[3:], five], [five[::2], five[::2]], rng, [five[::2], five[::2]])
+    save(np.array((186, 182, 168), float) * (0.7 + 0.4 * cloud(rng, 256, 256, 8))[..., None] * (0.86 + 0.14 * (np.arange(256) % 16 > 1))[:, None, None], SHED)
     for plastered in (False, True):
         for k in range(VARIANTS):
             roof(roof_name(plastered, k), plastered, rng)
+    tiles = Image.open("textures/" + roof_name(False, 0)).convert("RGB").crop((8, 45, 376, 979)).rotate(-90, expand=True)      # 四坡頂用的瓦面,不含壓邊
+    save(np.asarray(tiles.resize((512, 256)), float), HIP)
+    rock = np.array((112, 104, 92), float) * (0.55 + 0.6 * cloud(rng, 128, 128, 5) + 0.3 * cloud(rng, 128, 128, 24))[..., None]
+    save(rock + rng.normal(0, 7, (128, 128, 1)), ROCK)
     save(np.array((168, 156, 136), float) * (0.62 + 0.6 * cloud(rng, 256, 128, 12))[..., None] + rng.normal(0, 5, (128, 256, 1)), RIDGE)
     earth(rng)
     mat = np.array((150, 126, 82), float) * (0.72 + 0.28 * np.abs(np.sin(np.arange(128) * np.pi / 8)))[:, None, None] * np.ones((128, 128, 1))
