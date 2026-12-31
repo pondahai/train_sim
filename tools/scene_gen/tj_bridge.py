@@ -2,7 +2,7 @@
 
 橋面輪廓、車道、匝道與橋塔位置: © OpenStreetMap contributors (ODbL);主跨 450、背跨 175、塔高 211 公尺依新聞報導;
 橋塔分腳、鋼纜範圍與橋墩形狀依實景照片。橋面高度、鋼纜數量、橋墩間距與八里端往南的延伸段為估計。先跑 bc.py。
-檔頭的 farview 讓橋在一般可視距離外也看得到;4 公里外的紅樹林一帶用天空_紅樹林.png 畫上的遠景。
+檔頭的 farview 讓橋在一般可視距離外也看得到,淡水線竹圍以北與淡海輕軌全線都在範圍內,天空圖因此不畫大橋。scene.txt 與 scene_淡海輕軌.txt 共用。
 """
 import math
 
@@ -15,7 +15,7 @@ from bc_bridge import WHITE, ground, rod
 from dh import PLAIN, STEEL, WALL
 
 ZERO = green.ground.ZERO
-FAR_VIEW = 4000
+FAR_VIEW = 6000
 TOWER, PEAK = np.array((10106.0, 12135.0)), 211.0
 MAIN, BACK = 450.0, 175.0
 CONCRETE, ROAD, PATH = "沿線/淡江大橋_塔.png", "沿線/淡江大橋_車道.png", "沿線/淡江大橋_步道.png"

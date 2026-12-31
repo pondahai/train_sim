@@ -1,9 +1,10 @@
-"""北投以北的天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站)、
-天空_紅樹林.png(加畫淡江大橋)、天空_淡海.png(淡海輕軌淡水行政中心站到崁頂,觀景點在淡海新市鎮站附近)、
+"""北投以北的天空圖:天空_關渡平原.png(北投站到關渡隧道)、天空_淡水河.png(關渡隧道到淡水站,以及淡海輕軌紅樹林到淡水行政中心)、
+天空_淡海.png(淡海輕軌淡水行政中心站到崁頂,觀景點在淡海新市鎮站附近)、
 天空_藍海.png(藍海線台北海洋大學站以西,觀景點在藍海橋)。
 天空_淡海_日落.jpg、天空_藍海_日落.jpg 是同樣的山與海換成日落;太陽位置 SUNSET 要和 bc.py 寫進 skydome 的一致。
 參數:只做檔名含這個字的圖,不給就全部重做。
 
+淡江大橋不畫在天空圖上,由立體的 淡江大橋.txt(farview)顯示。
 遠山輪廓依 NASA SRTM(公有領域,horizon2.json 到 horizon5.json)由觀景點推算,顏色、水面與市區剪影為示意。
 圖寬對應方位:u=0 正南、0.25 正東、0.5 正北、0.75 正西;圖高中央是地平線。
 """
@@ -12,7 +13,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 4096, 2048
@@ -152,52 +153,11 @@ def make(name, data, river, city, eye=EYE, coast=None, sun=None):
     print(name, "山頂仰角", max(np.degrees(np.arctan((max(h) - eye) / r)) for r, h in zip(d["distance"], d["h"])).round(1))
 
 
-def bridge(source, name, lat, lon, eye, first=280, last=316, high=48):
-    """
-    在 source 上加畫淡江大橋的遠景,存成 name;lat、lon、eye(海拔)是觀景點;first、last 是放大繪製的方位範圍。
-    兩端與橋塔座標: © OpenStreetMap contributors (ODbL);主跨 450、背跨 175、塔高 211 公尺依新聞報導,橋面高度為估計。
-    """
-    south, tower, north = (25.1676, 121.4142), (25.17558, 121.41782), (25.1798, 121.4195)
-    metres = lambda p: np.array(((p[1] - lon) * 111320 * np.cos(np.radians(lat)), (p[0] - lat) * 110770))
-    a, t, b = map(metres, (south, tower, north))
-    zoom, deck, peak = 8, 26.0, 205.0
-    left = int(((180 - last) % 360) / 360 * W)                  # 只放大橋附近這一塊
-    wide, top = int((last - first) / 360 * W), H // 2 - high + 4
-    layer = Image.new("L", (wide * zoom, high * zoom), 0)
-    draw = ImageDraw.Draw(layer)
-
-    def at(p, height):
-        distance = np.hypot(*p)
-        u = ((180 - np.degrees(np.arctan2(p[0], p[1]))) % 360) / 360 * W
-        v = H / 2 - np.degrees(np.arctan2(height - eye - distance ** 2 / 1.5e7, distance)) / 180 * H
-        return ((u - left + W / 2) % W - W / 2) * zoom, (v - top) * zoom
-
-    along = lambda d: t + (a - t) / np.hypot(*(a - t)) * d if d >= 0 else t + (b - t) / np.hypot(*(b - t)) * -d
-    for side, count in ((450, 27), (-175, 20)):                 # 鋼纜
-        for i in range(1, count + 1, 2):
-            draw.line([at(along(side * i / count), deck), at(t, 95 + 100 * i / count)], fill=150, width=3)
-    ends = [at(a, deck), at(along(450), deck), at(t, deck), at(along(-175), deck), at(b, deck)]
-    draw.line(ends, fill=235, width=9)
-    for d in (450, 525, 600, 675, 750, -175, -250):             # 橋墩
-        draw.line([at(along(d), deck), at(along(d), 0)], fill=190, width=5)
-    (x0, y0), (x1, y1) = at(t, 0), at(t, peak)
-    draw.polygon([(x0 - 9, y0), (x0 + 9, y0), (x1 + 4, y1), (x1 - 4, y1)], fill=255)
-    mask = np.asarray(layer.resize((wide, high), Image.BOX), float)[..., None] / 255
-    image = np.asarray(Image.open(os.path.join("textures", source)).convert("RGB"), float).copy()
-    image = np.roll(image, -left, 1)                             # 範圍可以跨過圖的左右接縫(正南)
-    part = image[top:top + high, :wide]
-    part += (np.array((104, 122, 138.)) - part) * mask * .9
-    image = np.roll(image, left, 1)
-    Image.fromarray(image.round().astype("uint8")).save(os.path.join("textures", name), optimize=True)
-    print(name, "橋塔方位 %.1f 仰角 %.1f" % (np.degrees(np.arctan2(*t)) % 360, np.degrees(np.arctan2(peak - eye, np.hypot(*t)))))
-
-
 if __name__ == "__main__":
     wanted = sys.argv[1] if len(sys.argv) > 1 else ""
     if not wanted:
         make("天空_關渡平原.png", "horizon2.json", (230, 290), (100, 235))
         make("天空_淡水河.png", "horizon3.json", (150, 340), (130, 185))
-        bridge("天空_淡水河.png", "天空_紅樹林.png", 25.1554, 121.4589, 17.0)      # 淡海輕軌紅樹林站看出去
     for seed, place, options in ((41, "淡海", ("horizon4.json", (200, 20), (150, 196), 38.0, (198, 238, 2300))),
                                  (43, "藍海", ("horizon5.json", (182, 15), (140, 176), 14.0, (180, 244, 900, 60)))):
         for name, sun in (("天空_%s.png" % place, None), ("天空_%s_日落.jpg" % place, SUNSET)):

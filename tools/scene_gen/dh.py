@@ -970,12 +970,12 @@ def main():
     track, turnouts = [BEGIN], crossover()
     back = float(IN[IN_TREE.query(at(BUFFER)[0])[1], 0])
     for title, route, first, last in (("紅樹林往崁頂", D["out"], BUFFER, None), ("崁頂往紅樹林", D["in"], 0.0, back)):
-        skies = ["skydome 天空_%s.png" % k for k in ("紅樹林", "淡水河", "淡海")]   # 各以當地為觀景點,在竿蓁林、淡水行政中心兩站的頂棚下切換
+        skies = ["skydome 天空_%s.png" % k for k in ("淡水河", "淡海")]   # 各以當地為觀景點,在淡水行政中心站的頂棚下切換
         if route is D["in"]:
-            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[0]), (STATIONS[6][2], skies[1])] + turnouts[1])
+            begin, rows = commands(route, on_main, first, last, [(STATIONS[6][2], skies[0])] + turnouts[1])
         else:
-            begin, rows = commands(route, on_main, first, last, [(STATIONS[1][2], skies[1]), (STATIONS[6][2], skies[2])] + turnouts[0])
-        track += ["#" + title, begin, skies[2] if route is D["in"] else skies[0]] + rows
+            begin, rows = commands(route, on_main, first, last, [(STATIONS[6][2], skies[1])] + turnouts[0])
+        track += ["#" + title, begin, skies[1] if route is D["in"] else skies[0]] + rows
     track.append(END)
     if os.path.exists(MAIN):
         text = open(MAIN, encoding="utf-8").read()
@@ -992,7 +992,7 @@ def main():
             "map map_北投至淡水.png 4778.8 8746.2 1", "addmap map_淡海輕軌.png 7100 13695 1", "addmap map_藍海線.png 10145 13695 1",
             "latlon " + ANCHOR, "#列車聲音暫用捷運的音檔",
             "vehiclesound roll 行駛_滾動.wav 1", "vehiclesound motor 行駛_馬達.wav 1 220", "vehiclesound brake 行駛_煞車.wav 1",
-            "skydome 天空_紅樹林.png", "#紅樹林站周圍:與 scene.txt 共用同一批檔案"]
+            "skydome 天空_淡水河.png", "#紅樹林站周圍:與 scene.txt 共用同一批檔案"]
             + ["import %s.txt %s" % (f, ANCHOR) for f in shared_files] + [metro_station(), "#淡海輕軌"]
             + ["import %s.txt %s" % (f, ANCHOR) for f in own] + track) + "\n"
     with open(MAIN, "w", encoding="utf-8", newline="\n") as f:
