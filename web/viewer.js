@@ -31,6 +31,7 @@ const MAP_TILE = 512, MAP_OVERLAP = 16; // 小地圖底圖每塊的像素與重�
 const ROUTE_CHUNK = 200;  // 小地圖路線每段的點數
 const FOOTPRINT_BLOCK = 250; // 小地圖輪廓分塊的邊長(公尺)
 const LOCKED_SENSITIVITY = 0.1 * Math.PI / 180; // 滑鼠鎖定時每像素轉動的角度,與 camera.py 相同
+const ZOOMS = [1, 3, 8]; // 望遠的倍率,按 Z 依序切換
 // 分區載入:依行車方向由近到遠下載,還沒載好的路段不讓車開進去
 const ZONES = {
   margin: 5,     // 前方沒載好時,停在邊界前幾公尺
@@ -117,7 +118,7 @@ export async function start(THREE, sceneBuffer, loadData, loadPart, network) {
   }
 
   const tram = { distance: 0, speed: 0, looping: true };
-  const view = { yaw: 0, pitch: 0 };
+  const view = { yaw: 0, pitch: 0, zoom: 1 }; // zoom 是望遠倍率
   const sounds = createSounds(meta.sounds);
   const input = bindInput(tram, view, effects, sounds, meta.stations, meta.track, meta.links, car);
   // 顯示卡重置(例如手機切到背景太久)後,已釋放的貼圖與頂點無法復原:重新整理並回到原處
@@ -201,6 +202,11 @@ export async function start(THREE, sceneBuffer, loadData, loadPart, network) {
     }
     $('slowed').textContent = slowed ? zones.trouble() || '前方景物載入中…' : '';
     car?.control(input, tram.speed, dt);
+    if (camera.zoom !== view.zoom) { // 望遠:約 0.3 秒平滑拉近或拉遠,每格按比例變化
+      const ratio = view.zoom / camera.zoom;
+      camera.zoom = Math.abs(ratio - 1) < 0.005 ? view.zoom : camera.zoom * ratio ** (1 - Math.exp(-dt * 12));
+      camera.updateProjectionMatrix();
+    }
     draw();
     // place 是列車在軌道上的位置與朝向;左右聲道依視線方向
     sounds.update(place, Math.atan2(place[3], place[4]) + view.yaw, tram.speed, dt, tram.distance);
@@ -1305,6 +1311,12 @@ function bindInput(tram, view, effects, sounds, stations, track, links, car) {
       if (relock) document.exitPointerLock();
     } else if (relock) { relock = false; lockMouse(); }
   };
+  // 望遠:依序換到下一個倍率,最後回到 1 倍
+  const cycleZoom = () => {
+    view.zoom = ZOOMS[(ZOOMS.indexOf(view.zoom) + 1) % ZOOMS.length];
+    $('btn-zoom').firstChild.data = view.zoom > 1 ? `望遠 ${view.zoom}×` : '望遠';
+    $('btn-zoom').setAttribute('aria-pressed', view.zoom > 1);
+  };
   const toggleMap = () => { $('mapbox').hidden = !$('mapbox').hidden; };
   // 按鈕與車速分三段循環:都顯示 → 只留速度與站名 → 都隱藏(小地圖由 toggleMap 獨立開關);各段隱藏哪些元件寫在 template.html 的樣式
   const displays = ['all', 'info', 'none'];
@@ -1319,6 +1331,7 @@ function bindInput(tram, view, effects, sounds, stations, track, links, car) {
     if (keys[event.code]) { event.preventDefault(); press(keys[event.code], event.code, true); return; }
     if (event.repeat) return;
     if (event.code === 'KeyV') lookAhead();
+    else if (event.code === 'KeyZ') cycleZoom();
     else if (event.code === 'KeyM') toggleMap();
     else if (event.code === 'KeyH') cycleDisplay();
     else if (event.code === 'KeyT') togglePicker();
@@ -1344,6 +1357,7 @@ function bindInput(tram, view, effects, sounds, stations, track, links, car) {
     button.addEventListener('keyup', () => press(action, 'button', false));
   }
   $('btn-front').addEventListener('click', lookAhead);
+  $('btn-zoom').addEventListener('click', cycleZoom);
   $('btn-prev').hidden = $('btn-next').hidden = !stations.length;
   $('btn-prev').addEventListener('click', () => jumpStation(-1));
   $('btn-next').addEventListener('click', () => jumpStation(1));
@@ -1368,8 +1382,8 @@ function bindInput(tram, view, effects, sounds, stations, track, links, car) {
     try { await canvas.requestPointerLock(); } catch { /* 剛按 Esc 後短時間內會被拒絕,此時仍可拖曳 */ }
   };
   const look = (yaw, pitch) => {
-    view.yaw += yaw;
-    view.pitch = clamp(view.pitch + pitch, -1.5, 1.5);
+    view.yaw += yaw / view.zoom; // 望遠時轉頭等比放慢,才好對準
+    view.pitch = clamp(view.pitch + pitch / view.zoom, -1.5, 1.5);
   };
   document.addEventListener('pointerlockchange', () => {
     endDrag();
