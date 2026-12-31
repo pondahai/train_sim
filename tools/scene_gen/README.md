@@ -30,7 +30,8 @@ venv/Scripts/python tools/scene_gen/gbr.py
 | `bc_data.py` | `bc_osm.json`、`bc_map.json`(藍海線的道路、溪流、房屋輪廓與樹林範圍);參數:圖磚暫存資料夾、同一份 Overpass JSON |
 | `bc.py` | `scene_淡海輕軌.txt` 的藍海線軌道、`地形_藍海線*.txt`、`沙崙出海口.txt`(河口、海面、碎浪、消波塊)、`軌道結構_藍海線.txt`;把 `dh.py` 另載入一份、換上藍海線的資料來用。世界 X 8880(`dh.py` 的 `BLUE_X`)以西歸藍海線,以東由 `dh.py`、`dh_town.py` 產生 |
 | `bc_bridge.py`、`bc_sta.py`、`bc_town.py` | 依序為 `藍海橋.txt`;`輕軌站_台北海洋大學.txt`、`輕軌站_沙崙.txt`、`輕軌站_淡水漁人碼頭.txt`;`街景_濱海沙崙至淡水漁人碼頭.txt`。在 `bc.py` 之後依序跑;`dh_town.py` 3 也會讀 `bc.json` |
-| `tj_bridge.py` | `淡江大橋.txt`(檔頭用 `farview` 讓 6 公里內都看得到,淡水線與淡海輕軌共用);在 `bc.py` 之後跑 |
+| `tj_bridge.py` | `淡江大橋.txt`(檔頭用 `farview` 讓 6 公里內都看得到,三個主場景共用);橋面配置、燈柱位置與淡水端匝環道量自 2024 年正射影像;在 `bc.py` 之後跑,改了引道後要重跑 `tj_centre.py` 與 `ts.py` |
+| `tj_centre.py` | `橋梁管理中心.txt`(匝環道中間的管理中心、連通道、廣場與停車格,已匯入三個主場景)與 `管理中心_*.png` 貼圖;平面量自 2024 年正射影像,立面依公路局示意圖,樓層高度為估計;連通道的起點高度取自 `tj_bridge.py`,在它之後跑 |
 | `wharf.py` | `漁人碼頭.txt`(岸壁、防波堤、木棧道、船、廣場)、`情人橋.txt`、`情人塔與福容飯店.txt`(後兩個用 `farview` 2500 公尺);岸線在 `bc.py`,在它之後跑,再跑 `bc_town.py` |
 | `honmao.py` | `紅毛城.txt`、`領事官邸.txt`(各自獨立,可單獨開啟,已匯入 `scene_淡海1904.txt`)與 `紅毛城_*.png` 貼圖;由使用者自製的 [et-honmao-taipei](https://github.com/pondahai/et-honmao-taipei) 地圖轉換,參數:該專案的資料夾;只轉建築,不轉地形;主堡 0.5、官邸 0.6 的比例是對照 OSM 輪廓的估計,貼圖是示意;參數 `--tex` 只重畫貼圖 |
 | `ts_fit.py`、`ts.py`、`ts_mrt.py`、`ts_sky.py` | 淡海輕軌二期走在 1904 年淡水的獨立主場景 `scene_淡海1904.txt`:依序為線形 `ts.json`;主場景與各子場景(整個改寫,用 `venv/Scripts/python.exe` 執行);捷運淡水站外(由 `ts.py` 呼叫);白天與日落的 `天空_淡海1904_*.jpg`。來源與推定項目見 `docs/淡海二期1904復原紀錄.md` |

@@ -56,6 +56,8 @@ import 新北投支線.txt 25.0657556 121.5181223
 import 地形_新北投.txt 25.0657556 121.5181223
 import 關渡大橋.txt 25.0657556 121.5181223
 import 淡江大橋.txt 25.0657556 121.5181223
+#淡江大橋的橋梁管理中心(tools/scene_gen/tj_centre.py;位置與高度要和 ORIGIN、BASE 相同)
+import 橋梁管理中心.txt 9881 -2.5 12567 0
 import 沿線_民權西路至劍潭_校正.txt 25.0657556 121.5181223
 import 地形_劍潭山.txt 25.0657556 121.5181223
 #圓山飯店(tools/scene_gen/fd.py;位置、高度要和 ys.py 的 HC、PLAT 相同,角度是 360-HT)
