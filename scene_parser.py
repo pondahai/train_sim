@@ -1156,13 +1156,10 @@ def _parse_scene_content(lines_list, scene_to_populate: Scene,
 
                 # --- MODIFICATION START: Parse new texture offset parameters ---
                 tex_param_start_index = 6 # tex_file (optional) starts at index 6
-                tex_file = parts[tex_param_start_index] if len(parts) > tex_param_start_index and not parts[tex_param_start_index].replace('.', '', 1).replace('-', '', 1).isdigit() else "grass.png"
-                
-                # Determine actual start index for uscale, vscale, uoffset, voffset based on whether tex_file was provided
-                next_numeric_param_idx = tex_param_start_index
-                if tex_file != "grass.png" and len(parts) > tex_param_start_index and parts[tex_param_start_index] == tex_file : # if tex_file was explicitly provided
-                    next_numeric_param_idx = tex_param_start_index + 1
-
+                # 第 6 個參數不是數字就是貼圖檔名;寫明預設的 grass.png 時也一樣,後面才是縮放與偏移
+                has_tex_file = len(parts) > tex_param_start_index and not parts[tex_param_start_index].replace('.', '', 1).replace('-', '', 1).isdigit()
+                tex_file = parts[tex_param_start_index] if has_tex_file else "grass.png"
+                next_numeric_param_idx = tex_param_start_index + (1 if has_tex_file else 0)
 
                 uscale, vscale = 10.0, 10.0
                 u_offset, v_offset = 0.0, 0.0 # Default offsets
