@@ -1,7 +1,7 @@
 """把各路線的場景匯出成網站的網頁,並加上標題與社群分享資訊。
 
 用法: python tools/publish_web.py 網站資料夾 [頁面 ...]
-頁面是 PAGES 裡的代號(tamsui、danhai),不寫就全部匯出。
+頁面是 PAGES 裡的代號(tamsui、danhai、tamsui1904),不寫就全部匯出。
 網站資料夾是 tamsui-line-sim 的本機複本,分享圖在其中的 images/。只寫檔,不提交也不推送。
 匯出後會檢查小地圖底圖有沒有缺塊(check_minimap.py),有缺只提醒,不會中斷。
 每頁的場景與貼圖資料另存在該頁旁邊的 data/(這個資料夾完全由本程式管理,不再使用的舊檔會刪除);網頁太大時,臉書等網站會抓不到標題與縮圖。
@@ -26,6 +26,9 @@ PAGES = {
     "danhai": {"scene": "scene_淡海輕軌.txt", "folder": "danhai/", "name": "淡海輕軌", "title": "淡海輕軌網頁模擬器",
                "description": "用瀏覽器駕駛輕軌列車,從紅樹林站開到崁頂站與淡水漁人碼頭站。不用安裝。",
                "image": "images/share-danhai.jpg", "alt": "模擬器裡的淡水漁人碼頭、情人塔與淡江大橋"},
+    "tamsui1904": {"scene": "scene_淡海1904.txt", "folder": "tamsui1904/", "name": "淡海輕軌走進 1904 年的淡水", "title": "淡海輕軌走進 1904 年的淡水",
+                   "description": "駕駛輕軌沿著規劃中的淡海輕軌二期路線,穿過依 1904 年臺灣堡圖與老照片重建的淡水。不用安裝。",
+                   "image": "images/share-1904.jpg", "alt": "夕陽下的淡水河,河上停著戎克船"},
 }
 
 
