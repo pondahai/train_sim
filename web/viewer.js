@@ -427,19 +427,38 @@ function createCar(THREE, scene, spec, route, breaks) {
   };
 
   scene.add(group);
-  // 沿軌道取點;超出所在路線的兩端時,順著端點的方向延伸,不會跑到下一條路線上
+  // 沿軌道取點;超出所在路線的兩端時,閉合環線繞回另一端,非閉合路線順著端點方向延伸
   const limits = [0, ...breaks, route.length], a = new Float64Array(5), b = new Float64Array(5);
   const routeAt = distance => { // 所在路線的終點是 limits 的第幾個
     const found = limits.findIndex((end, i) => i > 0 && end > distance);
     return found < 0 ? limits.length - 1 : found;
   };
-  // 整部車都在第 i 條路線的軌道上時,里程的範圍;路線比車短時不限制
+  // 偵測每條路線是否頭尾相接成閉合環線（起終點位置重合且切線同向）
+  const closed = limits.map((_, i) => {
+    if (!i || limits[i] - limits[i - 1] < 1) return false;
+    const low = i === 1 ? limits[0] : limits[i - 1] + 0.02;
+    const high = i === limits.length - 1 ? limits[i] : limits[i] - 0.02;
+    route.at(low, a); route.at(high, b);
+    const dx = (b[0] + b[3] * (limits[i] - high)) - (a[0] - a[3] * (low - limits[i - 1]));
+    const dy = b[1] - a[1];
+    const dz = (b[2] + b[4] * (limits[i] - high)) - (a[2] - a[4] * (low - limits[i - 1]));
+    return Math.hypot(dx, dy, dz) < 0.5 && a[3] * b[3] + a[4] * b[4] > 0.95;
+  });
+  // 整部車都在第 i 條路線的軌道上時,里程的範圍;閉合環線無盡頭不縮減,路線比車短時不限制
   const span = i => {
+    if (closed[i]) return [limits[i - 1], limits[i]];
     const low = limits[i - 1] + length - CAR.front + CAR.gap, high = limits[i] - CAR.front - CAR.gap;
     return low < high ? [low, high] : [limits[i - 1] + 0.01, limits[i] - 0.01];
   };
   const along = (distance, near, out) => {
     const i = routeAt(near);
+    if (closed[i]) {
+      const start = limits[i - 1], spanLen = limits[i] - start;
+      const epsL = i === 1 ? 0 : 0.02, epsR = i === limits.length - 1 ? 0 : 0.02;
+      const wrapped = start + ((((distance - start) % spanLen) + spanLen) % spanLen);
+      route.at(clamp(wrapped, start + epsL, Math.max(start + epsL, limits[i] - epsR)), out);
+      return;
+    }
     const low = limits[i - 1] + 0.02, inside = clamp(distance, low, Math.max(low, limits[i] - 0.02)); // 里程是單精度,太靠近分界會取到兩條路線之間
     route.at(inside, out);
     out[0] += out[3] * (distance - inside); out[2] += out[4] * (distance - inside);
@@ -448,10 +467,16 @@ function createCar(THREE, scene, spec, route, breaks) {
   return {
     group,
     fit(distance) { return clamp(distance, ...span(routeAt(distance))); },
-    // 開到路線盡頭就停住(held);放開再按,才從下一條路線的端點出發。最後一條的終點依 looping 直接回到起點
+    // 開到路線盡頭就停住(held);放開再按,才從下一條路線的端點出發。閉合環線在 looping 時直接無縫續接
     drive(tram, from) {
       const i = routeAt(from), [low, high] = span(i), way = Math.sign(tram.speed);
       if (!way || (way > 0 ? tram.distance < high : tram.distance > low)) { if (way) tram.leaving = 0; return; }
+      if (closed[i] && tram.looping) {
+        const spanLen = high - low;
+        tram.distance = low + ((((tram.distance - low) % spanLen) + spanLen) % spanLen);
+        tram.leaving = 0;
+        return;
+      }
       const next = i + way, exists = next > 0 && next < limits.length;
       if (way > 0 && !exists && tram.looping) tram.distance = span(1)[0];
       else if (exists && tram.leaving === way) { tram.distance = span(next)[way > 0 ? 0 : 1]; tram.leaving = 0; }
