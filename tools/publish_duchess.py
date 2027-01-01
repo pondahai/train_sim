@@ -17,11 +17,10 @@ import web_export
 URL = "https://pondahai.github.io/duchess-mining-sim/"
 # folder 是相對網站根目錄的資料夾;原本的版本留在首頁,舊網址不變
 PAGES = {
-    "gemini": {"scene": "scene_duchess_mining.txt", "folder": "", "tab": "Gemini 版", "title": "Duchess Mining Co. 微縮礦場(Gemini 版)",
-               "image": "images/overview_front.png"},
-    "claude": {"scene": "scene_duchess_claude.txt", "folder": "claude/", "tab": "Claude 版", "title": "Duchess Mining Co. 微縮礦場(Claude 版)",
-               "image": "images/claude_front.jpg"},
+    "gemini": {"scene": "scene_duchess_mining.txt", "folder": "", "tab": "Gemini 版", "title": "Duchess Mining Co. 微縮礦場(Gemini 版)"},
+    "claude": {"scene": "scene_duchess_claude.txt", "folder": "claude/", "tab": "Claude 版", "title": "Duchess Mining Co. 微縮礦場(Claude 版)"},
 }
+SHARE_IMAGE = "images/share-duchess.jpg"  # 兩版並排的分享縮圖,1200 x 630,兩頁共用
 DESCRIPTION = "同一座桌上微縮礦場,由兩個 AI 各自重建。用瀏覽器駕駛列車繞圈,隨時切換版本比較。"
 STYLE = """<style>
 #versions { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; gap: 4px;
@@ -49,7 +48,8 @@ def export(name, site):
     tabs = "".join(f'<a href="{address[key]}"{" aria-current=page" if key == name else ""}>{other["tab"]}</a>' for key, other in PAGES.items())
     meta = [("name", "description", DESCRIPTION), ("property", "og:type", "website"), ("property", "og:title", page["title"]),
             ("property", "og:description", DESCRIPTION), ("property", "og:url", URL + page["folder"]),
-            ("property", "og:image", URL + page["image"]), ("name", "twitter:card", "summary_large_image")]
+            ("property", "og:image", URL + SHARE_IMAGE), ("property", "og:image:width", "1200"),
+            ("property", "og:image:height", "630"), ("name", "twitter:card", "summary_large_image")]
     head = "".join(f'<meta {kind}="{key}" content="{html.escape(value)}">\n' for kind, key, value in meta)
     for mark, extra in (("</head>", STYLE), ("<title>", head), ('<div id="stations"', f'<nav id="versions" aria-label="切換版本">{tabs}</nav>\n')):
         if text.count(mark) != 1:
