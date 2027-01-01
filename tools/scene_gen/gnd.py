@@ -9,7 +9,7 @@ def textures():
     k=np.fft.fftfreq(256);kk=np.hypot(*np.meshgrid(k,k));b=np.zeros((256,256,3))+np.array((104,122,62.))
     for s,w in((.012,24),(.05,12)):                 # 可無縫接續的大小斑塊
         q=np.fft.ifft2(np.fft.fft2(rng.normal(0,1,(256,256)))*np.exp(-(kk/s)**2)).real;b+=(q/q.std())[...,None]*np.array((w,w*.55,w*.45))*.8
-    save(b+rng.normal(0,9,(256,256,1)),'草地.png')
+    rng.normal(0,9,(256,256,1))                     # 草地.png 已換成 CC0 素材做的圖,不再產生;這行只維持亂數順序
     c=np.asarray(Image.open(T+'樹冠.png').resize((512,512))).astype(float);save(c*np.array((.95,.98,.95)),'水筆仔樹冠.png')
     save(b*np.array((1.02,.82,1.28))*.9+rng.normal(0,6,(256,256,1)),'泥灘.png')
 textures()

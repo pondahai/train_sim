@@ -60,8 +60,8 @@ im.save(L+'天窗.png');ribs(256,256,(226,168,52),32,1).save(L+'黃瓦簷.png')
 im=Image.new('RGB',(512,128),(176,182,186));d=ImageDraw.Draw(im)
 for x in(0,256): d.rectangle((x+8,14,x+118,104),fill=(120,148,158));d.rectangle((x+128,6,x+248,122),fill=(206,210,212));d.rectangle((x+136,16,x+184,100),fill=(112,142,154));d.rectangle((x+192,16,x+240,100),fill=(112,142,154));d.rectangle((x+128,108,x+248,116),fill=(236,190,40))
 im.save(L+'月台門.png')
-# 側線(道碴+枕木+鋼軌,沿 v 方向)、道碴
-b=np.ones((256,256,3))*np.array((122,114,104))+r.normal(0,16,(256,256,1));B=Image.fromarray(np.clip(b,0,255).astype('uint8'));B.save(L+'道碴.png')
+# 側線(道碴+枕木+鋼軌,沿 v 方向);道碴.png 已換成 CC0 素材做的圖,不再產生
+b=np.ones((256,256,3))*np.array((122,114,104))+r.normal(0,16,(256,256,1));B=Image.fromarray(np.clip(b,0,255).astype('uint8'))
 d=ImageDraw.Draw(B);[d.rectangle((38,y,218,y+12),fill=(98,90,82)) for y in range(4,256,32)]
 for x in(70,178): d.rectangle((x,0,x+8,255),fill=(92,72,60));d.rectangle((x+2,0,x+5,255),fill=(190,190,192))
 B.save(L+'側線.png')

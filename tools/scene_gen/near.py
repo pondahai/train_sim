@@ -20,7 +20,9 @@ def noise(w,h,c,a,blur=0):
     if blur:
         k=np.hypot(*np.meshgrid(np.fft.fftfreq(w),np.fft.fftfreq(h)));n=np.fft.ifft2(np.fft.fft2(n)*np.exp(-(k*blur)**2)).real;n/=n.std()
     return np.ones((h,w,3))*np.array(c,float)+(n*a)[...,None]
-def save(a,f): Image.fromarray(np.clip(a,0,255).astype('uint8')).save(T+f)
+KEEP=('道碴.png','道碴枕木.png','高架護欄.png')          # 已換成 CC0 素材做的圖,重跑時不覆蓋;仍照算,後面的亂數順序才不會變
+def save(a,f):
+    if f not in KEEP: Image.fromarray(np.clip(a,0,255).astype('uint8')).save(T+f)
 def textures():
     # 直結道床:寬 2.6 公尺、長 2.8 公尺(4 組扣件)
     a=noise(256,256,(98,74,61),8,22)+rng.normal(0,6,(256,256,1));px=256/2.6

@@ -84,6 +84,8 @@ venv/Scripts/python tools/scene_gen/gbr.py
 `gnd.py` 會依道路與房屋的位置避讓,要用還沒抬高的檔案。
 `mtn.py` 與 `gnd.py` 會讀目前的 `scene.txt`,避開軌道、道路和房屋;前面的檔案改了,這兩支都要重跑。
 
+`textures/沿線/` 的 `道碴.png`、`道碴枕木.png`、`草地.png`、`高架護欄.png`、`混凝土長面.jpg` 已換成 CC0 素材做的圖,程式不再產生也不會覆蓋。換了 `草地.png` 之後,要呼叫 `dh.py` 的 `bed_texture()` 重畫草地軌道床。
+
 共用與檢查:
 
 - `sc.py`:經緯度換世界座標 `W()`、世界座標換「里程、側移」`rel()`。
